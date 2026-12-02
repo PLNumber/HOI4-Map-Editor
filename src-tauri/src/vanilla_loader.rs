@@ -76,7 +76,7 @@ mod tests {
         fs::create_dir_all(&nested).unwrap();
         fs::write(data.join("generated/vanilla.json"),b"{}").unwrap();
         assert_eq!(locate_from(&nested),Some(data.clone()));
-        assert_eq!(load_at(&data).unwrap(),b"{}");
+        assert_eq!(load_at(&data).unwrap(),b"{}".to_vec());
         fs::remove_dir_all(root).unwrap();
     }
 }
