@@ -1,9 +1,10 @@
+import { distribution, distributionColor, MISSING_COLOR, UNRESOLVED_COLOR, ZERO_COLOR } from './metric-distribution';
 import { factoryCounts, factoryLabel, capitalDefinition, countryNames, parsePlacements, capitalMarkers, type Capital, type Placement, type Label } from './map-details';
 import { representative, transportModel, type Point, type Marker } from './transport-model';
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { editableSlots, patchState, directFields, EditJournal } from './state-edit';
-import { stateData, metricValue, metricColor, METRIC_COLORS, type MetricKind, type Values } from './state-data';
+import { stateData, metricValue, type MetricKind, type Values } from './state-data';
 import { adjacentPalette, sourceLabel } from './map-palette';
 import { batchFillPaths, containsExactPath } from './svg-batches';
 import { GpuMap } from './gpu-map';
@@ -253,20 +254,23 @@ function mount(b:Bundle,local:boolean){
  }
  const metricEl=el<HTMLSelectElement>('v-metric'),legend=el('v-metric-legend');
  metrics.forEach((m,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=m.label;metricEl.append(o);});
- let metric=metrics[0],metricMax=0;
+ let metric=metrics[0],metricDistribution=distribution([]);
  const metricByState=()=>metric.kind!=='vp'&&metric.kind!=='provinceBuildings';
  const stateMode=()=>mode==='state'||(mode==='metric'&&metricByState());
  function value(p:Province){return metricValue(p.state===null?undefined:data.get(p.state),metric.kind,metric.key,p.id);}
  function updateLegend(){
   metricEl.hidden=legend.hidden=mode!=='metric';if(mode!=='metric')return;
-  metricMax=0;for(const p of b.provinces){if(p.kind==='land'){const v=value(p);if(typeof v==='number')metricMax=Math.max(metricMax,v);}}
+  const values=metricByState()?[...data.values()].map(d=>metricValue(d,metric.kind,metric.key,0)):b.provinces.filter(p=>p.kind==='land').map(value);
+  metricDistribution=distribution(values);
   legend.replaceChildren();
-  const heading=document.createElement('strong');heading.textContent=metric.label+' · undated definitions';legend.append(heading);
-  function swatch(color:string,label:string){const row=document.createElement('div'),box=document.createElement('i');box.style.background=color;row.append(box,document.createTextNode(label));legend.append(row);}
-  const fmt=(v:number)=>v.toLocaleString('en-US',{maximumSignificantDigits:4});
-  swatch('#b8b8b8','Not specified');swatch('#c6a2ce','Unresolved / unsupported');swatch(METRIC_COLORS[0],'Explicit 0');
-  if(metricMax>0)for(let i=1;i<=5;i++)swatch(METRIC_COLORS[i],'> '+fmt(metricMax*(i-1)/5)+' – '+fmt(metricMax*i/5));
-  const note=document.createElement('small');note.textContent='Raw base values; dated and conditional effects not applied.';legend.append(note);
+  const heading=document.createElement('strong');heading.textContent=metric.label+' · base definitions';legend.append(heading);
+  const unit=metricByState()?'states':'land provinces';
+  const summary=document.createElement('small');summary.textContent='Quantile classes · '+metricDistribution.total.toLocaleString()+' '+unit;legend.append(summary);
+  function swatch(color:string,label:string,count:number){if(!count)return;const row=document.createElement('div'),box=document.createElement('i'),n=document.createElement('small');box.style.background=color;n.className='v-bin-count';n.textContent=count.toLocaleString();row.append(box,document.createTextNode(label),n);legend.append(row);}
+  const fmt=(v:number)=>v.toLocaleString('en-US',{maximumSignificantDigits:15});
+  swatch(MISSING_COLOR,'Not specified',metricDistribution.missing);swatch(UNRESOLVED_COLOR,'Unresolved',metricDistribution.unresolved);swatch(ZERO_COLOR,'Explicit 0',metricDistribution.zero);
+  for(const bin of metricDistribution.bins)swatch(bin.color,bin.min===bin.max?fmt(bin.min):fmt(bin.min)+' – '+fmt(bin.max),bin.count);
+  const note=document.createElement('small');note.textContent='Positive values grouped by observed ranks; ties stay together. Dated/conditional effects not applied.';legend.append(note);
  }
  function group(p:Province):string{
   if(mode==='region')return 'region:'+p.region;
@@ -279,7 +283,7 @@ function mount(b:Bundle,local:boolean){
   if(mode==='region')return regionColors.get(p.region)||palette(group(p));
   if(p.kind==='sea')return '#c4dce8';
   if(p.kind==='lake')return '#b0cedd';
-  if(mode==='metric')return metricColor(value(p),metricMax);
+  if(mode==='metric')return distributionColor(value(p),metricDistribution);
   if(mode==='state')return p.state!==null?stateColors.get(p.state)||palette(group(p)):palette(group(p));
   if(mode==='owner'){const o=owner(p),c=o?b.country_colors[o]:null;return validColor(c)?c:o?palette('owner:'+o):'#737b82';}
   if(mode==='terrain')return terrainColors[p.terrain]||palette(p.terrain);
