@@ -1,3 +1,4 @@
+import { factoryCounts, factoryLabel, capitalDefinition, countryNames, parsePlacements, capitalMarkers, type Capital, type Placement, type Label } from './map-details';
 import { representative, transportModel, type Point, type Marker } from './transport-model';
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
@@ -52,13 +53,15 @@ const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mou
 const ENABLE_EDITING=false;
 function mount(b:Bundle,local:boolean){
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label><label><input type="checkbox" id="v-overlay-railLevels" checked> Railway level numbers</label><label><input type="checkbox" id="v-overlay-industry"> Factory counts (C / M / D)</label><label><input type="checkbox" id="v-overlay-capitals" disabled> Base capital states</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-sidebar" type="button" aria-controls="v-inspect" aria-expanded="true">Hide inspector</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const modeEl=el<HTMLSelectElement>('v-mode'), query=el<HTMLInputElement>('v-query'), inspector=el('v-inspect'), status=el('v-status');
  const crisp=el<HTMLInputElement>('v-crisp');
  const svg=document.querySelector<SVGSVGElement>('#v-map')!;
  const fills=document.createElementNS(NS,'g'), lines=document.createElementNS(NS,'g'), hi=document.createElementNS(NS,'path');
  const viewport=svg.parentElement!;
+ const sidebar=el<HTMLButtonElement>('v-sidebar'),layout=viewport.parentElement!;
+ sidebar.addEventListener('click',()=>{const hide=!inspector.hidden;inspector.hidden=hide;layout.classList.toggle('inspector-hidden',hide);sidebar.setAttribute('aria-expanded',String(!hide));sidebar.textContent=hide?'Show inspector':'Hide inspector';});
  const canvas=el<HTMLCanvasElement>('v-gpu'),renderer=el<HTMLSelectElement>('v-renderer'),perf=el('v-performance');
  let gpu:GpuMap|null=null,useGpu=false,lastGpuFrame=0;
 
@@ -92,6 +95,7 @@ function mount(b:Bundle,local:boolean){
  const originalStates=new Map(Object.values(b.states).map(e=>[e.id,e]));
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
  let special:Adjacency[]|null=null;const specialByProvince=new Map<number,Adjacency[]>();
+ const capitals:Capital[]=[],countryLabels=new Map<string,string>(),placementsByState=new Map<number,Placement[]>();let capitalLoaded=false,placementLoaded=false;
  const localized=new Map<string,string>(),catalog=new Map<string,Definition[]>(),sourceIssues:string[]=[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
@@ -99,20 +103,26 @@ function mount(b:Bundle,local:boolean){
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
  function anchor(id:number):Point|undefined{const found=anchors.get(id);if(found)return found;const p=byId.get(id);if(!p)return undefined;const point=representative(p);anchors.set(id,point);return point;}
+ function stateAnchor(id:number,preferVp=false):Point|undefined{
+  const e=b.states[String(id)];if(!e)return undefined;const land=e.members.map(id=>byId.get(id)).filter((p):p is Province=>!!p&&p.kind==='land');
+  const vp=data.get(id)?.vp;land.sort((a,c)=>(preferVp?((vp?.get(c.id)??0)-(vp?.get(a.id)??0)):0)||c.area-a.area||a.id-c.id);return land.length?anchor(land[0].id):undefined;
+ }
  function rebuildOverlay(){
   if(!overlayDirty)return;
   const model=transportModel(rails||[],anchor,b.width),vp:Marker[]=[],nodes:Marker[]=[];
   overlayDiagnostic=model.issues;
   for(const d of data.values())for(const [id,value] of d.vp){const point=anchor(id);if(point)vp.push({id,point,value,label:localized.get('VICTORY_POINTS_'+id)});}
   const seen=new Set<number>();for(const n of supply||[]){if(seen.has(n.province))continue;seen.add(n.province);const point=anchor(n.province);if(point)nodes.push({id:n.province,point,value:n.level});}
-  overlay.setData(model.links,nodes,vp);overlayDirty=false;sourceSummary();
+  const industry:Label[]=[];for(const [id,d] of data){if(!factoryCounts(d).visible)continue;const p=stateAnchor(id);if(p){const label=factoryLabel(id,d,p);if(label)industry.push(label);}}
+  const active=capitals.filter(c=>c.state!==null&&b.states[String(c.state)]?.base_owner===c.tag);const cm=capitalMarkers(active,id=>stateAnchor(id,true),countryLabels);
+  overlay.setData(model.links,nodes,vp,industry,cm);overlayDirty=false;sourceSummary();
  }
  function syncOverlayControls(){
-  overlayInput('rail').disabled=rails===null;overlayInput('supply').disabled=supply===null;
+  overlayInput('rail').disabled=rails===null;overlayInput('supply').disabled=supply===null;overlayInput('railLevels').disabled=!overlayInput('rail').checked||rails===null;overlayInput('capitals').disabled=!capitalLoaded;
   overlayLayers.clear();for(const name of OVERLAY_LAYERS){const input=overlayInput(name);if(!input.disabled&&input.checked)overlayLayers.add(name);}
   overlayLegend.hidden=!overlayLayers.size;overlayLegend.replaceChildren();
   if(overlayLayers.size){const title=document.createElement('strong');title.textContent='Map overlays · base data';overlayLegend.append(title);
-   for(const [layer,caption] of [['rail','Railway · thickness = level; purple = conflicting levels'],['supply','Gold square · supply node'],['vp','Dark circle · victory points (larger ≥ 10)'],['cityNames','English VP names · zoom in for labels']] as const){if(overlayLayers.has(layer)){const row=document.createElement('div');row.textContent=caption;overlayLegend.append(row);}}
+   for(const [layer,caption] of [['rail','Railway · thickness = level; purple = conflicting levels'],['supply','Gold square · supply node'],['vp','Dark circle · victory points (larger ≥ 10)'],['cityNames','English VP names · zoom in for labels'],['railLevels','Numbers = declared rail levels'],['industry','C / M / D = civilian / military / dockyard; – absent, ? unresolved'],['capitals','Red square · base capital state of matching raw owner']] as const){if(overlayLayers.has(layer)){const row=document.createElement('div');row.textContent=caption;overlayLegend.append(row);}}
    const note=document.createElement('small');note.textContent='Schematic links and interior province anchors, not game model positions.';overlayLegend.append(note);}
   schedule();
  }
@@ -140,7 +150,7 @@ function mount(b:Bundle,local:boolean){
  }
  function sourceSummary(){
   if(!inventory)return;
-  sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+' English names · '+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks';
+  sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+' English names · '+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks · '+(capitalLoaded?capitals.filter(c=>c.state!==null).length:'not loaded')+' capital declarations · '+(placementLoaded?[...placementsByState.values()].reduce((n,v)=>n+v.length,0):'not loaded')+' placement rows';
   if(inventory.missing.length||inventory.warnings.length||sourceIssues.length||overlayDiagnostic.length)sourceStatus.textContent+='\n'+[...inventory.missing.map(p=>'Missing directory: '+p),...inventory.warnings,...sourceIssues,...overlayDiagnostic].join('\n');
  }
  sourceButton.addEventListener('click',()=>{renderSources();sourceDialog.showModal();});
@@ -154,9 +164,9 @@ function mount(b:Bundle,local:boolean){
    for(const category of categories){const o=document.createElement('option');o.value=category;o.textContent=category||'All sources';sourceCategory.append(o);}
    sourceSummary();renderSources();
    const ids=new Set(b.provinces.map(p=>p.id));
-   const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt'];
+   const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt','map/buildings.txt'];
    for(const p of required)if(!inventory.files.some(f=>f.path===p))sourceIssues.push('Missing '+p);
-   const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||(/^localisation\/english\/(?:state_names|strategic_region_names|victory_points)_l_english\.yml$/i.test(f.path)));
+   const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||(/^localisation\/english\/(?:state_names|strategic_region_names|victory_points|countries)_l_english\.yml$/i.test(f.path)));
    for(const file of chosen){
     try{
      const raw=await invoke<string>('read_vanilla_source',{path:file.path});
@@ -164,11 +174,16 @@ function mount(b:Bundle,local:boolean){
      else if(file.path===required[1]){const parsed=parseSupply(raw,ids);supply=parsed.records;for(const r of supply){const list=supplyByProvince.get(r.province)||[];list.push(r);supplyByProvince.set(r.province,list);}sourceIssues.push(...parsed.issues);}
      else if(file.path===required[2]){const parsed=parseAdjacencies(raw,ids);special=parsed.records;for(const r of special)for(const id of new Set([r.from,r.to,...(r.through===null?[]:[r.through])])){const list=specialByProvince.get(id)||[];list.push(r);specialByProvince.set(id,list);}sourceIssues.push(...parsed.issues);}
      else if(file.path===required[3]){catalog.set('Adjacency rules',definitions(raw,file.path));}
-     else if(file.path.startsWith('localisation/')){for(const [k,v] of names(raw))localized.set(k,v);}
+     else if(file.path===required[4]){const parsed=parsePlacements(raw,new Set(Object.values(b.states).map(s=>s.id)));for(const r of parsed.records){const list=placementsByState.get(r.state)||[];list.push(r);placementsByState.set(r.state,list);}placementLoaded=true;sourceIssues.push(...parsed.issues);}
+     else if(file.path.startsWith('localisation/')){for(const [k,v] of names(raw))localized.set(k,v);if(file.path.endsWith('/countries_l_english.yml'))for(const [k,v] of countryNames(raw))countryLabels.set(k,v);}
      else{const wrapper=catalogSpec(file.path);if(wrapper!==undefined){const records=definitions(raw,file.path,wrapper??undefined),list=catalog.get(file.category)||[];list.push(...records);catalog.set(file.category,list);}}
     }catch(err){sourceIssues.push(file.path+': '+String(err));}
    }
    overlayDirty=true;syncOverlayControls();sourceSummary();select(selected);
+   const countryFiles=inventory.files.filter(f=>f.path.startsWith('history/countries/')&&f.path.endsWith('.txt'));
+   const stateIds=new Set(Object.values(b.states).map(s=>s.id));
+   for(let i=0;i<countryFiles.length;i+=12){const batch=await Promise.all(countryFiles.slice(i,i+12).map(async f=>{try{return capitalDefinition(await invoke<string>('read_vanilla_source',{path:f.path}),f.path,stateIds);}catch(err){sourceIssues.push(f.path+': '+String(err));return null;}}));for(const c of batch)if(c){capitals.push(c);if(c.issue)sourceIssues.push(c.source+': '+c.issue);}}
+   capitalLoaded=countryFiles.length>0;overlayDirty=true;syncOverlayControls();sourceSummary();select(selected);
   }catch(err){sourceStatus.textContent='Source inventory failed: '+String(err);}
  }
  const edits=new EditJournal<Entity>();
@@ -381,6 +396,9 @@ function mount(b:Bundle,local:boolean){
    const d=data.get(e.id)!;
    typedSection('Resources · base quantities',d.resources);
    typedSection('State facilities · base levels',d.buildings);
+   field('Factories C / M / D (base)',factoryCounts(d).text);
+   if(capitalLoaded){const refs=capitals.filter(c=>c.state===e.id);field('Declared capital of',refs.map(c=>countryLabels.get(c.tag)||c.tag).join(', ')||'Not specified');}
+   if(placementLoaded){const rows=placementsByState.get(e.id)||[],counts=new Map<string,number>();for(const p of rows)counts.set(p.kind,(counts.get(p.kind)||0)+1);field('Model placement rows (not built levels)',rows.length);fieldsSection('Placement slots by type',[...counts].map(([key,v])=>({key,value:String(v)})));if(rows.length)fieldsSection('Raw placement coordinates (first 40 of '+rows.length+')',rows.slice(0,40).map(p=>({key:p.kind+' · line '+p.line,value:[p.x,p.y,p.z,p.rotation,p.reference].join('; ')})));}
    field('Direct cores',d.cores.join(', ')||'Not specified');field('Direct claims',d.claims.join(', ')||'Not specified');field('Direct controller',d.controllers.join(', ')||'Not specified');
    field('Dated / conditional history blocks',d.unresolvedHistory);
    if(d.provinceBuildings.size||d.vp.size){
@@ -420,7 +438,7 @@ function mount(b:Bundle,local:boolean){
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:'Select a province or search an ID.';return;}
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
-  if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
+  if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
   heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('Explicit blocked neighbors',b.blocked_pairs==null?'Not loaded':(blockedByProvince.get(p.id)||[]).map(n=>String(n)+(drawnBlocked.has(keyOf(p.id,n))?'':' (no shared edge)')).join(', ')||'None');field('State ID',p.state);field('Region ID',p.region);
   if(localized.has('VICTORY_POINTS_'+p.id))field('Victory point name',localized.get('VICTORY_POINTS_'+p.id));
   if(rails!==null){const links=railByProvince.get(p.id)||[];field('Railway paths',links.length);for(const r of links)field('Railway line '+r.line,'Level '+r.level+' · '+r.provinces.join(' → '));}
@@ -449,7 +467,7 @@ function mount(b:Bundle,local:boolean){
   ev.preventDefault();const q=query.value.trim();let ps:Province[]|undefined;
   if(mode==='owner')ps=groups.get('owner:'+q.toUpperCase());
   else if(stateMode()||mode==='region'){const prefix=stateMode()?'state:':'region:';ps=groups.get(prefix+q);if(!ps){const dict=stateMode()?b.states:b.regions;const match=Object.values(dict).find(e=>e.name?.toLowerCase()===q.toLowerCase());if(match)ps=groups.get(prefix+match.id);else{const named=Object.values(dict).filter(e=>label(e).toLowerCase()===q.toLowerCase()||sourceLabel(e.source,e.name).toLowerCase()===q.toLowerCase());if(named.length===1)ps=groups.get(prefix+named[0].id);}}}
-  else{const p=byId.get(Number(q));if(p)ps=[p];}
+  else{const p=byId.get(Number(q));if(p)ps=[p];else{const hits=b.provinces.filter(p=>localized.get('VICTORY_POINTS_'+p.id)?.toLowerCase()===q.toLowerCase());if(hits.length===1)ps=hits;}}
   if(!ps?.length){
    if(mode==='region'){
     const e=b.regions[q]||Object.values(b.regions).find(r=>r.name?.toLowerCase()===q.toLowerCase());
@@ -510,9 +528,10 @@ function mount(b:Bundle,local:boolean){
   }
   hoverLabel.textContent=stateMode()&&s&&p.kind==='land'?label(s)+' · State '+s.id:
    mode==='region'&&r?label(r)+' · Region '+r.id:
-   mode==='owner'&&owner(p)&&p.kind==='land'?owner(p)+' · Base owner':
+   mode==='owner'&&owner(p)&&p.kind==='land'?(countryLabels.get(owner(p)!)||owner(p))+' · Base owner':
    'Province '+p.id+(s?' · '+label(s):' · '+p.kind);
   const vp=data.get(p.state??-1)?.vp;if(vp?.has(p.id)){const n=localized.get('VICTORY_POINTS_'+p.id);hoverLabel.textContent+=' · '+(n?n+' · ':'')+'VP '+(vp.get(p.id)??'unresolved');}
+  if(overlayLayers.has('industry')&&s){const d=data.get(s.id);if(d)hoverLabel.textContent+=' · C/M/D '+factoryCounts(d).text;}
   if(mode==='metric'&&p.kind==='land'){const v=value(p);hoverLabel.textContent+=' · '+metric.label+': '+(v===undefined?'not specified':v===null?'unresolved':v);}
   hoverLabel.hidden=false;
   hoverLabel.style.left=Math.max(4,Math.min(e.clientX-rect.left+14,rect.width-hoverLabel.offsetWidth-4))+'px';
