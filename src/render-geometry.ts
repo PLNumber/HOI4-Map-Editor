@@ -1,0 +1,51 @@
+// Exact SVG geometry partitioning. No bitmap rendering or coordinate simplification.
+export const TILE=256;
+export const ORDER=['water','province','coast','state','country','region','impassable','blocked'] as const;
+export type Layer=typeof ORDER[number];
+export const bit=(name:Layer)=>1<<ORDER.indexOf(name);
+export function activeLayer(mask:number,enabled:number):Layer|undefined{
+ const active=mask&enabled;
+ for(let i=ORDER.length-1;i>=0;i--)if(active&(1<<i))return ORDER[i];
+ return undefined;
+}
+export type Box=[number,number,number,number];
+export function bounds(path:string):Box{
+ let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity;
+ for(const m of path.matchAll(/([0-9]+) ([0-9]+)/g)){
+  const a=Number(m[1]),c=Number(m[2]);x=Math.min(x,a);y=Math.min(y,c);r=Math.max(r,a);b=Math.max(b,c);
+ }
+ if(!Number.isFinite(x))throw Error('Invalid path bounds');
+ return [x,y,r,b];
+}
+export function intersects(a:Box,b:Box):boolean{return a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];}
+export function tileBounds(key:string):Box{
+ const [x,y]=key.split(':').map(Number);return [x*TILE,y*TILE,(x+1)*TILE,(y+1)*TILE];
+}
+// Split straight source segments at tile boundaries. Every unit edge is drawn once.
+// An edge on the tile grid is owned by the tile on its positive side.
+export function splitSegments(path:string,emit:(key:string,path:string)=>void){
+ for(const m of path.matchAll(/M(\d+) (\d+)L(\d+) (\d+)/g)){
+  const x=Number(m[1]),y=Number(m[2]),r=Number(m[3]),b=Number(m[4]);
+  if(x===r&&y===b)continue;
+  if(x!==r&&y!==b)throw Error('Expected exact axis-aligned interface');
+  const horizontal=y===b, fixed=horizontal?y:x;
+  let start=horizontal?Math.min(x,r):Math.min(y,b);
+  const end=horizontal?Math.max(x,r):Math.max(y,b);
+  while(start<end){
+   const next=Math.min(end,(Math.floor(start/TILE)+1)*TILE);
+   const tx=Math.floor((horizontal?start:fixed)/TILE),ty=Math.floor((horizontal?fixed:start)/TILE);
+   emit(tx+':'+ty,horizontal?'M'+start+' '+fixed+'H'+next:'M'+fixed+' '+start+'V'+next);
+   start=next;
+  }
+ }
+}
+export function visibleBox(view:number[],width:number,height:number):Box{
+ const [x,y,w,h]=view;
+ const scale=Math.min(width/w,height/h);
+ if(!Number.isFinite(scale)||scale<=0)return [x,y,x+w,y+h];
+ const dx=(width/scale-w)/2,dy=(height/scale-h)/2;
+ return [x-dx,y-dy,x+w+dx,y+h+dy];
+}
+export function paddedTiles(b:Box):Box{
+ return [Math.floor(b[0]/TILE)*TILE-TILE,Math.floor(b[1]/TILE)*TILE-TILE,Math.ceil(b[2]/TILE)*TILE+TILE,Math.ceil(b[3]/TILE)*TILE+TILE];
+}
