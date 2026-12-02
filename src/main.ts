@@ -18,7 +18,7 @@ function updateBorders(){
 landBorders.addEventListener('change',updateBorders);
 waterBorders.addEventListener('change',updateBorders);
 updateBorders();
-highlight.setAttribute('fill','none'); highlight.setAttribute('stroke','#ffcf69'); highlight.setAttribute('stroke-width','2'); highlight.setAttribute('vector-effect','non-scaling-stroke'); highlight.setAttribute('pointer-events','none');
+highlight.setAttribute('fill','none'); highlight.setAttribute('stroke','#ffcf69'); highlight.setAttribute('stroke-width','.8'); highlight.setAttribute('vector-effect','non-scaling-stroke'); highlight.setAttribute('pointer-events','none');
 let width=0,height=0, view=[0,0,1,1], loadId=0;
 let paths=new Map<string,SVGPathElement>();
 function update(){svg.setAttribute('viewBox',view.join(' '));zoomText.textContent=width?Math.round(100*width/view[2])+'%':'—';}
