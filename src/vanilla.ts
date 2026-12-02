@@ -1,5 +1,5 @@
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
-import { weather, WEATHER_KEYS } from './weather-data';
+import { weather, WEATHER_KEYS, type Weather } from './weather-data';
 import { facilities, facilityMarkers, seaLinkPath } from './facility-model';
 import { distribution, distributionColor, MISSING_COLOR, UNRESOLVED_COLOR, ZERO_COLOR } from './metric-distribution';
 import { factoryCounts, factoryLabel, capitalDefinition, countryNames, parsePlacements, capitalMarkers, type Capital, type Placement, type Label } from './map-details';
@@ -99,6 +99,8 @@ function mount(b:Bundle,local:boolean){
  const state=(p:Province)=>p.state===null?undefined:b.states[String(p.state)];
  const owner=(p:Province)=>state(p)?.base_owner||null;
  const data=new Map(Object.values(b.states).map(e=>[e.id,stateData(e)]));
+ const weatherCache=new Map<number,Weather>();
+ function regionWeather(e:Entity){let result=weatherCache.get(e.id);if(!result){result=weather(e.raw);weatherCache.set(e.id,result);}return result;}
  const originalStates=new Map(Object.values(b.states).map(e=>[e.id,e]));
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
  let special:Adjacency[]|null=null;const specialByProvince=new Map<number,Adjacency[]>();
@@ -161,7 +163,7 @@ function mount(b:Bundle,local:boolean){
  }
  function sourceSummary(){
   if(!inventory)return;
-  sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+' English names · '+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks · '+(capitalLoaded?capitals.filter(c=>c.state!==null).length:'not loaded')+' capital declarations · '+(placementLoaded?[...placementsByState.values()].reduce((n,v)=>n+v.length,0):'not loaded')+' placement rows';
+  sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+(language==='ko'?' 지역명 · ':' map names · ')+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks · '+(capitalLoaded?capitals.filter(c=>c.state!==null).length:'not loaded')+' capital declarations · '+(placementLoaded?[...placementsByState.values()].reduce((n,v)=>n+v.length,0):'not loaded')+' placement rows';
   if(inventory.missing.length||inventory.warnings.length||sourceIssues.length||overlayDiagnostic.length)sourceStatus.textContent+='\n'+[...inventory.missing.map(p=>'Missing directory: '+p),...inventory.warnings,...sourceIssues,...overlayDiagnostic].join('\n');
  }
  sourceButton.addEventListener('click',()=>{renderSources();sourceDialog.showModal();});
@@ -438,7 +440,7 @@ function mount(b:Bundle,local:boolean){
    fieldsSection('All direct history assignments',e.history);
   }
   if(title==='Strategic region'){
-   const w=weather(e.raw);const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=t('Weather periods')+' ('+w.periods.length+')';section.append(summary);
+   const w=regionWeather(e);const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=t('Weather periods')+' ('+w.periods.length+')';section.append(summary);
    const note=document.createElement('small');note.textContent=t('Weather weights, not live weather or normalized probabilities.');section.append(note);
    for(const [i,p] of w.periods.entries()){const block=document.createElement('details'),header=document.createElement('summary');header.textContent=t('Period')+' '+(i+1)+' · '+p.between.join(' – ')+' · '+(p.temperature?p.temperature.join(' ~ ')+' °C':'?');block.append(header);
     for(const k of WEATHER_KEYS){if(!Object.prototype.hasOwnProperty.call(p.weights,k))continue;const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=t(k);v.textContent=p.weights[k]===null?t('Unresolved'):String(p.weights[k]);row.append(key,v);block.append(row);}section.append(block);}
