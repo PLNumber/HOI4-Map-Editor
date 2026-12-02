@@ -32,3 +32,6 @@
 
 ## Baseline source inventory
 - Inventory all files under map/, history/states, history/countries, common/buildings, resources, state_category, terrain, strategic_locations, countries, country_tags, bookmarks and localisation. The full localisation tree is indexed for discoverability, not fully interpreted. Load structured map data incrementally; binary assets remain local and indexed until typed/vector import is implemented. Source inventory counts must not be described as fully parsed or visualized data. Resources remain state-level. Keep unrelated gameplay outside scope.
+
+## Transport display
+- Keep railway path order, raw level and source-line provenance. Deduplicate undirected segments only for display, flag differing levels rather than choosing an unverified effective level, and omit long/wrapped links from schematic display while retaining records. A display anchor derived from an interior province rectangle is not an engine unitstack/building coordinate or actual route. Do not infer active cities from localisation keys alone; direct VP markers come from state history. Keep transport overlays optional, batched and independent of the base GPU geometry and picking; never add per-frame source parsing.
