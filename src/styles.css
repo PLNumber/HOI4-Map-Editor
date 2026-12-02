@@ -24,3 +24,5 @@
 .vanilla-layout.inspector-hidden{grid-template-columns:minmax(0,1fr)}#v-inspect[hidden]{display:none}.v-layer-panel{max-height:calc(100vh - 120px);overflow-y:auto}#v-sidebar{white-space:nowrap}
 
 #v-metric-legend .v-bin-count{margin-left:auto;font-variant-numeric:tabular-nums;color:#b3c1cb}#v-metric-legend{max-width:290px}#v-transport-legend{max-height:45%;overflow:hidden}
+
+#v-rivers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}#v-env-status{max-width:240px;overflow-wrap:anywhere;color:#b5c6d2;font-size:11px}#v-env-load{white-space:normal}
