@@ -1,3 +1,4 @@
+import { exactGrid, auditRivers, type RiverAudit } from './spatial-audit';
 import { decodeIndexedBmp, riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
 import { weather, WEATHER_KEYS, type Weather } from './weather-data';
@@ -71,7 +72,7 @@ function mount(b:Bundle,local:boolean){
  const envButton=el<HTMLButtonElement>('v-env-load'),envStatus=el('v-env-status'),riverToggle=el<HTMLInputElement>('v-rivers-toggle'),riverSvg=document.querySelector<SVGSVGElement>('#v-rivers')!;
  const heightOption=modeEl.querySelector<HTMLOptionElement>('option[value="elevation"]')!;
  let riverReady=false,elevationReady=false,envBusy=false,riverView='',riverBox='';
- let heightByProvince=new Map<number,Elevation>();
+ let heightByProvince=new Map<number,Elevation>();let riverAudit:RiverAudit|null=null,verifiedPixels=0;
  const riverGroups:{node:SVGGElement;box:Box}[]=[];
  const envErrors:string[]=[];
  if(!local||!isTauri())envButton.disabled=true;
@@ -80,13 +81,13 @@ function mount(b:Bundle,local:boolean){
  async function loadEnvironment(){
   if(envBusy||!local||!isTauri())return;envBusy=true;envButton.disabled=true;envErrors.length=0;envMessage();
   try{
-   if(!riverReady)try{const raster=decodeIndexedBmp(await environmentBytes('rivers'),b.width,b.height),tiles=riverTiles(raster);const groups=new Map<string,SVGGElement>();const fragment=document.createDocumentFragment();const next:{node:SVGGElement;box:Box}[]=[];
+   if(!riverReady)try{const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);verifiedPixels=grid.ids.length;const raster=decodeIndexedBmp(await environmentBytes('rivers'),b.width,b.height),tiles=riverTiles(raster);const audit=auditRivers(grid,raster);const groups=new Map<string,SVGGElement>();const fragment=document.createDocumentFragment();const next:{node:SVGGElement;box:Box}[]=[];
     for(const tile of tiles){const key=tile.x+':'+tile.y;let group=groups.get(key);if(!group){group=document.createElementNS(NS,'g');groups.set(key,group);fragment.append(group);next.push({node:group,box:[tile.x,tile.y,tile.x+256,tile.y+256]});}const path=document.createElementNS(NS,'path');path.setAttribute('d',tile.path);path.setAttribute('fill',raster.palette[tile.index]);group.append(path);}
-    riverSvg.replaceChildren(fragment);riverGroups.push(...next);riverReady=true;riverToggle.disabled=false;riverToggle.checked=true;riverBox='';
+    riverSvg.replaceChildren(fragment);riverGroups.push(...next);riverAudit=audit;riverReady=true;riverToggle.disabled=false;riverToggle.checked=true;riverBox='';
    }catch(err){envErrors.push('rivers.bmp: '+String(err));}
    if(!elevationReady)try{const raster=decodeIndexedBmp(await environmentBytes('heightmap'),b.width,b.height);if(raster.palette.some((c,i)=>c!=='#'+i.toString(16).padStart(2,'0').repeat(3)))throw Error('Expected identity grayscale palette');const values=new Map<number,Elevation>();for(const p of b.provinces)values.set(p.id,elevationStats(raster,p));heightByProvince=values;elevationReady=true;heightOption.disabled=false;
    }catch(err){envErrors.push('heightmap.bmp: '+String(err));}
-  }finally{envBusy=false;envButton.disabled=riverReady&&elevationReady;envMessage();select(selected);schedule();}
+  }finally{envBusy=false;envButton.disabled=riverReady&&elevationReady;envMessage();sourceSummary();select(selected);schedule();}
  }
  envButton.addEventListener('click',()=>void loadEnvironment());riverToggle.addEventListener('change',()=>schedule());
  function renderRivers(){
@@ -193,6 +194,9 @@ function mount(b:Bundle,local:boolean){
  function sourceSummary(){
   if(!inventory)return;
   sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+(language==='ko'?' 지역명 · ':' map names · ')+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks · '+(capitalLoaded?capitals.filter(c=>c.state!==null).length:'not loaded')+' capital declarations · '+(placementLoaded?[...placementsByState.values()].reduce((n,v)=>n+v.length,0):'not loaded')+' placement rows';
+  if(verifiedPixels)sourceStatus.textContent+='\n'+t('Exact province pixels verified')+': '+verifiedPixels.toLocaleString();
+  if(riverAudit){const a=riverAudit;sourceStatus.textContent+='\n'+t('River spatial audit')+': '+a.total.cells.toLocaleString()+' '+t('River cells')+' · '+t('Interior river cells')+' '+a.total.interior+' · '+t('Boundary-contact river cells')+' '+a.total.boundary+' · '+t('Cross-province river links')+' '+a.total.transitions+' · '+t('Boundary-following river links')+' '+a.total.following+'\n'+t('Planar four-neighbor components')+': '+a.components+' · '+t('Isolated river cells')+' '+a.isolated+' · '+t('Cyclic components')+' '+a.cyclicComponents+' · '+t('Four-province corners')+' '+a.fourProvinceCorners;}
+  if(envErrors.length)sourceStatus.textContent+='\n'+envErrors.join('\n');
   if(inventory.missing.length||inventory.warnings.length||sourceIssues.length||overlayDiagnostic.length)sourceStatus.textContent+='\n'+[...inventory.missing.map(p=>'Missing directory: '+p),...inventory.warnings,...sourceIssues,...overlayDiagnostic].join('\n');
  }
  sourceButton.addEventListener('click',()=>{renderSources();sourceDialog.showModal();});
@@ -495,6 +499,7 @@ function mount(b:Bundle,local:boolean){
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
   heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);const elevation=heightByProvince.get(p.id);if(elevation){field('Elevation mean (raw)',elevation.mean.toFixed(2));field('Elevation min / max (raw)',elevation.min+' / '+elevation.max);}field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('Explicit blocked neighbors',b.blocked_pairs==null?'Not loaded':(blockedByProvince.get(p.id)||[]).map(n=>String(n)+(drawnBlocked.has(keyOf(p.id,n))?'':' (no shared edge)')).join(', ')||'None');field('State ID',p.state);field('Region ID',p.region);
+  if(riverAudit){const r=riverAudit.byProvince.get(p.id);field('River cells',r?.cells??0);field('Interior river cells',r?.interior??0);field('Boundary-contact river cells',r?.boundary??0);field('Cross-province river links',r?.transitions??0);field('Boundary-following river links',r?.following??0);field('River interpretation','Geometric observations only; not game crossing rules.');}
   if(localized.has('VICTORY_POINTS_'+p.id))field('Victory point name',localized.get('VICTORY_POINTS_'+p.id));
   if(rails!==null){const links=railByProvince.get(p.id)||[];field('Railway paths',links.length);for(const r of links)field('Railway line '+r.line,'Level '+r.level+' · '+r.provinces.join(' → '));}
   if(supply!==null)field('Supply node levels',(supplyByProvince.get(p.id)||[]).map(r=>r.level).join(', ')||'Not specified');
