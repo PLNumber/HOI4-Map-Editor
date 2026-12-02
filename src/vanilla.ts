@@ -14,7 +14,7 @@ function validate(raw:unknown):Bundle {
  if(b.schema!=='hoi4-vanilla-map/1'||!positive(b.width)||!positive(b.height)||b.width>100000||b.height>100000||!Array.isArray(b.provinces)||!Array.isArray(b.boundaries)||!b.states||!b.regions||!b.country_colors)throw Error('Unsupported map bundle');
  const ids=new Set<number>();
  for(const p of b.provinces){
-  if(!positive(p.id)||ids.has(p.id)||!validColor(p.rgb)||!['land','sea','lake'].includes(p.kind)||typeof p.terrain!=='string'||typeof p.coastal!=='string'||typeof p.continent!=='string'||!positive(p.area)||typeof p.path!=='string'||!/^M[0-9 LMZ]+Z$/.test(p.path)||!positive(p.region)||!Object.hasOwnProperty.call(b.regions,String(p.region))||(p.state!==null&&(!positive(p.state)||!Object.hasOwnProperty.call(b.states,String(p.state))))||(p.kind==='land'&&p.state===null))throw Error('Invalid province record');
+  if(!positive(p.id)||ids.has(p.id)||!validColor(p.rgb)||!['land','sea','lake'].includes(p.kind)||typeof p.terrain!=='string'||typeof p.coastal!=='string'||typeof p.continent!=='string'||!positive(p.area)||typeof p.path!=='string'||!/^M[0-9 LMZ]+Z$/.test(p.path)||!positive(p.region)||!Object.prototype.hasOwnProperty.call(b.regions,String(p.region))||(p.state!==null&&(!positive(p.state)||!Object.prototype.hasOwnProperty.call(b.states,String(p.state))))||(p.kind==='land'&&p.state===null))throw Error('Invalid province record');
   ids.add(p.id);
  }
  if(!ids.size)throw Error('Empty map');
@@ -87,6 +87,20 @@ function mount(b:Bundle){
  function entityDetail(title:string,e:Entity){
   heading(title);field('ID',e.id);field('Name key',e.name);field('Members',e.members.length);field('Source',e.source);
   if(title==='State'){field('Base owner (raw)',e.base_owner);field('Manpower',e.manpower);field('Category',e.category);field('Local supplies',e.local_supplies);field('Impassable',e.impassable);}
+  function fieldsSection(label:string,values:Field[]){
+   if(!values.length)return;
+   const section=document.createElement('details'),title=document.createElement('summary');title.textContent=label;section.append(title);
+   for(const v of values){const row=document.createElement('div');row.className='v-field';const k=document.createElement('span'),value=document.createElement('span');k.textContent=v.key;value.textContent=v.value;row.append(k,value);section.append(row);}
+   inspector.append(section);
+  }
+  if(title==='State'){
+   fieldsSection('Resources & economic definitions',e.fields.filter(f=>['resources','manpower','local_supplies','state_category','buildings_max_level_factor'].includes(f.key)));
+   fieldsSection('Base politics & facilities (raw)',e.history.filter(f=>['owner','controller','add_core_of','add_claim_by','buildings','victory_points','set_demilitarized_zone','set_compliance','set_resistance','strategic_province_location','strategic_state_location'].includes(f.key)));
+   fieldsSection('Access restrictions (raw)',e.fields.filter(f=>['impassable','force_link_ownership_to','impassable_ignored_links'].includes(f.key)));
+   fieldsSection('All direct history assignments',e.history);
+  }
+  if(title==='Strategic region')fieldsSection('Weather & region definitions',e.fields.filter(f=>['weather','naval_terrain','static_modifiers'].includes(f.key)));
+  fieldsSection('All top-level assignments',e.fields.filter(f=>!['history','provinces'].includes(f.key)));
   const raw=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Raw source'+(e.lossy_utf8?' (lossy UTF-8 display)':'');const pre=document.createElement('pre');pre.textContent=e.raw;raw.append(summary,pre);inspector.append(raw);
  }
  function select(id:number|null){
