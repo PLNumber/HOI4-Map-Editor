@@ -44,11 +44,11 @@ fn load_at(data:&Path)->Result<Vec<u8>,String>{
         builder::run(&source,&temp).map_err(|e|format!("Vanilla generation failed: {e}"))?;
         let bytes=read_bundle(&temp)?;
         // A hard link publishes the complete file without replacing an existing file.
-        // On filesystems without hard links, keep manual bundle loading available.
+        // On filesystems without hard links, return the generated map without caching.
         match fs::hard_link(&temp,&cache){
             Ok(())=>Ok(bytes),
             Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>read_bundle(&cache),
-            Err(e)=>Err(format!("Could not publish generated vanilla cache: {e}. Use the CLI generator and Open JSON.")),
+            Err(e)=>{eprintln!("Vanilla cache not saved: {e}");Ok(bytes)},
         }
     })();
     let _=fs::remove_file(&temp);
