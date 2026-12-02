@@ -3,26 +3,26 @@
 use std::{collections::{BTreeMap, HashMap, HashSet}, env, fs, path::Path};
 
 #[derive(Debug)]
-pub(super) struct Province {
-    pub(super) id: u32,
-    pub(super) kind: String,
+pub(crate) struct Province {
+    pub(crate) id: u32,
+    pub(crate) kind: String,
 }
 
 #[derive(Debug)]
-pub(super) struct Map {
-    pub(super) width: usize,
-    pub(super) height: usize,
+pub(crate) struct Map {
+    pub(crate) width: usize,
+    pub(crate) height: usize,
     // Top-left origin, row-major, one province ID per original pixel.
-    pub(super) ids: Vec<u32>,
+    pub(crate) ids: Vec<u32>,
 }
 
-pub(super) type Definitions = HashMap<u32, Province>;
+pub(crate) type Definitions = HashMap<u32, Province>;
 
 fn rgb(r: u8, g: u8, b: u8) -> u32 {
     (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
 }
 
-pub(super) fn parse_definitions(text: &str) -> Result<Definitions, String> {
+pub(crate) fn parse_definitions(text: &str) -> Result<Definitions, String> {
     let mut definitions = HashMap::new();
     let mut ids = HashSet::new();
     for (index, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
@@ -46,7 +46,7 @@ pub(super) fn parse_definitions(text: &str) -> Result<Definitions, String> {
     Ok(definitions)
 }
 
-pub(super) fn decode_bmp(bytes: &[u8], definitions: &Definitions) -> Result<Map, String> {
+pub(crate) fn decode_bmp(bytes: &[u8], definitions: &Definitions) -> Result<Map, String> {
     if bytes.len() < 54 || &bytes[..2] != b"BM" {
         return Err("Invalid BMP header".into());
     }
