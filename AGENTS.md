@@ -4,3 +4,8 @@
 - Never modify the original game installation or publish game resources or generated maps. Keep them under ignored local-data/. Use synthetic test fixtures in Git.
 - No destructive Git operations or unrelated changes. Verify changes and record actual test results and limitations in HISTORY.md. Windows GUI tests require a real Windows environment.
 - Prefer deterministic, validated geometry and incremental SVG rendering; benchmark before claiming performance.
+
+## Game-mechanics research gate
+- Read [map mechanics research](docs/research/01-map-mechanics.md) before implementing structural editing. Keep evidence from source files, community documentation, inferred rules, and engine-tested behavior distinct.
+- Model strategic regions, state history, adjacency overrides, supply, and typed cross-references separately; validate candidate changes before exporting. Preserve repeated script keys, dates and conditional effects. Do not claim full compatibility without engine validation.
+- Commit only relevant source and research documents. Never upload original game files or generated maps.
