@@ -277,12 +277,12 @@ function mount(b:Bundle,local:boolean){
   legend.replaceChildren();
   const heading=document.createElement('strong');heading.textContent=t(metric.label)+(language==='ko'?' · 기본 정의':' · base definitions');legend.append(heading);
   const unit=language==='ko'?(metricByState()?'주':'육지 프로빈스'):(metricByState()?'states':'land provinces');
-  const summary=document.createElement('small');summary.textContent=(language==='ko'?'분위수 분류 · ':'Quantile classes · ')+metricDistribution.total.toLocaleString()+' '+unit;legend.append(summary);
-  function swatch(color:string,label:string,count:number){if(!count)return;const row=document.createElement('div'),box=document.createElement('i'),n=document.createElement('small');box.style.background=color;n.className='v-bin-count';n.textContent=count.toLocaleString();row.append(box,document.createTextNode(t(label)),n);legend.append(row);}
+  const summary=document.createElement('small');summary.textContent=(language==='ko'?'중앙 집중형 분위수 · ':'Central-heavy quantiles · ')+metricDistribution.total.toLocaleString()+' '+unit;legend.append(summary);
+  function swatch(color:string,label:string,count:number){if(!count)return;const row=document.createElement('div'),box=document.createElement('i'),n=document.createElement('small');box.style.background=color;n.className='v-bin-count';n.textContent=count.toLocaleString()+' · '+(100*count/metricDistribution.total).toFixed(1)+'%';row.append(box,document.createTextNode(t(label)),n);legend.append(row);}
   const fmt=(v:number)=>v.toLocaleString('en-US',{maximumSignificantDigits:15});
   swatch(MISSING_COLOR,'Not specified',metricDistribution.missing);swatch(UNRESOLVED_COLOR,'Unresolved',metricDistribution.unresolved);swatch(ZERO_COLOR,'Explicit 0',metricDistribution.zero);
   for(const bin of metricDistribution.bins)swatch(bin.color,bin.min===bin.max?fmt(bin.min):fmt(bin.min)+' – '+fmt(bin.max),bin.count);
-  const note=document.createElement('small');note.textContent=t('Positive values grouped by observed ranks; ties stay together. Dated/conditional effects not applied.');legend.append(note);
+  const note=document.createElement('small');note.textContent=t('Positive-value targets: 10/20/40/20/10% (five classes); ties stay together. Shown percentages are actual shares of all entities. Dated/conditional effects not applied.');legend.append(note);
  }
  function group(p:Province):string{
   if(mode==='region')return 'region:'+p.region;
