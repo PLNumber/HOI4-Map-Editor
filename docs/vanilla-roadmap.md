@@ -79,3 +79,6 @@ Added persistent English/Korean selection on startup and atlas, translated commo
 
 ## Environment increment
 Added lazy local rivers.bmp and heightmap.bmp import, exact indexed river vector runs, optional river overlay and province mean raw height mode with min/max/mean inspector values. English/Korean labels. River flow/merge validation and editing, continuous elevation/contour geometry, terrain/cities/trees indexed sources, weather positions and dated history remain open. No editing or cache schema changes. Full desktop build/GUI still requires verification.
+
+## Spatial accuracy before further geometry work
+Added exact source-RGB validation of local province vector coverage before environment loading, and independent planar river spatial diagnostics in the selected province inspector and source summary. Separate internal cells, border-contact cells, cross-province links and strict local parallel-boundary links; retain all raw river positions. This does not resolve river direction, engine crossing rules or geometry edit/export legality. Keep editing disabled and validate these semantics before smoothing or spatial mutations.
