@@ -1,3 +1,4 @@
+import { editableSlots, patchState, directFields, EditJournal } from './state-edit';
 import { stateData, metricValue, metricColor, METRIC_COLORS, type MetricKind, type Values } from './state-data';
 import { adjacentPalette, sourceLabel } from './map-palette';
 import { batchFillPaths, containsExactPath } from './svg-batches';
@@ -6,7 +7,7 @@ import { segments } from './vector-mesh';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
-// Single-bundle read-only vanilla viewer. The legacy SVG viewer is retained.
+// Single-bundle vanilla atlas with non-destructive state drafts. The legacy SVG viewer is retained.
 type Mode = 'province'|'state'|'region'|'owner'|'terrain'|'continent'|'coastal'|'impassable'|'metric';
 type Province = {id:number;rgb:string;kind:'land'|'sea'|'lake';coastal:string;terrain:string;continent:string;state:number|null;region:number;area:number;path:string};
 type Field = {key:string;value:string};
@@ -47,7 +48,7 @@ function palette(key:string):string{let h=2166136261;for(const c of key)h=Math.i
 const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mountain:'#9ba4ab',hills:'#9da16c',desert:'#d6b77e',jungle:'#3e7952',urban:'#85858c',marsh:'#85a99a',ocean:'#42677e',lakes:'#6597ae'};
 function mount(b:Bundle){
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · base state editor</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-undo" type="button" disabled>Undo</button><button id="v-redo" type="button" disabled>Redo</button><button id="v-export" type="button" disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const modeEl=el<HTMLSelectElement>('v-mode'), query=el<HTMLInputElement>('v-query'), inspector=el('v-inspect'), status=el('v-status');
  const crisp=el<HTMLInputElement>('v-crisp');
@@ -84,6 +85,64 @@ function mount(b:Bundle){
  const state=(p:Province)=>p.state===null?undefined:b.states[String(p.state)];
  const owner=(p:Province)=>state(p)?.base_owner||null;
  const data=new Map(Object.values(b.states).map(e=>[e.id,stateData(e)]));
+ const originalStates=new Map(Object.values(b.states).map(e=>[e.id,e]));
+ const edits=new EditJournal<Entity>();
+ const undoBtn=el<HTMLButtonElement>('v-undo'),redoBtn=el<HTMLButtonElement>('v-redo'),exportBtn=el<HTMLButtonElement>('v-export');
+ const exportDialog=el<HTMLDialogElement>('v-export-dialog'),exportPreview=el('v-export-preview'),exportStatus=el('v-export-status'),exportConfirm=el<HTMLButtonElement>('v-export-confirm'),exportClose=el<HTMLButtonElement>('v-export-close');
+ let exporting=false;
+ function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw);}
+ function refreshEditButtons(){const count=changedStates().length;undoBtn.disabled=!edits.canUndo;redoBtn.disabled=!edits.canRedo;exportBtn.disabled=!count||!isTauri();exportBtn.textContent='Export ('+count+')';exportBtn.title=isTauri()?'Export changed files as a separate mod':'Desktop export requires Tauri';}
+ function replaceState(e:Entity){
+  b.states[String(e.id)]=e;data.set(e.id,stateData(e));refreshEditButtons();changeMode();
+ }
+ function applyState(e:Entity,key:string,value:string){
+  if(e.lossy_utf8)throw Error('Original is not lossless UTF-8');
+  const raw=patchState(e.raw,e.id,key,value);if(raw===e.raw)return;
+  const parsed=directFields(raw,e.id),next={...e,...parsed,raw};
+  next.manpower=parsed.fields.find(f=>f.key==='manpower')?.value??null;
+  next.local_supplies=parsed.fields.find(f=>f.key==='local_supplies')?.value??null;
+  edits.push(e.id,e,next);replaceState(next);
+ }
+ function editPanel(e:Entity){
+  const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Edit existing base values';section.append(summary);section.open=true;
+  const note=document.createElement('small');note.textContent='Session draft only. Existing numeric fields; later history is preserved. Export before closing.';section.append(note);inspector.append(section);
+  try{
+   if(e.lossy_utf8)throw Error('Lossy source cannot be edited');
+   const slots=editableSlots(e.raw,e.id);
+   if(!slots.length)throw Error('No supported unambiguous numeric assignments');
+   const form=document.createElement('form');form.className='v-edit-form';
+   const choice=document.createElement('select'),value=document.createElement('input'),apply=document.createElement('button'),msg=document.createElement('small');
+   choice.setAttribute('aria-label','State attribute');value.setAttribute('aria-label','New value');value.inputMode='decimal';value.required=true;apply.type='submit';apply.textContent='Apply';
+   for(const s of slots){const o=document.createElement('option');o.value=s.key;o.textContent=s.label;choice.append(o);}
+   const load=()=>{const s=slots.find(s=>s.key===choice.value)!;value.value=s.value;msg.textContent=s.integer?'Whole number · 0–'+s.max:'Nonnegative decimal';};
+   choice.addEventListener('change',load);load();
+   form.append(choice,value,apply,msg);
+   form.addEventListener('submit',ev=>{ev.preventDefault();try{applyState(e,choice.value,value.value.trim());}catch(err){msg.textContent=String(err);}});
+   section.append(form);
+  }catch(err){const p=document.createElement('small');p.textContent=String(err);section.append(p);}
+ }
+ undoBtn.addEventListener('click',()=>{const e=edits.undo();if(e)replaceState(e.value);});
+ redoBtn.addEventListener('click',()=>{const e=edits.redo();if(e)replaceState(e.value);});
+ exportBtn.addEventListener('click',()=>{
+  if(exporting)return;const lines:string[]=[];
+  for(const e of changedStates()){
+   const before=originalStates.get(e.id)!;
+   lines.push(e.source);
+   const old=new Map(editableSlots(before.raw,e.id).map(s=>[s.key,s]));
+   for(const slot of editableSlots(e.raw,e.id)){const prev=old.get(slot.key);if(prev&&prev.value!==slot.value)lines.push('  '+slot.label+': '+prev.value+' → '+slot.value);}
+  }
+  exportPreview.textContent=lines.join('\n');exportStatus.textContent='';exportConfirm.disabled=false;exportDialog.showModal();
+ });
+ exportClose.addEventListener('click',()=>{if(!exporting)exportDialog.close();});
+ exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
+ exportConfirm.addEventListener('click',async()=>{
+  if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
+  try{const changes=changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)!.raw,modified:e.raw}));const path=await invoke<string>('export_state_changes',{changes});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
+  finally{exporting=false;exportClose.disabled=false;}
+ });
+ window.addEventListener('beforeunload',ev=>{if(changedStates().length){ev.preventDefault();ev.returnValue='';}});
+ refreshEditButtons();
  type Metric={kind:MetricKind;key:string;label:string};
  const metrics:Metric[]=[{kind:'general',key:'manpower',label:'Manpower'},{kind:'general',key:'local_supplies',label:'Local supplies'},{kind:'general',key:'buildings_max_level_factor',label:'Building cap factor'},{kind:'vp',key:'',label:'Victory points (province)'}];
  const metricNames:Record<string,string>={industrial_complex:'Civilian factory',arms_factory:'Military factory',dockyard:'Dockyard',infrastructure:'Infrastructure',air_base:'Air base',naval_base:'Naval base',bunker:'Land fort',coastal_bunker:'Coastal fort'};
@@ -232,6 +291,7 @@ function mount(b:Bundle){
    fieldsSection(label,[...values].map(([key,v])=>({key:displayKey(key),value:v===null?'Unresolved / unsupported':v.toLocaleString('en-US',{maximumFractionDigits:10})})));
   }
   if(title==='State'){
+   editPanel(e);
    const d=data.get(e.id)!;
    typedSection('Resources · base quantities',d.resources);
    typedSection('State facilities · base levels',d.buildings);
@@ -329,7 +389,7 @@ function mount(b:Bundle){
  canvas.addEventListener('webglcontextlost',()=>{gpu=null;renderer.querySelector<HTMLOptionElement>('option[value="gpu"]')!.disabled=true;fallback('WebGL context lost; SVG restored. Reload to retry.');});
  metricEl.addEventListener('change',()=>{metric=metrics[Number(metricEl.value)]||metrics[0];changeMode();});
  modeEl.addEventListener('change',changeMode);for(const name of ORDER)el<HTMLInputElement>('v-'+name).addEventListener('change',visibility);crisp.addEventListener('change',visibility);adaptive.addEventListener('change',update);
- el('v-back').addEventListener('click',()=>location.reload());el('v-fit').addEventListener('click',fit);
+ el('v-back').addEventListener('click',()=>{if(!changedStates().length||window.confirm('Discard session edits and return?'))location.reload();});el('v-fit').addEventListener('click',fit);
  function point(x:number,y:number){const p=projection(view,rect.width,rect.height);if(p.scale<=0)return null;return {x:(x-rect.left-p.x)/p.scale,y:(y-rect.top-p.y)/p.scale};}
  function zoom(x:number,y:number,f:number){if(rect.width<=0||rect.height<=0)return;const next=zoomView(view,rect.width,rect.height,x-rect.left,y-rect.top,f,b.width/100,b.width*4);if(next[2]===view[2])return;view=next;moving();}
  viewport.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003));},{passive:false});
