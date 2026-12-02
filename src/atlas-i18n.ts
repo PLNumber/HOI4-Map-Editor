@@ -17,6 +17,6 @@ export function staticTranslator(root:HTMLElement){
  const texts:{node:Text;original:string}[]=[],attrs:{node:Element;name:string;original:string}[]=[];
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  while(walker.nextNode()){const node=walker.currentNode as Text;if(node.data.trim())texts.push({node,original:node.data});}
- for(const node of root.querySelectorAll('[aria-label],[placeholder]'))for(const name of ['aria-label','placeholder'])if(node.hasAttribute(name))attrs.push({node,name,original:node.getAttribute(name)!});
+ for(const node of Array.from(root.querySelectorAll('[aria-label],[placeholder]')))for(const name of ['aria-label','placeholder'])if(node.hasAttribute(name))attrs.push({node,name,original:node.getAttribute(name)!});
  return (lang:Language)=>{for(const {node,original} of texts)node.data=original.replace(/\S(?:.*\S)?/,s=>tr(lang,s));for(const a of attrs)a.node.setAttribute(a.name,tr(lang,a.original));};
 }
