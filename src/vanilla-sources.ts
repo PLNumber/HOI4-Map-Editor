@@ -51,3 +51,17 @@ export function catalogSpec(path:string):string|null|undefined{
 export function railIndex(records:Rail[]):Map<number,Rail[]>{
  const out=new Map<number,Rail[]>();for(const r of records)for(const id of new Set(r.provinces)){const list=out.get(id)||[];list.push(r);out.set(id,list);}return out;
 }
+
+export type Adjacency={from:number;to:number;type:string;through:number|null;coordinates:[number,number,number,number];rule:string;comment:string;line:number};
+export function parseAdjacencies(raw:string,ids:ReadonlySet<number>):Parsed<Adjacency>{
+ const records:Adjacency[]=[],issues:string[]=[];
+ for(const [i,line] of raw.replace(/^\uFEFF/,'').split(/\r?\n/).entries()){
+  const text=line.trim();if(!text||text.startsWith('#')||text.startsWith('From;To;'))continue;
+  const a=text.split(';').map(v=>v.trim());if(a[0]==='-1'&&a[1]==='-1')break;
+  const signed=(s:string)=>/^-?\d+$/.test(s)&&Number.isSafeInteger(Number(s))?Number(s):NaN;
+  const from=signed(a[0]),to=signed(a[1]),through=signed(a[3]),coords=a.slice(4,8).map(signed);
+  if(a.length<9||!ids.has(from)||!ids.has(to)||(through!==-1&&!ids.has(through))||coords.length!==4||coords.some(v=>!Number.isInteger(v)||v< -1)){issues.push('Invalid adjacency line '+(i+1));continue;}
+  records.push({from,to,type:a[2],through:through===-1?null:through,coordinates:coords as Adjacency['coordinates'],rule:a[8],comment:a.slice(9).join(';'),line:i+1});
+ }
+ return {records,issues};
+}
