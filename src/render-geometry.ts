@@ -49,3 +49,43 @@ export function visibleBox(view:number[],width:number,height:number):Box{
 export function paddedTiles(b:Box):Box{
  return [Math.floor(b[0]/TILE)*TILE-TILE,Math.floor(b[1]/TILE)*TILE-TILE,Math.ceil(b[2]/TILE)*TILE+TILE,Math.ceil(b[3]/TILE)*TILE+TILE];
 }
+
+// Camera projection in CSS pixels, independent of the transformed SVG DOM.
+export function projection(view:number[],width:number,height:number){
+ const scale=Math.min(width/view[2],height/view[3]);
+ return {scale,x:(width-view[2]*scale)/2-view[0]*scale,y:(height-view[3]*scale)/2-view[1]*scale};
+}
+export function previewTransform(base:number[],next:number[],width:number,height:number){
+ const a=projection(base,width,height),b=projection(next,width,height);
+ const k=b.scale/a.scale;
+ return {k,x:b.x-k*a.x,y:b.y-k*a.y};
+}
+export function zoomView(view:number[],width:number,height:number,x:number,y:number,factor:number,minWidth:number,maxWidth:number):number[]{
+ const a=projection(view,width,height);
+ const px=(x-a.x)/a.scale,py=(y-a.y)/a.scale;
+ const w=Math.max(minWidth,Math.min(maxWidth,view[2]*factor)),k=w/view[2];
+ return [px+(view[0]-px)*k,py+(view[1]-py)*k,w,view[3]*k];
+}
+// Stitch exact straight runs into continuous subpaths for dashed restrictions.
+// A branch terminates a chain; closed loops are handled after open chains.
+export function stitchSegments(path:string):string{
+ const edges:[string,string][]=[],adj=new Map<string,number[]>();
+ for(const m of path.matchAll(/M(\d+ \d+)L(\d+ \d+)/g)){
+  if(m[1]===m[2])continue;
+  const i=edges.length;edges.push([m[1],m[2]]);
+  for(const p of [m[1],m[2]]){const a=adj.get(p)||[];a.push(i);adj.set(p,a);}
+ }
+ const used=new Set<number>(),out:string[]=[];
+ function walk(start:string,i:number){
+  let p=start;out.push('M'+p);
+  while(!used.has(i)){
+   used.add(i);const [a,b]=edges[i];p=p===a?b:a;out.push('L'+p);
+   const options=adj.get(p)!;
+   if(options.length!==2)break;
+   const next=options.find(n=>!used.has(n));if(next===undefined)break;i=next;
+  }
+ }
+ for(const [p,ids] of adj)if(ids.length!==2)for(const i of ids)if(!used.has(i))walk(p,i);
+ for(let i=0;i<edges.length;i++)if(!used.has(i))walk(edges[i][0],i);
+ return out.join('');
+}
