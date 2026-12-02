@@ -22,3 +22,6 @@
 
 ## Display quality
 - Assign deterministic display colors for state and strategic-region maps using their actual shared-edge adjacency graph; preserve game country colors. Source filename labels are fallback labels, not localisation. Hover is optional, throttled, suspended during camera manipulation, and must not regenerate geometry. Do not apply independent contour smoothing to fill or stroke paths: first validate a shared-boundary display mesh, exact source picking/export, and topology/coverage parity. Preserve current WebGL interaction performance.
+
+## Typed attribute views
+- Use structured base quantities from existing direct assignments; preserve original raw syntax, separate state-level and province-level facilities, and distinguish absent, explicit zero, duplicate/unsupported, and dated or conditional values. Do not count map placement slots as constructed facilities, invent state capitals or claim undated definitions are resolved bookmarks. Enumerated observed keys are not the complete game definitions catalog. Parse once at import; map attribute switching updates colors/legends without rebuilding GPU geometry.
