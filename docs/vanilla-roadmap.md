@@ -51,3 +51,13 @@ Implemented source for desktop Load vanilla: existing local bundle first, automa
 
 ## Structured map attributes increment
 Read-only typed direct quantities and map legends implemented for manpower, local supplies, building cap factor, observed resource/building keys and VP. Province facilities and VP reference navigation implemented. Missing/zero/unresolved are distinct; dated and conditional effects not evaluated. Structured extractor verified against 1081 local state source definitions; integrated GUI pending. Full building/resource catalogs, placement, railways, supply, localisation, capitals, conditional history and export remain open. Do not treat this as completion of baseline exit gate.
+
+## Final authoring target and first vertical slice
+User confirmed full map-related editing and native mod output as the final product; resources remain state-level. The baseline and bounded edit/export work may proceed in parallel, with structural editing gates unchanged. Initial state numeric editing is deliberately limited to existing unambiguous fields (manpower, local supplies, seven vanilla resource keys, infrastructure 0–5). Session undo/redo, value diff preview, and a separate local package writer are wired into the atlas. Project save/reopen, missing-key insertion/deletion, full definition catalog, political and province editing, railway/placement/environment editing, shared topology, dependency migration and direct launcher deployment remain open. Existing JSON remains compatible. No full desktop or game export validation has been performed.
+
+### Final acceptance gates
+1. Read and safely edit the complete supported map data schema, including references and dated/conditional definitions; preserve unknown syntax.
+2. Persist a versioned working project with source provenance, undo/redo, transactional operations and diagnostics.
+3. Allow existing and new province/state/region geometry and membership, political geography, map objects, transport, terrain and environment edits, with all affected references reviewed.
+4. Export correct native files (including engine-required BMP where applicable), isolated descriptors and conflict-aware mod packaging, with no original writes. Optional direct installation only after explicit user destination and confirmation.
+5. Verify compiler, UI, round-trip file integrity, full-world performance, and actual HOI4 launcher/game loading and logs on supported versions before claiming compatibility.
