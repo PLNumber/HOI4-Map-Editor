@@ -89,7 +89,7 @@ function mount(b:Bundle){
  const blockedByProvince=new Map<number,number[]>();
  for(const [a,c] of b.blocked_pairs||[]){for(const [from,to] of [[a,c],[c,a]]){const list=blockedByProvince.get(from)||[];list.push(to);blockedByProvince.set(from,list);}}
  const drawnBlocked=new Set<string>();
- type Tile={box:Box;node:SVGGElement;parts:Map<number,string[]>;paths:Map<Layer,SVGPathElement>;mask:number;visible:boolean};
+ type Tile={box:Box;node:SVGGElement;parts:Map<number,string[]>;packed:Map<number,string>;paths:Map<Layer,SVGPathElement>;mask:number;visible:boolean};
  const tiles=new Map<string,Tile>();
  function borders(){
   for(const e of b.boundaries){
@@ -99,10 +99,11 @@ function mount(b:Bundle){
    if(a){for(const [from,to] of [[a.id,c.id],[c.id,a.id]]){let ns=neighbors.get(from);if(!ns){ns=new Set();neighbors.set(from,ns);}ns.add(to);}}
    if(!mask)continue;
    splitSegments(e.path,(key,path)=>{
-    let tile=tiles.get(key);if(!tile){const node=document.createElementNS(NS,'g');node.style.display='none';tile={box:tileBounds(key),node,parts:new Map(),paths:new Map(),mask:-1,visible:false};tiles.set(key,tile);lines.append(node);}
+    let tile=tiles.get(key);if(!tile){const node=document.createElementNS(NS,'g');node.style.display='none';tile={box:tileBounds(key),node,parts:new Map(),packed:new Map(),paths:new Map(),mask:-1,visible:false};tiles.set(key,tile);lines.append(node);}
     let part=tile.parts.get(mask);if(!part){part=[];tile.parts.set(mask,part);}part.push(path);
    });
   }
+  for(const tile of tiles.values()){for(const [flags,parts] of tile.parts)tile.packed.set(flags,parts.join(''));tile.parts.clear();}
  }
  let enabled=0,lastBox='',lastMask=-1,frame=0,interactionTimer:number|undefined;
  function enabledMask(){
@@ -113,7 +114,7 @@ function mount(b:Bundle){
  function refreshTile(t:Tile,mask:number){
   if(t.mask===mask)return;
   const parts=new Map<Layer,string[]>();
-  for(const [flags,paths] of t.parts){const name=activeLayer(flags,mask);if(name){let list=parts.get(name);if(!list){list=[];parts.set(name,list);}list.push(paths.join(''));}}
+  for(const [flags,path] of t.packed){const name=activeLayer(flags,mask);if(name){let list=parts.get(name);if(!list){list=[];parts.set(name,list);}list.push(path);}}
   for(const name of ORDER){
    let p=t.paths.get(name);const data=parts.get(name);
    if(!data){if(p)p.style.display='none';continue;}
@@ -145,7 +146,7 @@ function mount(b:Bundle){
  function visibility(){fills.setAttribute('shape-rendering',crisp.checked?'crispEdges':'auto');update();}
  function moving(){
   if(!adaptive.checked)return;
-  lines.style.visibility='hidden';selectedLine.style.visibility='hidden';hi.style.visibility='hidden';
+  if(interactionTimer===undefined){lines.style.visibility='hidden';selectedLine.style.visibility='hidden';hi.style.visibility='hidden';}
   if(interactionTimer!==undefined)clearTimeout(interactionTimer);
   interactionTimer=window.setTimeout(()=>{lines.style.visibility='';selectedLine.style.visibility='';hi.style.visibility='';interactionTimer=undefined;update();},100);
  }
@@ -178,7 +179,7 @@ function mount(b:Bundle){
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id));selectedLine.setAttribute('d',b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join(''));
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
-  heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('Explicit blocked neighbors',b.blocked_pairs==null?'Not loaded':(blockedByProvince.get(p.id)||[]).join(', ')||'None');field('State ID',p.state);field('Region ID',p.region);
+  heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('Explicit blocked neighbors',b.blocked_pairs==null?'Not loaded':(blockedByProvince.get(p.id)||[]).map(n=>String(n)+(drawnBlocked.has(keyOf(p.id,n))?'':' (no shared edge)')).join(', ')||'None');field('State ID',p.state);field('Region ID',p.region);
   const s=state(p);if(s)entityDetail('State',s);const r=b.regions[String(p.region)];if(r)entityDetail('Strategic region',r);
   query.value=mode==='state'&&p.state!==null&&p.kind==='land'?String(p.state):mode==='region'?String(p.region):mode==='owner'&&owner(p)&&p.kind==='land'?owner(p)!:String(p.id);
   status.textContent=mode==='owner'?b.political_status:'Selected '+key.replace(':',' ');
