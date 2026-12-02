@@ -48,7 +48,7 @@ function mount(b:Bundle){
  const layerOrder:BorderLayer[]=['water','province','coast','state','country','region','impassable'];
  const borderLines=new Map<BorderLayer,SVGPathElement>();
  function line(color:string,width:number){
-  const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(width));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linejoin','round');return p;
+  const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(width));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linejoin','round');p.setAttribute('stroke-linecap','round');return p;
  }
  for(const name of layerOrder){const [color,width]=layerStyles[name];const p=line(color,width);p.dataset.layer=name;borderLines.set(name,p);lines.append(p);}
  const selectedLine=line('#ffda79',2.1);
