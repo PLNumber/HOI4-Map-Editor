@@ -1,0 +1,77 @@
+import { rectangles, segments } from './vector-mesh';
+import { projection } from './render-geometry';
+type Province={id:number;path:string;area:number};
+const fillVertex=`#version 300 es
+precision highp float;
+layout(location=0) in vec4 rect;
+layout(location=1) in float slot;
+uniform vec3 camera;uniform vec2 size;
+flat out int vSlot;
+void main(){
+ vec2 q=vec2((gl_VertexID==1||gl_VertexID==2||gl_VertexID==4)?1.:0.,(gl_VertexID==2||gl_VertexID==4||gl_VertexID==5)?1.:0.);
+ vec2 p=(rect.xy+q*rect.zw)*camera.x+camera.yz;
+ gl_Position=vec4(p.x/size.x*2.-1.,1.-p.y/size.y*2.,0.,1.);vSlot=int(slot);
+}`;
+// Triangle corners: (0,0),(1,0),(1,1),(0,0),(1,1),(0,1).
+const fillFragment=`#version 300 es
+precision highp float;precision highp int;
+flat in int vSlot;uniform sampler2D palette;uniform int hatch;uniform float dpr;
+out vec4 color;
+void main(){vec4 p=texelFetch(palette,ivec2(vSlot%1024,vSlot/1024),0);int flags=int(round(p.a*255.));vec3 rgb=p.rgb;
+ if(hatch==1&&(flags&1)!=0&&mod((gl_FragCoord.x-gl_FragCoord.y)/dpr*.70710678,18.)<3.)rgb=mix(rgb,vec3(.89,.29,.29),.48);
+ if((flags&2)!=0)rgb=mix(rgb,vec3(1.,.82,.40),.27);color=vec4(rgb,1.);}`;
+const lineVertex=`#version 300 es
+precision highp float;precision highp int;
+layout(location=0) in vec4 ends;layout(location=1) in vec2 flags;
+uniform vec3 camera;uniform vec2 size;uniform int enabled;
+out float side;out float phase;flat out float halfWidth;flat out int layer;
+void main(){int mask=int(flags.x)&enabled;layer=-1;
+ for(int i=0;i<9;i++)if((mask&(1<<i))!=0)layer=i;
+ side=0.;phase=0.;halfWidth=0.;if(layer<0){gl_Position=vec4(2.,2.,0.,1.);return;}
+ float widths[9]=float[9](.6,.6,.6,.8,1.,1.2,1.,1.,1.);halfWidth=widths[layer]*.5;
+ vec2 a=ends.xy*camera.x+camera.yz,b=ends.zw*camera.x+camera.yz;vec2 d=b-a;float len=length(d);if(len<=0.){gl_Position=vec4(2.,2.,0.,1.);return;}
+ vec2 n=vec2(-d.y,d.x)/len;float t=(gl_VertexID==1||gl_VertexID==2||gl_VertexID==4)?1.:0.;
+ side=((gl_VertexID==2||gl_VertexID==4||gl_VertexID==5)?1.:-1.)*(halfWidth+.65);
+ vec2 p=mix(a,b,t)+side*n;phase=flags.y*camera.x+t*len;
+ gl_Position=vec4(p.x/size.x*2.-1.,1.-p.y/size.y*2.,0.,1.);
+}`;
+const lineFragment=`#version 300 es
+precision highp float;precision highp int;
+in float side;in float phase;flat in float halfWidth;flat in int layer;out vec4 color;
+void main(){if(layer<0)discard;if(layer==7&&mod(phase,7.)>=4.)discard;
+ vec3 colors[9]=vec3[9](vec3(.137,.235,.302),vec3(.141,.231,.239),vec3(.129,.204,.243),vec3(.09,.165,.188),vec3(.067,.11,.141),vec3(.616,.471,.835),vec3(1.,.294,.294),vec3(1.,.294,.294),vec3(1.,.855,.475));
+ float alpha=1.-smoothstep(max(0.,halfWidth-.45),halfWidth+.45,abs(side));color=vec4(colors[layer],alpha);
+}`;
+export class GpuMap {
+ private gl:WebGL2RenderingContext;private fillProgram:WebGLProgram;private lineProgram:WebGLProgram;
+ private fills:WebGLVertexArrayObject;private lines:WebGLVertexArrayObject;private selection:WebGLVertexArrayObject;private selectionBuffer:WebGLBuffer;
+ private texture:WebGLTexture;private pixels:Uint8Array;private mesh:Float32Array;private ids:number[];
+ private lineCount:number;private selectedCount=0;private paletteHeight:number;
+ readonly buildMs:number;readonly rectangles:number;readonly edges:number;
+ constructor(readonly canvas:HTMLCanvasElement,provinces:Province[],edges:Float32Array){
+  const start=performance.now(),gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL 2 unavailable');this.gl=gl;
+  const program=(vs:string,fs:string)=>{const p=gl.createProgram()!;for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]] as const){const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Shader compilation failed');gl.attachShader(p,s);gl.deleteShader(s);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Shader link failed');return p;};
+  this.fillProgram=program(fillVertex,fillFragment);this.lineProgram=program(lineVertex,lineFragment);
+  this.ids=provinces.map(p=>p.id);
+  const data:number[]=[];for(const [i,p] of provinces.entries())for(const [x,y,w,h] of rectangles(p.path,p.area))data.push(x,y,w,h,i);
+  this.mesh=new Float32Array(data);this.rectangles=this.mesh.length/5;this.edges=this.lineCount=edges.length/6;
+  this.fills=this.buffer(this.mesh,5,1).vao;this.lines=this.buffer(edges,6,2).vao;
+  const selection=this.buffer(new Float32Array(0),6,2);this.selection=selection.vao;this.selectionBuffer=selection.buffer;
+  this.paletteHeight=Math.max(1,Math.ceil(provinces.length/1024));if(Math.max(1024,this.paletteHeight)>gl.getParameter(gl.MAX_TEXTURE_SIZE))throw Error('Palette too large');
+  this.pixels=new Uint8Array(1024*this.paletteHeight*4);this.texture=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1024,this.paletteHeight,0,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.067,.106,.137,1);if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL buffer initialization failed');this.buildMs=performance.now()-start;
+ }
+ private buffer(data:Float32Array,stride:number,extra:number){const gl=this.gl,vao=gl.createVertexArray()!,buffer=gl.createBuffer()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,extra,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}gl.bindVertexArray(null);return {vao,buffer};}
+ setPalette(color:(id:number)=>string,restricted:(id:number)=>boolean,selected:Set<number>){for(const [i,id] of this.ids.entries()){const n=parseInt(color(id).slice(1),16),o=i*4;this.pixels[o]=n>>16;this.pixels[o+1]=n>>8;this.pixels[o+2]=n;this.pixels[o+3]=(restricted(id)?1:0)|(selected.has(id)?2:0);}const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,this.paletteHeight,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);}
+ setSelection(path:string){const data:number[]=[];segments(path,256,data);this.selectedCount=data.length/6;const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.selectionBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);}
+ pick(x:number,y:number):number|null{for(let i=0;i<this.mesh.length;i+=5){const a=this.mesh[i],b=this.mesh[i+1];if(x>=a&&x<a+this.mesh[i+2]&&y>=b&&y<b+this.mesh[i+3])return this.ids[this.mesh[i+4]];}return null;}
+ draw(view:number[],width:number,height:number,mask:number):number{
+  const start=performance.now(),gl=this.gl;if(width<=0||height<=0||gl.isContextLost())return 0;
+  const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
+  const p=projection(view,width,height);gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);
+  const use=(program:WebGLProgram)=>{gl.useProgram(program);gl.uniform3f(gl.getUniformLocation(program,'camera'),p.scale,p.x,p.y);gl.uniform2f(gl.getUniformLocation(program,'size'),width,height);};
+  gl.disable(gl.BLEND);use(this.fillProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.uniform1i(gl.getUniformLocation(this.fillProgram,'palette'),0);gl.uniform1i(gl.getUniformLocation(this.fillProgram,'hatch'),mask&64?1:0);gl.uniform1f(gl.getUniformLocation(this.fillProgram,'dpr'),dpr);gl.bindVertexArray(this.fills);gl.drawArraysInstanced(gl.TRIANGLES,0,6,this.rectangles);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);use(this.lineProgram);gl.uniform1i(gl.getUniformLocation(this.lineProgram,'enabled'),mask|256);gl.bindVertexArray(this.lines);gl.drawArraysInstanced(gl.TRIANGLES,0,6,this.lineCount);if(this.selectedCount){gl.bindVertexArray(this.selection);gl.drawArraysInstanced(gl.TRIANGLES,0,6,this.selectedCount);}gl.bindVertexArray(null);
+  return performance.now()-start;
+ }
+}
