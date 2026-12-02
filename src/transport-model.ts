@@ -1,5 +1,5 @@
-import { rectangles } from './vector-mesh';
-import type { Rail } from './vanilla-sources';
+import { rectangles } from './vector-mesh.ts';
+import type { Rail } from './vanilla-sources.ts';
 export type Point=[number,number];
 export type ProvinceGeometry={id:number;path:string;area:number;kind:string};
 export type Link={a:number;b:number;levels:number[];sourceLines:number[];from:Point;to:Point;crossesSeam:boolean};
