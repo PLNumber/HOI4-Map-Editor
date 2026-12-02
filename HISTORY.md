@@ -35,3 +35,8 @@
 - Refactored the membership parser for reuse and added audit_vanilla example for strategic region membership and cross-region state consistency. Added synthetic tests for invalid, missing and duplicate assignments. No compile/run performed in this turn; prior source audit provides expected counts only.
 - Added independent land/water outline toggles; water outlines off by default. No geometry mutation. Updated GUI not run in this turn.
 - Source and docs only; no game data published.
+
+## Unified vanilla atlas (2026-12-02)
+- Added research 02 feature inventory and [research 03](docs/research/03-unified-vanilla-atlas.md). Reopened local ZIP: 90 direct owner tags, two central color omissions resolved in individual country definitions; 39,893 interface pairs and 517,767 straight runs in independent NumPy audit.
+- Added build_vanilla example and single-bundle viewer, five read-only modes, linked selection and raw state/region inspector. Legacy SVG viewer retained. No full history evaluation, editing, new entity creation or export. Exact geometry only in new atlas.
+- Rust tests added but not executed; new frontend and Windows GUI not run. Local source data/bundle excluded from public repository.
