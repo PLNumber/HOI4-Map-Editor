@@ -40,3 +40,7 @@
 - Added research 02 feature inventory and [research 03](docs/research/03-unified-vanilla-atlas.md). Reopened local ZIP: 90 direct owner tags, two central color omissions resolved in individual country definitions; 39,893 interface pairs and 517,767 straight runs in independent NumPy audit.
 - Added build_vanilla example and single-bundle viewer, five read-only modes, linked selection and raw state/region inspector. Legacy SVG viewer retained. No full history evaluation, editing, new entity creation or export. Exact geometry only in new atlas.
 - Rust tests added but not executed; new frontend and Windows GUI not run. Local source data/bundle excluded from public repository.
+
+## Empty strategic region import fix (2026-12-02)
+- User's release build compiled successfully (20 nonfatal dead_code warnings), then stopped at strategic region 15. Reopened supplied archive: exactly three explicit empty province lists (IDs 15, 189, 253), 304 definitions, 301 nonempty regions, 13,413 unique assigned province IDs. Retain empty definitions and weather; no source modifications.
+- Fixed membership parser, region audit and frontend validation; empty states, missing membership blocks, duplicate IDs and incomplete/duplicate province assignments remain errors. Empty region search displays metadata without geometry. Added Rust regression test; not compiled/run in assistant environment (no rustc). User must rerun import; Windows UI not yet verified.
