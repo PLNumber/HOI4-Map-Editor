@@ -1,10 +1,10 @@
 //! Generate exact and corner-smoothed province/state SVGs from local game data.
 #[path = "vectorize_map.rs"]
-mod vector;
+pub(crate) mod vector;
 use vector::{loader, Point};
 use std::{collections::{BTreeMap, HashMap, HashSet}, env, fs, io::{BufWriter, Write}, path::{Path, PathBuf}};
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const SCALE: i64 = 100;
 const CUT: i64 = 49;
 
@@ -36,13 +36,13 @@ fn tokens(text: &str) -> Vec<String> {
     out
 }
 
-fn parse_state(text: &str) -> Result<(u32, Vec<u32>)> {
+pub(crate) fn parse_membership(text: &str, block: &str) -> Result<(u32, Vec<u32>)> {
     let t = tokens(text);
     let mut depth = 0i32;
     let mut id = None;
     let mut members = None;
     let mut i = 0usize;
-    if t.get(0).map(String::as_str) != Some("state") || t.get(1).map(String::as_str) != Some("=") || t.get(2).map(String::as_str) != Some("{") { return Err("Expected state block".into()); }
+    if t.get(0).map(String::as_str) != Some(block) || t.get(1).map(String::as_str) != Some("=") || t.get(2).map(String::as_str) != Some("{") { return Err(format!("Expected {block} block").into()); }
     while i < t.len() {
         match t[i].as_str() {
             "{" => depth += 1,
@@ -74,7 +74,11 @@ fn parse_state(text: &str) -> Result<(u32, Vec<u32>)> {
     Ok((id, members))
 }
 
-fn load_states(root: &Path, map: &loader::Map, defs: &loader::Definitions) -> Result<BTreeMap<u32, u32>> {
+fn parse_state(text: &str) -> Result<(u32, Vec<u32>)> {
+    parse_membership(text, "state")
+}
+
+pub(crate) fn load_states(root: &Path, map: &loader::Map, defs: &loader::Definitions) -> Result<BTreeMap<u32, u32>> {
     let present: HashSet<_> = map.ids.iter().copied().collect();
     let kinds: HashMap<_,_> = defs.values().map(|p| (p.id,p.kind.as_str())).collect();
     let mut states = HashSet::new();
