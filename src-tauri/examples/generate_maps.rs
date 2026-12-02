@@ -70,7 +70,7 @@ pub(crate) fn parse_membership(text: &str, block: &str) -> Result<(u32, Vec<u32>
     if depth != 0 { return Err("Unbalanced braces".into()); }
     let id = id.ok_or("No state ID")?;
     let members = members.ok_or("No provinces block")?;
-    if id == 0 || members.is_empty() { return Err("Empty or zero state".into()); }
+    if id == 0 || (block == "state" && members.is_empty()) { return Err(format!("Empty or zero {block}").into()); }
     Ok((id, members))
 }
 
