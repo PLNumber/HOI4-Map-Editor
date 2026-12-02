@@ -14,3 +14,12 @@
 - Fixed loader visibility for its standalone example. Rust compilation and export still need execution on Windows or in CI. No performance claim about Windows WebView2.
 - Run from repository root: npm ci; cd src-tauri; cargo test --example inspect_map; cargo test --example vectorize_map; cargo run --release --example vectorize_map -- ../local-data/vanilla ../local-data/generated; cd ..; npm run tauri dev. Open local-data/generated/provinces.svg in the viewer. Choose a fresh export directory when regenerating.
 - Shared editable topology, state/country parsing and map editing remain future milestones.
+
+## State maps and conservative boundary smoothing
+- Added generate_maps example: reads state membership, generates province/state exact and smooth SVG pairs; no game data or generated map is stored in Git. Lakes remain water shapes and retain their state membership where present.
+- Independent Python verification of actual source ZIP: 1,081 unique states, 10,272 assigned provinces (10,154 land and 118 lakes), no duplicate membership or unassigned present land. State display contains 4,340 shapes (1,081 states and 3,259 sea/lake provinces).
+- Shared-corner smoothing uses a 0.49-pixel chamfer on degree-two interior corners only, locking junctions and outer edges. Actual map has 477,513 eligible corners; 331,112 preserved in state display boundaries and 146,401 dissolved by grouping. Python check confirmed every eligible corner either has identical grouped boundary or no grouped boundary.
+- Independent Python port of contour/smooth scanline logic passed all 19,683 three-label 3x3 patterns and their 19,683 grouped variants. Rust tests added; Rust compilation and full-map generation remain pending on Windows.
+- Viewer supports selecting four SVG files together, switching map layers and geometry while preserving view, state/province ID search, and state membership metadata. The user previously demonstrated successful Windows execution of the province-only viewer; updated viewer build/GUI not yet tested.
+- Smoothing is conservative display geometry, not a full shared editable arc model or aggressive simplification; it may increase vertex count. No state/country editing or HOI4 file export yet.
+- From src-tauri: cargo test --example generate_maps; cargo run --release --example generate_maps -- ../local-data/vanilla ../local-data/generated/v2. Choose a new directory if it exists. Open all four SVGs together in the viewer.
