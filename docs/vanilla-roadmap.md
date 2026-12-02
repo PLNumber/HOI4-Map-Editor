@@ -76,3 +76,6 @@ Replaced max-based equal intervals with up to five observed positive-value quant
 
 ## Korean interface and strategic-region climate increment
 Added persistent English/Korean selection on startup and atlas, translated common controls/inspector/legend labels and official English/Korean base map name lookup with fallbacks. Raw source identifiers preserved. Legacy dynamic text and some diagnostic/status/detail strings are still English; full GUI localisation and layout unverified. Added lazy cached read-only climate period inspection with temperatures and observed weather keys. Weather map layers, particle positions, season definitions, environmental vector import, history evaluation and full baseline validation remain pending. No editing enabled.
+
+## Environment increment
+Added lazy local rivers.bmp and heightmap.bmp import, exact indexed river vector runs, optional river overlay and province mean raw height mode with min/max/mean inspector values. English/Korean labels. River flow/merge validation and editing, continuous elevation/contour geometry, terrain/cities/trees indexed sources, weather positions and dated history remain open. No editing or cache schema changes. Full desktop build/GUI still requires verification.
