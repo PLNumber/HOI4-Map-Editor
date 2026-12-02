@@ -13,7 +13,7 @@ fn locate_from(start: &Path) -> Option<PathBuf> {
         (p.join("vanilla/map/provinces.bmp").is_file() && p.join("vanilla/map/definition.csv").is_file())
     })
 }
-fn locate() -> Result<PathBuf,String> {
+pub(crate) fn locate() -> Result<PathBuf,String> {
     if let Ok(dir)=std::env::current_dir() {if let Some(p)=locate_from(&dir){return Ok(p);}}
     if let Ok(exe)=std::env::current_exe(){if let Some(dir)=exe.parent(){if let Some(p)=locate_from(dir){return Ok(p);}}}
     #[cfg(debug_assertions)]
