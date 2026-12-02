@@ -29,3 +29,9 @@
 - Confirmed complete region membership, zero state/region conflicts and all 3369 railway links covered by the geometry/seam/explicit adjacency candidate graph. Actual movement permissions are not yet simulated.
 - Recorded bookmark dates from source, distinct ownership/control/core/claim semantics, coordinate orientation evidence, and transactional edit requirements. Engine/DLC/mod-overlay behavior and complete external script reference inventory remain unverified.
 - Research-only change; application code unchanged.
+
+## Vanilla-first scope and baseline tools
+- User prioritized all existing vanilla map basics before new state/province creation. Added docs/vanilla-roadmap.md and corresponding development gate.
+- Refactored the membership parser for reuse and added audit_vanilla example for strategic region membership and cross-region state consistency. Added synthetic tests for invalid, missing and duplicate assignments. No compile/run performed in this turn; prior source audit provides expected counts only.
+- Added independent land/water outline toggles; water outlines off by default. No geometry mutation. Updated GUI not run in this turn.
+- Source and docs only; no game data published.
