@@ -2,7 +2,7 @@ import { GpuMap } from './gpu-map';
 import { segments } from './vector-mesh';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { classifyBorder } from './boundaries';
-import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, previewTransform, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
+import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
 // Single-bundle read-only vanilla viewer. The legacy SVG viewer is retained.
 type Mode = 'province'|'state'|'region'|'owner'|'terrain'|'continent'|'coastal'|'impassable';
 type Province = {id:number;rgb:string;kind:'land'|'sea'|'lake';coastal:string;terrain:string;continent:string;state:number|null;region:number;area:number;path:string};
@@ -44,7 +44,7 @@ function palette(key:string):string{let h=2166136261;for(const c of key)h=Math.i
 const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mountain:'#9ba4ab',hills:'#9da16c',desert:'#d6b77e',jungle:'#3e7952',urban:'#85858c',marsh:'#85a99a',ocean:'#42677e',lakes:'#6597ae'};
 function mount(b:Bundle){
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive" checked> Adaptive detail</label><label><input type="checkbox" id="v-crisp" checked> Reduce SVG seams</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2 (experimental)</option></select><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const modeEl=el<HTMLSelectElement>('v-mode'), query=el<HTMLInputElement>('v-query'), inspector=el('v-inspect'), status=el('v-status');
  const crisp=el<HTMLInputElement>('v-crisp');
@@ -55,7 +55,7 @@ function mount(b:Bundle){
  let gpu:GpuMap|null=null,useGpu=false,lastGpuFrame=0;
 
  const strokeWidths:Record<Layer,number>={province:.6,water:.6,coast:.6,state:.8,country:1,region:1.2,impassable:1,blocked:1};
- const layerStyles:Record<Layer,string>={province:'#243b3d',state:'#172a30',country:'#111c24',region:'#9d78d5',coast:'#21343e',water:'#233c4d',impassable:'#ff4b4b',blocked:'#ff4b4b'};
+ const layerStyles:Record<Layer,string>={province:'#747c80',state:'#4c575d',country:'#303a42',region:'#8d6abe',coast:'#687980',water:'#829faa',impassable:'#d74a4a',blocked:'#d74a4a'};
  const adaptive=el<HTMLInputElement>('v-adaptive');
  function line(color:string,width=1){
   const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(width));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linecap','butt');return p;
@@ -67,7 +67,7 @@ function mount(b:Bundle){
  hatch.setAttribute('fill','url(#v-impassable-hatch)');hatch.setAttribute('fill-rule','evenodd');hatch.setAttribute('pointer-events','none');
  hatch.setAttribute('d',b.provinces.filter(p=>p.state!==null&&b.states[String(p.state)]?.impassable==='yes').map(p=>p.path).join(''));
  hi.setAttribute('fill','#ffd166');hi.setAttribute('fill-opacity','.27');hi.setAttribute('fill-rule','evenodd');hi.setAttribute('pointer-events','none');
- fills.setAttribute('shape-rendering','crispEdges');
+ fills.setAttribute('shape-rendering','auto');
  svg.append(defs,fills,hatch,hi,lines,selectedLine);
  const byId=new Map(b.provinces.map(p=>[p.id,p]));const nodes=new Map<number,SVGPathElement>(),provinceBounds=new Map<number,Box>();const frag=document.createDocumentFragment();
  for(const p of b.provinces){const node=document.createElementNS(NS,'path');node.setAttribute('d',p.path);node.setAttribute('fill-rule','evenodd');node.dataset.province=String(p.id);frag.append(node);nodes.set(p.id,node);provinceBounds.set(p.id,bounds(p.path));}fills.append(frag);
@@ -84,15 +84,15 @@ function mount(b:Bundle){
  }
  function fill(p:Province):string{
   if(mode==='region')return palette(group(p));
-  if(p.kind==='sea')return '#42677e';
-  if(p.kind==='lake')return '#6597ae';
+  if(p.kind==='sea')return '#c4dce8';
+  if(p.kind==='lake')return '#b0cedd';
   if(mode==='state')return palette(group(p));
   if(mode==='owner'){const o=owner(p),c=o?b.country_colors[o]:null;return validColor(c)?c:o?palette('owner:'+o):'#737b82';}
   if(mode==='terrain')return terrainColors[p.terrain]||palette(p.terrain);
   if(mode==='continent')return palette('continent:'+p.continent);
   if(mode==='coastal')return p.coastal==='true'||p.coastal==='yes'?'#78b5c3':'#bac7ae';
   if(mode==='impassable')return state(p)?.impassable==='yes'?'#bc5252':'#b9c5b2';
-  return '#bdc9b5';
+  return '#f0eee8';
  }
  const neighbors=new Map<number,Set<number>>();
  const keyOf=(a:number,c:number)=>Math.min(a,c)+':'+Math.max(a,c);
@@ -118,9 +118,9 @@ function mount(b:Bundle){
   for(const tile of tiles.values()){for(const [flags,parts] of tile.parts)tile.packed.set(flags,parts.join(''));tile.parts.clear();}
   blockedLine.setAttribute('d',blockedPaths.join(''));lines.append(blockedLine);
  }
- let enabled=0,lastBox='',lastMask=-1,frame=0,interactionTimer:number|undefined;
- let baseView=view.slice(),rect=viewport.getBoundingClientRect(),lastCommit=0;
- let commitCount=0;
+ let enabled=0,lastBox='',lastMask=-1,frame=0;
+ let rect=viewport.getBoundingClientRect();
+ let commitCount=0,lastSvgView='';
  function enabledMask(){
   let mask=0;for(const name of ORDER)if(el<HTMLInputElement>('v-'+name).checked)mask|=bit(name);
   if(adaptive.checked&&b.width/view[2]<2.5)mask&=~(bit('province')|bit('water'));
@@ -143,11 +143,11 @@ function mount(b:Bundle){
  function render(){
   if(useGpu&&gpu){
    const now=performance.now(),interval=lastGpuFrame?now-lastGpuFrame:0;lastGpuFrame=now;
-   try{const ms=gpu.draw(view,rect.width,rect.height,enabledMask());perf.textContent='WebGL 2 · CPU submit '+ms.toFixed(2)+' ms'+(interval>0&&interval<250?' · frame interval '+interval.toFixed(1)+' ms':'');}
+   try{const ms=gpu.draw(view,rect.width,rect.height,enabledMask());perf.textContent='WebGL 2 · CPU '+ms.toFixed(1)+' ms'+(interval>0&&interval<250?' · Δ '+interval.toFixed(1)+' ms':'');perf.title=gpu.rendererInfo+' | '+gpu.submittedRects.toLocaleString()+' rectangles / '+gpu.submittedEdges.toLocaleString()+' edges submitted; frame interval, not GPU time';}
    catch(e){fallback('WebGL render failed: '+String(e));return;}
    el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';return;
   }
-  svg.style.transform='';svg.setAttribute('viewBox',view.join(' '));baseView=view.slice();lastCommit=performance.now();svg.dataset.cameraCommits=String(++commitCount);
+  const viewKey=view.join(' ');if(viewKey!==lastSvgView){svg.setAttribute('viewBox',viewKey);lastSvgView=viewKey;svg.dataset.cameraCommits=String(++commitCount);}
   el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';
   const scale=projection(view,rect.width,rect.height).scale;
   if(scale>0){const gap=18/scale;pattern.setAttribute('width',String(gap));pattern.setAttribute('height',String(gap));stripe.setAttribute('width',String(3/scale));stripe.setAttribute('height',String(gap));}
@@ -167,36 +167,12 @@ function mount(b:Bundle){
   }
   lastBox=k;lastMask=enabled;
  }
- function preview(){
-  if(rect.width<=0||rect.height<=0)return;
-  const t=previewTransform(baseView,view,rect.width,rect.height);
-  // Long gestures may reveal an uncached portion of the clipped SVG viewport.
-  // Rebase at a limited cadence instead of committing every wheel event.
-  const exposed=t.k<.70||t.k>2.2||t.x>rect.width*.32||t.y>rect.height*.32||
-    t.x+t.k*rect.width<rect.width*.68||t.y+t.k*rect.height<rect.height*.68;
-  if(exposed&&performance.now()-lastCommit>=240){render();return;}
-  svg.style.transform='matrix('+t.k+',0,0,'+t.k+','+t.x+','+t.y+')';
-  el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';
- }
- function schedule(){
-  if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(interactionTimer!==undefined)preview();else render();});
- }
- function update(){
-  if(interactionTimer!==undefined){clearTimeout(interactionTimer);interactionTimer=undefined;}
-  lines.style.visibility='';selectedLine.style.visibility='';hi.style.visibility='';
-  svg.style.willChange='';schedule();
- }
+ // No gesture-end redraw, transform snapshot, or hidden border pass.
+ function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;render();});}
+ function update(){schedule();}
  function fit(){view=[0,0,b.width,b.height];update();}
  function visibility(){fills.setAttribute('shape-rendering',crisp.checked?'crispEdges':'auto');update();}
- function moving(){
-  if(useGpu){schedule();return;}
-  if(interactionTimer===undefined){
-   svg.style.willChange='transform';
-   if(adaptive.checked){lines.style.visibility='hidden';selectedLine.style.visibility='hidden';hi.style.visibility='hidden';}
-  }else clearTimeout(interactionTimer);
-  interactionTimer=window.setTimeout(update,150);
-  schedule();
- }
+ function moving(){schedule();}
  new ResizeObserver(()=>{rect=viewport.getBoundingClientRect();update();}).observe(viewport);
  function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=name;v.textContent=value===null||value===undefined?'Not defined':String(value);row.append(key,v);inspector.append(row);}
  function heading(s:string){const h=document.createElement('h2');h.textContent=s;inspector.append(h);}
@@ -267,14 +243,14 @@ function mount(b:Bundle){
   select(ps[0].id);focus(ps);
  });
  function fallback(message:string){
-  useGpu=false;renderer.value='svg';canvas.hidden=true;svg.style.display='';lastGpuFrame=0;perf.textContent=message;update();
+  useGpu=false;renderer.value='svg';canvas.hidden=true;svg.style.display='';lastGpuFrame=0;perf.textContent=message;perf.title=message;update();
  }
  function activateRenderer(){
   if(renderer.value==='svg'){fallback('SVG');return;}
   try{
    if(!gpu){const edges:number[]=[];for(const e of b.boundaries){const a=byId.get(e.a),c=byId.get(e.b)!;let mask=0;for(const name of classifyBorder(a,c,b.states))mask|=bit(name);const isBlocked=blocked.has(keyOf(e.a,e.b));if(isBlocked)mask|=bit('blocked');if(mask)segments(isBlocked?stitchSegments(e.path):e.path,mask,edges);}gpu=new GpuMap(canvas,b.provinces,new Float32Array(edges));}
    useGpu=true;svg.style.display='none';canvas.hidden=false;lastGpuFrame=0;
-   perf.textContent='WebGL 2 · mesh '+gpu.rectangles.toLocaleString()+' · edges '+gpu.edges.toLocaleString()+' · build '+gpu.buildMs.toFixed(0)+' ms';
+   perf.textContent='WebGL 2 · initialized';perf.title=gpu.rendererInfo+' | mesh build '+gpu.buildMs.toFixed(0)+' ms';
    select(selected);update();
   }catch(e){gpu=null;fallback('WebGL unavailable: '+String(e));}
  }
@@ -289,10 +265,10 @@ function mount(b:Bundle){
  let drag:{id:number;x:number;y:number;province:number|null;moved:boolean}|null=null;
  viewport.addEventListener('pointerdown',e=>{if(e.button!==0||drag||(e.target instanceof Element&&e.target.closest('nav')))return;const p=e.target instanceof SVGPathElement?Number(e.target.dataset.province):NaN;drag={id:e.pointerId,x:e.clientX,y:e.clientY,province:byId.has(p)?p:null,moved:false};viewport.setPointerCapture(e.pointerId);});
  viewport.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const a=point(drag.x,drag.y),c=point(e.clientX,e.clientY);if(a&&c){view[0]+=a.x-c.x;view[1]+=a.y-c.y;moving();}drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;});
- viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved){if(useGpu&&gpu){const p=point(e.clientX,e.clientY);select(p?gpu.pick(p.x,p.y):null);}else select(drag.province);}else update();drag=null;}});
- viewport.addEventListener('lostpointercapture',()=>{if(drag?.moved)update();drag=null;});viewport.addEventListener('pointercancel',()=>{if(drag?.moved)update();drag=null;});
+ viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved){if(useGpu&&gpu){const p=point(e.clientX,e.clientY);select(p?gpu.pick(p.x,p.y):null);}else select(drag.province);}drag=null;}});
+ viewport.addEventListener('lostpointercapture',()=>{drag=null;});viewport.addEventListener('pointercancel',()=>{drag=null;});
  el('v-count').textContent=b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';
- borders();visibility();fit();changeMode();perf.textContent='SVG';
+ borders();visibility();fit();changeMode();perf.textContent='Initializing WebGL 2…';renderer.value='gpu';activateRenderer();
 }
 export function registerVanilla(){
  const input=document.getElementById('vanilla-file') as HTMLInputElement|null;
