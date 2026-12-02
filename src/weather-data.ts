@@ -1,4 +1,4 @@
-import { definitions } from './vanilla-sources';
+import { definitions } from './vanilla-sources.ts';
 export type WeatherPeriod={between:string[];temperature:[number,number]|null;weights:Record<string,number|null>;raw:string};
 export type Weather={periods:WeatherPeriod[];issues:string[]};
 export const WEATHER_KEYS=['no_phenomenon','rain_light','rain_heavy','snow','blizzard','arctic_water','mud','sandstorm','min_snow_level'] as const;
