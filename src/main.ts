@@ -1,4 +1,5 @@
-export {};
+import { registerVanilla } from "./vanilla";
+registerVanilla();
 const NS = 'http://www.w3.org/2000/svg';
 function el<T extends HTMLElement>(id: string): T { const e=document.getElementById(id); if (!e) throw Error(id); return e as T; }
 const input=el<HTMLInputElement>('file'), search=el<HTMLInputElement>('search'), colors=el<HTMLSelectElement>('colors');
