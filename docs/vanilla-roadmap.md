@@ -45,3 +45,6 @@ cargo test --example audit_vanilla
 cargo run --release --example audit_vanilla -- ../local-data/vanilla
 ```
 Expected counts for the previously audited snapshot: 13,413 region assignments, 304 strategic regions, 10,272 state assignments. These are expectations, not Rust execution results.
+
+## Automatic import and overlay increment
+Implemented source for desktop Load vanilla: existing local bundle first, automatic generation from local-data/vanilla on cache miss. Manual JSON and SVG remain available; installed-game discovery and cache freshness/version detection are future work. Added seven independently controlled boundary layers, red impassable state perimeters, continent/coastal/impassable display and shared-edge neighbor counts. Synthetic boundary tests passed; complete desktop build and UI checks are pending. These do not satisfy the full vanilla exit gate.
