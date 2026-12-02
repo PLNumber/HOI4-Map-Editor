@@ -1,12 +1,12 @@
 //! Read-only vanilla strategic-region and state-membership audit.
 #[path = "generate_maps.rs"]
-mod maps;
+pub(crate) mod maps;
 use maps::vector::loader;
 use std::{collections::{BTreeMap, BTreeSet, HashSet}, env, fs, path::Path};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-fn validate(
+pub(crate) fn validate(
     present: &HashSet<u32>,
     states: &BTreeMap<u32,u32>,
     definitions: Vec<(u32,Vec<u32>)>,
