@@ -1,3 +1,4 @@
+mod environment;
 mod vanilla_sources;
 mod mod_export;
 mod adjacency;
@@ -12,7 +13,7 @@ fn greet(name: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, vanilla_loader::load_default_vanilla, vanilla_loader::load_vanilla_adjacencies, mod_export::export_state_changes, vanilla_sources::list_vanilla_sources, vanilla_sources::read_vanilla_source])
+        .invoke_handler(tauri::generate_handler![greet, vanilla_loader::load_default_vanilla, vanilla_loader::load_vanilla_adjacencies, mod_export::export_state_changes, vanilla_sources::list_vanilla_sources, vanilla_sources::read_vanilla_source, environment::read_environment_layer])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
