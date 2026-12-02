@@ -1,4 +1,4 @@
-import { parseRailways, parseSupply, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition } from './vanilla-sources';
+import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { editableSlots, patchState, directFields, EditJournal } from './state-edit';
 import { stateData, metricValue, metricColor, METRIC_COLORS, type MetricKind, type Values } from './state-data';
 import { adjacentPalette, sourceLabel } from './map-palette';
@@ -89,6 +89,7 @@ function mount(b:Bundle,local:boolean){
  const data=new Map(Object.values(b.states).map(e=>[e.id,stateData(e)]));
  const originalStates=new Map(Object.values(b.states).map(e=>[e.id,e]));
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
+ let special:Adjacency[]|null=null;const specialByProvince=new Map<number,Adjacency[]>();
  const localized=new Map<string,string>(),catalog=new Map<string,Definition[]>(),sourceIssues:string[]=[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
@@ -111,7 +112,7 @@ function mount(b:Bundle,local:boolean){
  }
  function sourceSummary(){
   if(!inventory)return;
-  sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+localized.size.toLocaleString()+' English names · '+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks';
+  sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+' English names · '+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks';
   if(inventory.missing.length||inventory.warnings.length||sourceIssues.length)sourceStatus.textContent+='\n'+[...inventory.missing.map(p=>'Missing directory: '+p),...inventory.warnings,...sourceIssues].join('\n');
  }
  sourceButton.addEventListener('click',()=>{renderSources();sourceDialog.showModal();});
@@ -125,7 +126,7 @@ function mount(b:Bundle,local:boolean){
    for(const category of categories){const o=document.createElement('option');o.value=category;o.textContent=category||'All sources';sourceCategory.append(o);}
    sourceSummary();renderSources();
    const ids=new Set(b.provinces.map(p=>p.id));
-   const required=['map/railways.txt','map/supply_nodes.txt'];
+   const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt'];
    for(const p of required)if(!inventory.files.some(f=>f.path===p))sourceIssues.push('Missing '+p);
    const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||(/^localisation\/english\/(?:state_names|strategic_region_names|victory_points)_l_english\.yml$/i.test(f.path)));
    for(const file of chosen){
@@ -133,6 +134,8 @@ function mount(b:Bundle,local:boolean){
      const raw=await invoke<string>('read_vanilla_source',{path:file.path});
      if(file.path===required[0]){const parsed=parseRailways(raw,ids);rails=parsed.records;railByProvince=railIndex(rails);sourceIssues.push(...parsed.issues);}
      else if(file.path===required[1]){const parsed=parseSupply(raw,ids);supply=parsed.records;for(const r of supply){const list=supplyByProvince.get(r.province)||[];list.push(r);supplyByProvince.set(r.province,list);}sourceIssues.push(...parsed.issues);}
+     else if(file.path===required[2]){const parsed=parseAdjacencies(raw,ids);special=parsed.records;for(const r of special)for(const id of new Set([r.from,r.to,...(r.through===null?[]:[r.through])])){const list=specialByProvince.get(id)||[];list.push(r);specialByProvince.set(id,list);}sourceIssues.push(...parsed.issues);}
+     else if(file.path===required[3]){catalog.set('Adjacency rules',definitions(raw,file.path));}
      else if(file.path.startsWith('localisation/')){for(const [k,v] of names(raw))localized.set(k,v);}
      else{const wrapper=catalogSpec(file.path);if(wrapper!==undefined){const records=definitions(raw,file.path,wrapper??undefined),list=catalog.get(file.category)||[];list.push(...records);catalog.set(file.category,list);}}
     }catch(err){sourceIssues.push(file.path+': '+String(err));}
@@ -385,7 +388,7 @@ function mount(b:Bundle,local:boolean){
  function select(id:number|null){
   selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');inspector.replaceChildren();
   const p=id===null?undefined:byId.get(id);
-  if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:'Select a province or search an ID.';return;}
+  if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:'Select a province or search an ID.';return;}
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
@@ -393,6 +396,7 @@ function mount(b:Bundle,local:boolean){
   if(localized.has('VICTORY_POINTS_'+p.id))field('Victory point name',localized.get('VICTORY_POINTS_'+p.id));
   if(rails!==null){const links=railByProvince.get(p.id)||[];field('Railway paths',links.length);for(const r of links)field('Railway line '+r.line,'Level '+r.level+' · '+r.provinces.join(' → '));}
   if(supply!==null)field('Supply node levels',(supplyByProvince.get(p.id)||[]).map(r=>r.level).join(', ')||'Not specified');
+  if(special!==null){const records=specialByProvince.get(p.id)||[];field('Special adjacency references',records.length);for(const r of records)field('Adjacency line '+r.line,r.from+' ↔ '+r.to+' · '+(r.type||'unspecified type')+(r.through===null?'':' via '+r.through)+(r.rule?' · '+r.rule:'')+(r.comment?' · '+r.comment:''));}
   if(mode==='metric'&&p.kind==='land'){const v=value(p);field(metric.label,v===undefined?'Not specified':v===null?'Unresolved / unsupported':v);}
   const pd=p.state===null?undefined:data.get(p.state);if(pd){if(pd.vp.has(p.id))field('Direct victory points',pd.vp.get(p.id)??'Unresolved');for(const [k,v] of pd.provinceBuildings.get(p.id)||[])field(displayKey(k)+' (province)',v??'Unresolved');}
   const s=state(p);if(s)entityDetail('State',s);const r=b.regions[String(p.region)];if(r)entityDetail('Strategic region',r);
