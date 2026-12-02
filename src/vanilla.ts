@@ -55,8 +55,8 @@ function mount(b:Bundle){
  const canvas=el<HTMLCanvasElement>('v-gpu'),renderer=el<HTMLSelectElement>('v-renderer'),perf=el('v-performance');
  let gpu:GpuMap|null=null,useGpu=false,lastGpuFrame=0;
 
- const strokeWidths:Record<Layer,number>={province:.6,water:.6,coast:.6,state:.8,country:1,region:1.2,impassable:1,blocked:1};
- const layerStyles:Record<Layer,string>={province:'#747c80',state:'#4c575d',country:'#303a42',region:'#8d6abe',coast:'#687980',water:'#829faa',impassable:'#d74a4a',blocked:'#d74a4a'};
+ const strokeWidths:Record<Layer,number>={province:.6,water:.6,coast:.6,state:1,country:1.2,region:1.4,impassable:1,blocked:1};
+ const layerStyles:Record<Layer,string>={province:'#747c80',state:'#30383f',country:'#20262b',region:'#8d6abe',coast:'#687980',water:'#829faa',impassable:'#d74a4a',blocked:'#d74a4a'};
  const adaptive=el<HTMLInputElement>('v-adaptive');
  function line(color:string,width=1){
   const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(width));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linecap','butt');return p;
