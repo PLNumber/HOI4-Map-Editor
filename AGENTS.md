@@ -46,3 +46,5 @@
 ## Korean and climate support
 - Keep English/Korean UI selection persistent, prefer official local Korean localisation when selected, fall back to English then source key/filename. Never translate game script identifiers, IDs, source paths or original raw text for export. Scope current language coverage honestly; audit dynamic messages and Windows layout before claiming full localisation.
 - Weather belongs to strategic regions, not states. Preserve ordered repeated periods and zero-based day.month source strings, signed temperature ranges, and raw weather weights; never treat weights as live weather or normalized percentages. Read-only climate inspection is within map scope, but prioritize geometry/membership and core data before advanced climate editing.
+
+- Quantitative display rank targets for five positive classes are 10%, 20%, 40%, 20%, 10% (P10/P30/P70/P90), replacing equal quintiles. Preserve ties and nonempty classes; fewer than five distinct positive values use one class per distinct value. Display actual class share of all counted entities (including separate missing/zero/unresolved), not target share; never claim a fitted normal distribution.
