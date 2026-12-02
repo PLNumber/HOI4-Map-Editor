@@ -2,7 +2,7 @@
 use std::{fs,io::Read,path::Path};
 const MAX_BYTES:u64=64*1024*1024;
 fn read_layer(root:&Path,layer:&str)->Result<Vec<u8>,String>{
- let name=match layer{"rivers"=>"rivers.bmp","heightmap"=>"heightmap.bmp",_=>return Err("Unsupported environment layer".into())};
+ let name=match layer{"rivers"=>"rivers.bmp","heightmap"=>"heightmap.bmp","provinces"=>"provinces.bmp",_=>return Err("Unsupported environment layer".into())};
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let path=fs::canonicalize(root.join("map").join(name)).map_err(|e|e.to_string())?;
  if !path.starts_with(&root)||!path.is_file(){return Err("Invalid environment source path".into());}
