@@ -64,3 +64,6 @@ The public tool comparisons are documentation-level only, not verified source-co
 
 ## Next research
 Ordered script parser and date/conditional semantics; mod overlay/replace_path; full typed reference inventory (including events, focus trees, decisions, OOB and DLC content not fully supplied); map topology/coordinate edge cases; small controlled game-export test. Do not implement destructive editing until its invariant and migration plan is documented.
+
+## Correction: empty strategic regions
+A later direct archive inspection confirmed 304 region definitions but only 301 nonempty regions: IDs 15, 189 and 253 have explicit empty province blocks and weather definitions. All 13,413 province assignments remain unique. Preserve empty regions as metadata without geometry; do not treat them as missing province assignments. Engine interpretation of the empty definitions remains untested.
