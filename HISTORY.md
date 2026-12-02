@@ -23,3 +23,9 @@
 - Viewer supports selecting four SVG files together, switching map layers and geometry while preserving view, state/province ID search, and state membership metadata. The user previously demonstrated successful Windows execution of the province-only viewer; updated viewer build/GUI not yet tested.
 - Smoothing is conservative display geometry, not a full shared editable arc model or aggressive simplification; it may increase vertex count. No state/country editing or HOI4 file export yet.
 - From src-tauri: cargo test --example generate_maps; cargo run --release --example generate_maps -- ../local-data/vanilla ../local-data/generated/v2. Choose a new directory if it exists. Open all four SVGs together in the viewer.
+
+## Map mechanics research 01 (2026-12-02)
+- Reopened the supplied archive and ran a read-only static audit of BMP/CSV, all state and region definitions, direct state history entries, adjacency and supply records, and selected placement files. See [research report](docs/research/01-map-mechanics.md) for actual aggregate counts, rule hypotheses and source links.
+- Confirmed complete region membership, zero state/region conflicts and all 3369 railway links covered by the geometry/seam/explicit adjacency candidate graph. Actual movement permissions are not yet simulated.
+- Recorded bookmark dates from source, distinct ownership/control/core/claim semantics, coordinate orientation evidence, and transactional edit requirements. Engine/DLC/mod-overlay behavior and complete external script reference inventory remain unverified.
+- Research-only change; application code unchanged.
