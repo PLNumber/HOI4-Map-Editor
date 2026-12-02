@@ -398,7 +398,7 @@ function mount(b:Bundle,local:boolean){
  function visibility(){fills.setAttribute('shape-rendering',crisp.checked?'crispEdges':'auto');update();}
  function moving(){lastCameraMove=performance.now();clearHover();schedule();}
  new ResizeObserver(()=>{rect=viewport.getBoundingClientRect();update();}).observe(viewport);
- function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=t(name);v.textContent=value===null||value===undefined?t('Not defined'):t(String(value));row.append(key,v);inspector.append(row);}
+ function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=t(name);v.textContent=value===null||value===undefined?t('Not defined'):['Type','Terrain','Coastal (raw)','Impassable','Color'].includes(name)||['Not loaded','Not specified','Unresolved','Unresolved / unsupported','None'].includes(String(value))?t(String(value)):String(value);row.append(key,v);inspector.append(row);}
  function heading(s:string){const h=document.createElement('h2');h.textContent=t(s);inspector.append(h);}
  function entityDetail(title:string,e:Entity){
   heading(title);field('ID',e.id);field('Display name',label(e));field('Source label',sourceLabel(e.source,e.name));field('Name key',e.name);field('Members',e.members.length);field('Source',e.source);
@@ -577,10 +577,14 @@ export function registerVanilla(){
  const auto=document.getElementById('vanilla-default') as HTMLButtonElement|null;
  if(!input||!auto)return;
  let busy=false;
+ const startup=document.getElementById('startup-language') as HTMLSelectElement|null;
+ let startLanguage:Language='en';try{startLanguage=localStorage.getItem('hoi4-atlas-language')==='ko'?'ko':'en';}catch{/* unavailable */}
+ const translateStartup=staticTranslator(document.body);translateStartup(startLanguage);document.documentElement.lang=startLanguage;
+ if(startup){startup.value=startLanguage;startup.addEventListener('change',()=>{startLanguage=startup.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',startLanguage);}catch{/* unavailable */}translateStartup(startLanguage);document.documentElement.lang=startLanguage;});}
  const status=document.getElementById('status');
  async function open(read:()=>Promise<string>,message:string,local=false){
   if(busy)return;busy=true;auto!.disabled=true;input!.disabled=true;
-  if(status)status.textContent=message;
+  if(status)status.textContent=tr(startLanguage,message);
   try{const text=await read();const b=validate(JSON.parse(text));if(local&&b.blocked_pairs==null){try{b.blocked_pairs=await invoke<number[][]>('load_vanilla_adjacencies');validate(b);}catch(e){b.blocked_pairs=null;console.warn('Blocked province data not loaded',e);}}mount(b,local);}
   catch(e){if(status)status.textContent='Vanilla load failed: '+String(e);}
   finally{busy=false;auto!.disabled=false;input!.disabled=false;}
