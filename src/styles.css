@@ -10,3 +10,5 @@
 .vanilla-layout main{touch-action:none;contain:layout paint;cursor:grab}.vanilla-layout main:active{cursor:grabbing}.vanilla-layout #v-map{transform-origin:0 0;transform-box:border-box}.vanilla-layout nav{cursor:default}
 
 #v-gpu{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}#v-gpu[hidden]{display:none}.vanilla-layout nav{z-index:1}#v-performance{font-variant-numeric:tabular-nums;max-width:40%;overflow-wrap:anywhere}#v-renderer{max-width:210px}
+
+#v-hover-label{position:absolute;z-index:2;pointer-events:none;padding:5px 8px;border:1px solid #627582;border-radius:4px;background:#202d38f5;color:#edf3f5;font-size:12px;white-space:nowrap;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px #0003}#v-hover-label[hidden]{display:none}
