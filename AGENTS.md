@@ -11,7 +11,7 @@
 - Commit only relevant source and research documents. Never upload original game files or generated maps.
 
 ## Vanilla-first priority
-- Follow [vanilla roadmap](docs/vanilla-roadmap.md). Complete read-only vanilla import, unified views and diagnostics in parallel with narrowly scoped, independently verified non-destructive edit/export slices. Implement new states/provinces/regions and destructive operations only after the corresponding gates. Keep new-entity creation in scope for later, not in the current milestone.
+- Follow [vanilla roadmap](docs/vanilla-roadmap.md). Complete read-only vanilla import, unified views, inspection, visualization and diagnostics before further editing work. Keep the existing bounded state edit/export code inactive in the UI until the baseline gate passes. Implement new states/provinces/regions and destructive operations only after the corresponding gates. Keep new-entity creation in scope for later, not in the current milestone.
 
 ## Map scope and linked baseline
 - Keep this project map-focused: political geography, state/province/region data, map-bound economic/facility/transport/environment/access definitions and references. Do not implement unrelated combat, national AI, technology or economic simulation.
@@ -29,3 +29,6 @@
 ## Final product goal (2026-12-02)
 - A full map authoring and editing tool that exports game-native HOI4 mod files, not only a viewer. All map-related supported data must ultimately be editable, with dependency-aware validation, lossless preservation of unrelated script, project persistence, undo/redo and safe deployment. Exclude unrelated national simulation and gameplay systems. Resources remain state-level as in the game; do not invent per-province resource allocations.
 - First bounded edit/export slice covers existing unambiguous numeric manpower, local supplies, seven vanilla resource keys and infrastructure only. Do not add missing assignments, silently normalize scripts, or overwrite dates/triggers. Export a fresh local package after byte-for-byte source comparison. Keep original game data and user exports out of Git; never overwrite vanilla. Require actual launcher/game validation before declaring compatibility, and Windows build/run before declaring the desktop export verified. Expand field coverage using actual definition catalogs and typed reference validation.
+
+## Baseline source inventory
+- Inventory all files under map/, history/states, history/countries, common/buildings, resources, state_category, terrain, strategic_locations, countries, country_tags, bookmarks and localisation. The full localisation tree is indexed for discoverability, not fully interpreted. Load structured map data incrementally; binary assets remain local and indexed until typed/vector import is implemented. Source inventory counts must not be described as fully parsed or visualized data. Resources remain state-level. Keep unrelated gameplay outside scope.
