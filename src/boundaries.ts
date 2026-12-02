@@ -16,7 +16,7 @@ export function classifyBorder(a:BorderProvince|undefined,b:BorderProvince,state
  else result.push('water');
  if(a&&a.region!==b.region)result.push('region');
  // State impassability is not a special adjacency override or diplomatic restriction.
- // Keep the perimeter of each impassable state, including adjacent distinct impassable states.
- if(differentState&&(sa?.impassable==='yes'||sb?.impassable==='yes'))result.push('impassable');
+ // Only the exterior of the union of impassable states is red.
+ if((sa?.impassable==='yes')!==(sb?.impassable==='yes'))result.push('impassable');
  return result;
 }
