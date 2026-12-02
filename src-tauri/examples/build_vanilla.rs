@@ -121,7 +121,7 @@ fn interfaces(map:&loader::Map)->BTreeMap<(u32,u32),String>{
     }
     out
 }
-fn run(root:&Path,out:&Path)->Result<()> {
+pub(crate) fn run(root:&Path,out:&Path)->Result<()> {
     let csv=fs::read_to_string(root.join("map/definition.csv"))?;
     let defs=loader::parse_definitions(&csv)?;
     let map=loader::decode_bmp(&fs::read(root.join("map/provinces.bmp"))?,&defs)?;
