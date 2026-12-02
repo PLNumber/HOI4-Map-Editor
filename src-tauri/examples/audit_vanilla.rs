@@ -14,7 +14,7 @@ pub(crate) fn validate(
     let mut region_ids = BTreeSet::new();
     let mut regions = BTreeMap::new();
     for (region, members) in definitions {
-        if region == 0 || members.is_empty() || !region_ids.insert(region) {
+        if region == 0 || !region_ids.insert(region) {
             return Err(format!("Invalid or duplicate region {region}").into());
         }
         for p in members {
@@ -55,11 +55,15 @@ fn run(root: &Path) -> Result<()> {
         let entry = maps::parse_membership(&String::from_utf8_lossy(&bytes),"strategic_region").map_err(|e|format!("{}: {e}",path.display()))?;
         definitions.push(entry);
     }
+    let definition_count = definitions.len();
+    let empty_count = definitions.iter().filter(|(_, members)| members.is_empty()).count();
     let regions = validate(&present,&states,definitions)?;
     let count = regions.values().collect::<BTreeSet<_>>().len();
     println!("Map: {} x {}",map.width,map.height);
     println!("Actual provinces: {}",present.len());
-    println!("Strategic regions: {count}");
+    println!("Strategic region definitions: {definition_count}");
+    println!("Nonempty strategic regions: {count}");
+    println!("Empty strategic region definitions: {empty_count}");
     println!("Region assignments: {}",regions.len());
     println!("State assignments: {}",states.len());
     println!("Duplicate, missing and cross-region state membership: PASS");
@@ -77,6 +81,17 @@ mod tests {
     use super::*;
     fn base()->(HashSet<u32>,BTreeMap<u32,u32>){
         ([1,2,3].into_iter().collect(),[(1,10),(2,10)].into_iter().collect())
+    }
+    #[test] fn empty_region_is_preserved_but_empty_state_is_rejected(){
+        let(id,members)=maps::parse_membership("strategic_region={id=15 provinces={} weather={period={}}}","strategic_region").unwrap();
+        assert_eq!(id,15);assert!(members.is_empty());
+        assert!(maps::parse_membership("state={id=15 provinces={}}","state").is_err());
+        assert!(maps::parse_membership("strategic_region={id=0 provinces={}}","strategic_region").is_err());
+        assert!(maps::parse_membership("strategic_region={id=15}","strategic_region").is_err());
+        let(p,s)=base();
+        assert_eq!(validate(&p,&s,vec![(1,vec![1,2,3]),(15,vec![])]).unwrap().len(),3);
+        assert!(validate(&p,&s,vec![(1,vec![1,2,3]),(15,vec![]),(15,vec![])]).is_err());
+        assert!(validate(&p,&s,vec![(1,vec![1,2]),(15,vec![])]).is_err());
     }
     #[test] fn complete_membership(){let(p,s)=base();assert_eq!(validate(&p,&s,vec![(1,vec![1,2]),(2,vec![3])]).unwrap().len(),3);}
     #[test] fn rejects_duplicate_and_unknown(){let(p,s)=base();assert!(validate(&p,&s,vec![(1,vec![1,2]),(2,vec![2,3])]).is_err());assert!(validate(&p,&s,vec![(1,vec![1,2,3,4])]).is_err());assert!(validate(&p,&s,vec![(1,vec![1,2]),(1,vec![3])]).is_err());}
