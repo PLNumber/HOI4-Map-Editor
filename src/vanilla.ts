@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { classifyBorder } from './boundaries';
-import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, type Box, type Layer } from './render-geometry';
+import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, previewTransform, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
 // Single-bundle read-only vanilla viewer. The legacy SVG viewer is retained.
 type Mode = 'province'|'state'|'region'|'owner'|'terrain'|'continent'|'coastal'|'impassable';
 type Province = {id:number;rgb:string;kind:'land'|'sea'|'lake';coastal:string;terrain:string;continent:string;state:number|null;region:number;area:number;path:string};
@@ -48,16 +48,22 @@ function mount(b:Bundle){
  const crisp=el<HTMLInputElement>('v-crisp');
  const svg=document.querySelector<SVGSVGElement>('#v-map')!;
  const fills=document.createElementNS(NS,'g'), lines=document.createElementNS(NS,'g'), hi=document.createElementNS(NS,'path');
- const strokeWidth=.8;
+ const viewport=svg.parentElement!;
+ const strokeWidths:Record<Layer,number>={province:.6,water:.6,coast:.6,state:.8,country:1,region:1.2,impassable:1,blocked:1};
  const layerStyles:Record<Layer,string>={province:'#243b3d',state:'#172a30',country:'#111c24',region:'#9d78d5',coast:'#21343e',water:'#233c4d',impassable:'#ff4b4b',blocked:'#ff4b4b'};
  const adaptive=el<HTMLInputElement>('v-adaptive');
- function line(color:string){
-  const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(strokeWidth));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linecap','butt');return p;
+ function line(color:string,width=1){
+  const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(width));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linecap','butt');return p;
  }
  const selectedLine=line('#ffda79');
+ const blockedLine=line(layerStyles.blocked,strokeWidths.blocked);blockedLine.dataset.layer='blocked';blockedLine.setAttribute('stroke-dasharray','4 3');
+ const defs=document.createElementNS(NS,'defs'),pattern=document.createElementNS(NS,'pattern'),stripe=document.createElementNS(NS,'rect'),hatch=document.createElementNS(NS,'path');
+ pattern.id='v-impassable-hatch';pattern.setAttribute('patternUnits','userSpaceOnUse');pattern.setAttribute('patternTransform','rotate(45)');stripe.setAttribute('fill','#e34b4b');stripe.setAttribute('fill-opacity','.48');pattern.append(stripe);defs.append(pattern);
+ hatch.setAttribute('fill','url(#v-impassable-hatch)');hatch.setAttribute('fill-rule','evenodd');hatch.setAttribute('pointer-events','none');
+ hatch.setAttribute('d',b.provinces.filter(p=>p.state!==null&&b.states[String(p.state)]?.impassable==='yes').map(p=>p.path).join(''));
  hi.setAttribute('fill','#ffd166');hi.setAttribute('fill-opacity','.27');hi.setAttribute('fill-rule','evenodd');hi.setAttribute('pointer-events','none');
  fills.setAttribute('shape-rendering','crispEdges');
- svg.append(fills,hi,lines,selectedLine);
+ svg.append(defs,fills,hatch,hi,lines,selectedLine);
  const byId=new Map(b.provinces.map(p=>[p.id,p]));const nodes=new Map<number,SVGPathElement>(),provinceBounds=new Map<number,Box>();const frag=document.createDocumentFragment();
  for(const p of b.provinces){const node=document.createElementNS(NS,'path');node.setAttribute('d',p.path);node.setAttribute('fill-rule','evenodd');node.dataset.province=String(p.id);frag.append(node);nodes.set(p.id,node);provinceBounds.set(p.id,bounds(p.path));}fills.append(frag);
  let mode:Mode='province',selected:number|null=null,view=[0,0,b.width,b.height];
@@ -92,10 +98,11 @@ function mount(b:Bundle){
  type Tile={box:Box;node:SVGGElement;parts:Map<number,string[]>;packed:Map<number,string>;paths:Map<Layer,SVGPathElement>;mask:number;visible:boolean};
  const tiles=new Map<string,Tile>();
  function borders(){
+  const blockedPaths:string[]=[];
   for(const e of b.boundaries){
    const a=byId.get(e.a),c=byId.get(e.b)!;
    let mask=0;for(const name of classifyBorder(a,c,b.states))mask|=bit(name);
-   if(blocked.has(keyOf(e.a,e.b))){mask|=bit('blocked');drawnBlocked.add(keyOf(e.a,e.b));}
+   if(blocked.has(keyOf(e.a,e.b))){mask|=bit('blocked');drawnBlocked.add(keyOf(e.a,e.b));blockedPaths.push(stitchSegments(e.path));}
    if(a){for(const [from,to] of [[a.id,c.id],[c.id,a.id]]){let ns=neighbors.get(from);if(!ns){ns=new Set();neighbors.set(from,ns);}ns.add(to);}}
    if(!mask)continue;
    splitSegments(e.path,(key,path)=>{
@@ -104,8 +111,11 @@ function mount(b:Bundle){
    });
   }
   for(const tile of tiles.values()){for(const [flags,parts] of tile.parts)tile.packed.set(flags,parts.join(''));tile.parts.clear();}
+  blockedLine.setAttribute('d',blockedPaths.join(''));lines.append(blockedLine);
  }
  let enabled=0,lastBox='',lastMask=-1,frame=0,interactionTimer:number|undefined;
+ let baseView=view.slice(),rect=viewport.getBoundingClientRect(),lastCommit=0;
+ let commitCount=0;
  function enabledMask(){
   let mask=0;for(const name of ORDER)if(el<HTMLInputElement>('v-'+name).checked)mask|=bit(name);
   if(adaptive.checked&&b.width/view[2]<2.5)mask&=~(bit('province')|bit('water'));
@@ -114,11 +124,11 @@ function mount(b:Bundle){
  function refreshTile(t:Tile,mask:number){
   if(t.mask===mask)return;
   const parts=new Map<Layer,string[]>();
-  for(const [flags,path] of t.packed){const name=activeLayer(flags,mask);if(name){let list=parts.get(name);if(!list){list=[];parts.set(name,list);}list.push(path);}}
+  for(const [flags,path] of t.packed){const name=activeLayer(flags,mask);if(name&&name!=='blocked'){let list=parts.get(name);if(!list){list=[];parts.set(name,list);}list.push(path);}}
   for(const name of ORDER){
    let p=t.paths.get(name);const data=parts.get(name);
    if(!data){if(p)p.style.display='none';continue;}
-   if(!p){p=line(layerStyles[name]);p.dataset.layer=name;t.paths.set(name,p);t.node.append(p);}
+   if(!p){p=line(layerStyles[name],strokeWidths[name]);p.dataset.layer=name;t.paths.set(name,p);t.node.append(p);}
    p.setAttribute('d',data.join(''));p.style.display='';
   }
   // Fixed paint order even when toggles create a previously absent color.
@@ -126,8 +136,13 @@ function mount(b:Bundle){
   t.mask=mask;
  }
  function render(){
-  frame=0;svg.setAttribute('viewBox',view.join(' '));el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';
-  const rect=svg.getBoundingClientRect(),box=paddedTiles(visibleBox(view,rect.width,rect.height)),k=box.join(',');
+  svg.style.transform='';svg.setAttribute('viewBox',view.join(' '));baseView=view.slice();lastCommit=performance.now();svg.dataset.cameraCommits=String(++commitCount);
+  el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';
+  const scale=projection(view,rect.width,rect.height).scale;
+  if(scale>0){const gap=18/scale;pattern.setAttribute('width',String(gap));pattern.setAttribute('height',String(gap));stripe.setAttribute('width',String(3/scale));stripe.setAttribute('height',String(gap));}
+  hatch.style.display=el<HTMLInputElement>('v-impassable').checked?'':'none';
+  blockedLine.style.display=el<HTMLInputElement>('v-blocked').checked?'':'none';
+  const box=paddedTiles(visibleBox(view,rect.width,rect.height)),k=box.join(',');
   enabled=enabledMask();
   if(k!==lastBox){
    for(const [id,p] of nodes){const show=intersects(provinceBounds.get(id)!,box);if(p.style.display!==(show?'':'none'))p.style.display=show?'':'none';}
@@ -141,16 +156,36 @@ function mount(b:Bundle){
   }
   lastBox=k;lastMask=enabled;
  }
- function update(){if(!frame)frame=requestAnimationFrame(render);}
+ function preview(){
+  if(rect.width<=0||rect.height<=0)return;
+  const t=previewTransform(baseView,view,rect.width,rect.height);
+  // Long gestures may reveal an uncached portion of the clipped SVG viewport.
+  // Rebase at a limited cadence instead of committing every wheel event.
+  const exposed=t.k<.70||t.k>2.2||t.x>rect.width*.32||t.y>rect.height*.32||
+    t.x+t.k*rect.width<rect.width*.68||t.y+t.k*rect.height<rect.height*.68;
+  if(exposed&&performance.now()-lastCommit>=240){render();return;}
+  svg.style.transform='matrix('+t.k+',0,0,'+t.k+','+t.x+','+t.y+')';
+  el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';
+ }
+ function schedule(){
+  if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(interactionTimer!==undefined)preview();else render();});
+ }
+ function update(){
+  if(interactionTimer!==undefined){clearTimeout(interactionTimer);interactionTimer=undefined;}
+  lines.style.visibility='';selectedLine.style.visibility='';hi.style.visibility='';
+  svg.style.willChange='';schedule();
+ }
  function fit(){view=[0,0,b.width,b.height];update();}
  function visibility(){fills.setAttribute('shape-rendering',crisp.checked?'crispEdges':'auto');update();}
  function moving(){
-  if(!adaptive.checked)return;
-  if(interactionTimer===undefined){lines.style.visibility='hidden';selectedLine.style.visibility='hidden';hi.style.visibility='hidden';}
-  if(interactionTimer!==undefined)clearTimeout(interactionTimer);
-  interactionTimer=window.setTimeout(()=>{lines.style.visibility='';selectedLine.style.visibility='';hi.style.visibility='';interactionTimer=undefined;update();},100);
+  if(interactionTimer===undefined){
+   svg.style.willChange='transform';
+   if(adaptive.checked){lines.style.visibility='hidden';selectedLine.style.visibility='hidden';hi.style.visibility='hidden';}
+  }else clearTimeout(interactionTimer);
+  interactionTimer=window.setTimeout(update,150);
+  schedule();
  }
- new ResizeObserver(update).observe(svg);
+ new ResizeObserver(()=>{rect=viewport.getBoundingClientRect();update();}).observe(viewport);
  function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=name;v.textContent=value===null||value===undefined?'Not defined':String(value);row.append(key,v);inspector.append(row);}
  function heading(s:string){const h=document.createElement('h2');h.textContent=s;inspector.append(h);}
  function entityDetail(title:string,e:Entity){
@@ -214,17 +249,17 @@ function mount(b:Bundle){
   }
   select(ps[0].id);focus(ps);
  });
- modeEl.addEventListener('change',changeMode);for(const name of ORDER)el<HTMLInputElement>('v-'+name).addEventListener('change',visibility);crisp.addEventListener('change',visibility);adaptive.addEventListener('change',()=>{if(!adaptive.checked){lines.style.visibility='';selectedLine.style.visibility='';hi.style.visibility='';}update();});
+ modeEl.addEventListener('change',changeMode);for(const name of ORDER)el<HTMLInputElement>('v-'+name).addEventListener('change',visibility);crisp.addEventListener('change',visibility);adaptive.addEventListener('change',update);
  el('v-back').addEventListener('click',()=>location.reload());el('v-fit').addEventListener('click',fit);
- function point(x:number,y:number){const r=svg.getBoundingClientRect();const scale=Math.min(r.width/view[2],r.height/view[3]);if(scale<=0)return null;return {x:view[0]+(x-r.left-(r.width-view[2]*scale)/2)/scale,y:view[1]+(y-r.top-(r.height-view[3]*scale)/2)/scale};}
- function zoom(x:number,y:number,f:number){const p=point(x,y);if(!p)return;moving();const w=Math.max(b.width/100,Math.min(b.width*4,view[2]*f)),k=w/view[2];view=[p.x+(view[0]-p.x)*k,p.y+(view[1]-p.y)*k,w,view[3]*k];update();}
- svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003));},{passive:false});
- for(const [id,f] of [['v-in',.8],['v-out',1.25]] as const)el(id).addEventListener('click',()=>{const r=svg.getBoundingClientRect();zoom(r.x+r.width/2,r.y+r.height/2,f);});
+ function point(x:number,y:number){const p=projection(view,rect.width,rect.height);if(p.scale<=0)return null;return {x:(x-rect.left-p.x)/p.scale,y:(y-rect.top-p.y)/p.scale};}
+ function zoom(x:number,y:number,f:number){if(rect.width<=0||rect.height<=0)return;const next=zoomView(view,rect.width,rect.height,x-rect.left,y-rect.top,f,b.width/100,b.width*4);if(next[2]===view[2])return;view=next;moving();}
+ viewport.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003));},{passive:false});
+ for(const [id,f] of [['v-in',.8],['v-out',1.25]] as const)el(id).addEventListener('click',()=>{zoom(rect.left+rect.width/2,rect.top+rect.height/2,f);});
  let drag:{id:number;x:number;y:number;province:number|null;moved:boolean}|null=null;
- svg.addEventListener('pointerdown',e=>{if(e.button!==0||drag)return;const p=e.target instanceof SVGPathElement?Number(e.target.dataset.province):NaN;drag={id:e.pointerId,x:e.clientX,y:e.clientY,province:byId.has(p)?p:null,moved:false};svg.setPointerCapture(e.pointerId);});
- svg.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const a=point(drag.x,drag.y),c=point(e.clientX,e.clientY);if(a&&c){moving();view[0]+=a.x-c.x;view[1]+=a.y-c.y;update();}drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;});
- svg.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved)select(drag.province);drag=null;}});
- svg.addEventListener('lostpointercapture',()=>{drag=null;});svg.addEventListener('pointercancel',()=>{drag=null;});
+ viewport.addEventListener('pointerdown',e=>{if(e.button!==0||drag||(e.target instanceof Element&&e.target.closest('nav')))return;const p=e.target instanceof SVGPathElement?Number(e.target.dataset.province):NaN;drag={id:e.pointerId,x:e.clientX,y:e.clientY,province:byId.has(p)?p:null,moved:false};viewport.setPointerCapture(e.pointerId);});
+ viewport.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const a=point(drag.x,drag.y),c=point(e.clientX,e.clientY);if(a&&c){view[0]+=a.x-c.x;view[1]+=a.y-c.y;moving();}drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;});
+ viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved)select(drag.province);else update();drag=null;}});
+ viewport.addEventListener('lostpointercapture',()=>{if(drag?.moved)update();drag=null;});viewport.addEventListener('pointercancel',()=>{if(drag?.moved)update();drag=null;});
  el('v-count').textContent=b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';
  borders();visibility();fit();changeMode();
 }
