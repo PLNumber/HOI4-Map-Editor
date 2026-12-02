@@ -16,3 +16,6 @@
 ## Map scope and linked baseline
 - Keep this project map-focused: political geography, state/province/region data, map-bound economic/facility/transport/environment/access definitions and references. Do not implement unrelated combat, national AI, technology or economic simulation.
 - Consult [feature inventory](docs/research/02-feature-inventory.md) and [unified atlas](docs/research/03-unified-vanilla-atlas.md). Distinguish raw, inherited, derived, unresolved and missing values; never present undated owner as a resolved bookmark. Local JSON bundles may contain game-derived paths and source text, so never commit them.
+
+## Rendering performance gate
+- Prioritize full-world SVG interaction performance before new map features. All map outlines use 0.8 CSS px, including restriction and selection outlines; distinguish layers by color. Render one highest-priority enabled stroke per shared edge, cull offscreen geometry, and use optional adaptive detail while moving/zoomed out. Preserve exact source geometry and IDs. State impassability and explicit province-pair impassability are separate, and non-geometric links are inspector data, not invented border lines. Measure actual Windows performance before claiming a frame-rate improvement.
