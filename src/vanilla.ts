@@ -105,7 +105,7 @@ function mount(b:Bundle,local:boolean){
   overlayDiagnostic=model.issues;
   for(const d of data.values())for(const [id,value] of d.vp){const point=anchor(id);if(point)vp.push({id,point,value,label:localized.get('VICTORY_POINTS_'+id)});}
   const seen=new Set<number>();for(const n of supply||[]){if(seen.has(n.province))continue;seen.add(n.province);const point=anchor(n.province);if(point)nodes.push({id:n.province,point,value:n.level});}
-  overlay.setData(model.links,nodes,vp);overlayDirty=false;
+  overlay.setData(model.links,nodes,vp);overlayDirty=false;sourceSummary();
  }
  function syncOverlayControls(){
   overlayInput('rail').disabled=rails===null;overlayInput('supply').disabled=supply===null;
