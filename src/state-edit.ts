@@ -24,6 +24,7 @@ function children(t:Token[],a:Assignment):Assignment[]{if(t[a.from].text!=='{'||
 function parse(raw:string,id:number){
  const t=tokenize(raw),root=one(assignments(t,0,t.length),'state');if(!root)throw Error('Missing or ambiguous state root');
  const body=children(t,root),ident=one(body,'id');if(!ident||raw.slice(ident.start,ident.end)!==String(id))throw Error('State ID mismatch');
+ if(body.filter(a=>a.key==='history').length>1)throw Error('Ambiguous history block');
  const h=one(body,'history'),history=h?children(t,h):[];
  return {t,body,history};
 }
@@ -44,7 +45,7 @@ export function editableSlots(raw:string,id:number):Slot[]{
 export function patchState(raw:string,id:number,key:string,value:string):string{
  const s=editableSlots(raw,id).find(x=>x.key===key);if(!s)throw Error('Field absent, duplicate, or unsupported');
  if(!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)||value.length>24)throw Error('Enter a nonnegative decimal number');
- const n=Number(value);if(!Number.isFinite(n)||n>s.max||(s.integer&&!Number.isInteger(n)))throw Error('Value outside allowed range');
+ const n=Number(value);if(!Number.isFinite(n)||n>s.max||(s.integer&&!/^\d+$/.test(value)))throw Error('Value outside allowed range');
  if(n===Number(s.value))return raw;
  return raw.slice(0,s.start)+value+raw.slice(s.end);
 }
