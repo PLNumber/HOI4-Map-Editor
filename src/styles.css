@@ -8,3 +8,5 @@
 
 /* Only the SVG surface transforms; the viewport and navigation remain stationary. */
 .vanilla-layout main{touch-action:none;contain:layout paint;cursor:grab}.vanilla-layout main:active{cursor:grabbing}.vanilla-layout #v-map{transform-origin:0 0;transform-box:border-box}.vanilla-layout nav{cursor:default}
+
+#v-gpu{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}#v-gpu[hidden]{display:none}.vanilla-layout nav{z-index:1}#v-performance{font-variant-numeric:tabular-nums;max-width:40%;overflow-wrap:anywhere}#v-renderer{max-width:210px}
