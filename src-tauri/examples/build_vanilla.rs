@@ -55,7 +55,7 @@ fn metadata(root:&Path,dir:&str,block:&str)->Result<(BTreeMap<u32,Value>,Vec<(u3
             "impassable":scalar(&body,"impassable"),"local_supplies":scalar(&body,"local_supplies"),
             "fields":all_fields,"history":history_fields,
             "source":format!("{dir}/{}",path.file_name().unwrap_or_default().to_string_lossy()),
-            "raw":raw,"lossy_utf8":matches!(raw,std::borrow::Cow::Owned(_))});
+            "raw":raw,"lossy_utf8":matches!(&raw,std::borrow::Cow::Owned(_))});
         if info.insert(id,record).is_some(){return Err(format!("Duplicate {block} {id}").into());}
         definitions.push((id,members));
     }
@@ -81,6 +81,23 @@ fn colors(root:&Path)->Result<BTreeMap<String,String>>{
     for (tag,v) in assignments(&t)?{
         let a=assignments(inside(v))?;
         if let Some(c)=direct(&a,"color").and_then(color){out.insert(tag.to_string(),c);}
+    }
+    // Missing central colors may be present in individual country definitions.
+    // The tag paths are relative to common/; reject traversal outside that root.
+    for path in files(&root.join("common/country_tags"))? {
+        let raw=String::from_utf8_lossy(&fs::read(&path)?).into_owned();
+        let t=maps::tokens(&raw);
+        for (tag,value) in assignments(&t)? {
+            if out.contains_key(tag)||value.len()!=1{continue;}
+            let relative=Path::new(value[0].trim_matches('"'));
+            if !relative.starts_with("countries")||relative.components().any(|c|!matches!(c,std::path::Component::Normal(_))){continue;}
+            let candidate=root.join("common").join(relative);
+            if !candidate.is_file(){continue;}
+            let raw=String::from_utf8_lossy(&fs::read(candidate)?).into_owned();
+            let t=maps::tokens(&raw);
+            let a=assignments(&t)?;
+            if let Some(c)=direct(&a,"color").and_then(color){out.insert(tag.to_string(),c);}
+        }
     }
     Ok(out)
 }
