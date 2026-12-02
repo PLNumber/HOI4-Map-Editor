@@ -13,7 +13,7 @@ export function factoryLabel(id:number,d:StateData,point:Point):Label|null{
  const f=factoryCounts(d);return f.visible?{id:'factory:'+id,point,text:f.text,priority:f.count}:null;
 }
 export function railwayLabels(links:Link[]):Label[]{
- return links.filter(l=>!l.crossesSeam).map(l=>({id:l.a+':'+l.b,point:[(l.from[0]+l.to[0])/2,(l.from[1]+l.to[1])/2],text:l.levels.join('/'),priority:Math.hypot(l.to[0]-l.from[0],l.to[1]-l.from[1])})).sort((a,b)=>b.priority-a.priority||a.id.localeCompare(b.id));
+ return links.filter(l=>!l.crossesSeam).map<Label>(l=>({id:l.a+':'+l.b,point:[(l.from[0]+l.to[0])/2,(l.from[1]+l.to[1])/2],text:l.levels.join('/'),priority:Math.hypot(l.to[0]-l.from[0],l.to[1]-l.from[1])})).sort((a,b)=>b.priority-a.priority||a.id.localeCompare(b.id));
 }
 export function capitalDefinition(raw:string,source:string,states:ReadonlySet<number>):Capital{
  const tag=source.split('/').pop()?.match(/^([A-Z0-9]{3})(?:\s|-)/)?.[1]||'';
