@@ -64,6 +64,12 @@ pub async fn load_default_vanilla()->Result<tauri::ipc::Response,String>{
     }).await.map_err(|e|format!("Vanilla loader task failed: {e}"))?
 }
 
+#[tauri::command]
+pub async fn load_vanilla_adjacencies()->Result<Vec<[u32;2]>,String>{
+    tauri::async_runtime::spawn_blocking(||crate::adjacency::read(&locate()?.join("vanilla")))
+        .await.map_err(|e|format!("Adjacency loader task failed: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
