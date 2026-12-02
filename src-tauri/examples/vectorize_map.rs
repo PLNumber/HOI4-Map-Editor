@@ -1,16 +1,16 @@
 //! Exact pixel-edge polygonization. All coordinates are integer pixel corners.
 //! Run from src-tauri: cargo run --release --example vectorize_map -- ../local-data/vanilla ../local-data/generated
 #[path = "inspect_map.rs"]
-mod loader;
+pub(crate) mod loader;
 use std::{collections::{BTreeMap, HashMap}, env, fs, io::{BufWriter, Write}, path::PathBuf};
-type Point = (usize, usize);
+pub(crate) type Point = (usize, usize);
 #[derive(Clone, Copy, Debug)]
-struct Edge { a: Point, b: Point }
+pub(crate) struct Edge { a: Point, b: Point }
 fn direction(e: Edge) -> usize {
     if e.b.0 > e.a.0 { 0 } else if e.b.1 > e.a.1 { 1 }
     else if e.b.0 < e.a.0 { 2 } else { 3 }
 }
-fn edges(map: &loader::Map) -> BTreeMap<u32, Vec<Edge>> {
+pub(crate) fn edges(map: &loader::Map) -> BTreeMap<u32, Vec<Edge>> {
     let mut result = BTreeMap::<u32, Vec<Edge>>::new();
     let (w,h) = (map.width,map.height);
     for y in 0..h { for x in 0..w {
@@ -24,7 +24,7 @@ fn edges(map: &loader::Map) -> BTreeMap<u32, Vec<Edge>> {
     }}
     result
 }
-fn rings(edges: &[Edge]) -> Result<Vec<Vec<Point>>, String> {
+pub(crate) fn rings(edges: &[Edge]) -> Result<Vec<Vec<Point>>, String> {
     let mut outgoing = HashMap::<Point, Vec<usize>>::new();
     for (i,e) in edges.iter().enumerate() { outgoing.entry(e.a).or_default().push(i); }
     let mut used = vec![false;edges.len()];
@@ -55,14 +55,14 @@ fn area2(ring: &[Point]) -> i128 {
     ring.iter().zip(ring.iter().cycle().skip(1)).map(|(&(x,y),&(u,v))|
         x as i128*v as i128-u as i128*y as i128).sum()
 }
-fn corners(ring: &[Point]) -> Vec<Point> {
+pub(crate) fn corners(ring: &[Point]) -> Vec<Point> {
     let n=ring.len();
     (0..n).filter_map(|i| {
         let (a,b,c)=(ring[(i+n-1)%n],ring[i],ring[(i+1)%n]);
         if (a.0==b.0 && b.0==c.0)||(a.1==b.1 && b.1==c.1) {None} else {Some(b)}
     }).collect()
 }
-fn verify(map: &loader::Map, id:u32, rings:&[Vec<Point>], expected:usize) -> Result<(),String> {
+pub(crate) fn verify(map: &loader::Map, id:u32, rings:&[Vec<Point>], expected:usize) -> Result<(),String> {
     // Exact scanline reconstruction at original pixel centers, using integer intersections.
     let mut rows=BTreeMap::<usize,Vec<usize>>::new();
     let mut area=0i128;
