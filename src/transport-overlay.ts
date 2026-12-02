@@ -29,7 +29,7 @@ export class TransportOverlay{
   this.vp=vp.filter(m=>m.label).sort((a,b)=>(b.value??0)-(a.value??0)||a.id-b.id);this.lastLabels='';
  }
  render(view:number[],width:number,height:number,enabled:ReadonlySet<OverlayLayer>){
-  const visible=enabled.size>0;this.svg.style.display=visible?'':'none';if(!visible)return;
+  const visible=enabled.size>0;this.svg.style.display=visible?'block':'none';if(!visible)return;
   for(const [k,g] of this.groups){const display=enabled.has(k)?'':'none';if(g.style.display!==display)g.style.display=display;}
   const key=view.join(' ');if(key!==this.lastView){this.svg.setAttribute('viewBox',key);this.lastView=key;}
   const labelKey=key+'|'+width+'|'+height+'|'+enabled.has('cityNames');if(labelKey===this.lastLabels)return;this.lastLabels=labelKey;
