@@ -1,5 +1,7 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { classifyBorder, type BorderLayer } from './boundaries';
 // Single-bundle read-only vanilla viewer. The legacy SVG viewer is retained.
-type Mode = 'province'|'state'|'region'|'owner'|'terrain';
+type Mode = 'province'|'state'|'region'|'owner'|'terrain'|'continent'|'coastal'|'impassable';
 type Province = {id:number;rgb:string;kind:'land'|'sea'|'lake';coastal:string;terrain:string;continent:string;state:number|null;region:number;area:number;path:string};
 type Field = {key:string;value:string};
 type Entity = {id:number;name:string|null;members:number[];base_owner:string|null;manpower:string|null;category:string|null;impassable:string|null;local_supplies:string|null;fields:Field[];history:Field[];source:string;raw:string;lossy_utf8:boolean};
@@ -36,16 +38,23 @@ function palette(key:string):string{let h=2166136261;for(const c of key)h=Math.i
 const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mountain:'#9ba4ab',hills:'#9da16c',desert:'#d6b77e',jungle:'#3e7952',urban:'#85858c',marsh:'#85a99a',ocean:'#42677e',lakes:'#6597ae'};
 function mount(b:Bundle){
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><label><input type="checkbox" id="v-land" checked> Land borders</label><label><input type="checkbox" id="v-water"> Water borders</label><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label><input type="checkbox" id="v-crisp" checked> Reduce SVG seams</label></div></details><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-zoom"></span></footer>';
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const modeEl=el<HTMLSelectElement>('v-mode'), query=el<HTMLInputElement>('v-query'), inspector=el('v-inspect'), status=el('v-status');
- const land=el<HTMLInputElement>('v-land'),water=el<HTMLInputElement>('v-water');
+ const crisp=el<HTMLInputElement>('v-crisp');
  const svg=document.querySelector<SVGSVGElement>('#v-map')!;
  const fills=document.createElementNS(NS,'g'), lines=document.createElementNS(NS,'g'), hi=document.createElementNS(NS,'path');
- const landLine=document.createElementNS(NS,'path'),waterLine=document.createElementNS(NS,'path');
- for(const p of [landLine,waterLine]){p.setAttribute('fill','none');p.setAttribute('stroke','#263b47');p.setAttribute('stroke-width','.65');p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');}
- lines.append(landLine,waterLine);hi.setAttribute('fill','#ffd166');hi.setAttribute('fill-opacity','.34');hi.setAttribute('fill-rule','evenodd');hi.setAttribute('pointer-events','none');
- svg.append(fills,lines,hi);
+ const layerStyles:Record<BorderLayer,[string,number]>={province:['#243b3d',.9],state:['#172a30',1.25],country:['#111c24',1.7],region:['#9d78d5',1.6],coast:['#21343e',1.05],water:['#233c4d',.75],impassable:['#ff4b4b',2.25]};
+ const layerOrder:BorderLayer[]=['water','province','coast','state','country','region','impassable'];
+ const borderLines=new Map<BorderLayer,SVGPathElement>();
+ function line(color:string,width:number){
+  const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',String(width));p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('pointer-events','none');p.setAttribute('stroke-linejoin','round');return p;
+ }
+ for(const name of layerOrder){const [color,width]=layerStyles[name];const p=line(color,width);p.dataset.layer=name;borderLines.set(name,p);lines.append(p);}
+ const selectedLine=line('#ffda79',2.1);
+ hi.setAttribute('fill','#ffd166');hi.setAttribute('fill-opacity','.27');hi.setAttribute('fill-rule','evenodd');hi.setAttribute('pointer-events','none');
+ fills.setAttribute('shape-rendering','crispEdges');
+ svg.append(fills,hi,lines,selectedLine);
  const byId=new Map(b.provinces.map(p=>[p.id,p]));const nodes=new Map<number,SVGPathElement>();const frag=document.createDocumentFragment();
  for(const p of b.provinces){const node=document.createElementNS(NS,'path');node.setAttribute('d',p.path);node.setAttribute('fill-rule','evenodd');node.dataset.province=String(p.id);frag.append(node);nodes.set(p.id,node);}fills.append(frag);
  let mode:Mode='province',selected:number|null=null,view=[0,0,b.width,b.height];
@@ -66,22 +75,28 @@ function mount(b:Bundle){
   if(mode==='state')return palette(group(p));
   if(mode==='owner'){const o=owner(p),c=o?b.country_colors[o]:null;return validColor(c)?c:o?palette('owner:'+o):'#737b82';}
   if(mode==='terrain')return terrainColors[p.terrain]||palette(p.terrain);
+  if(mode==='continent')return palette('continent:'+p.continent);
+  if(mode==='coastal')return p.coastal==='true'||p.coastal==='yes'?'#78b5c3':'#bac7ae';
+  if(mode==='impassable')return state(p)?.impassable==='yes'?'#bc5252':'#b9c5b2';
   return '#bdc9b5';
  }
  function update(){svg.setAttribute('viewBox',view.join(' '));el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';}
  function fit(){view=[0,0,b.width,b.height];update();}
+ const neighbors=new Map<number,Set<number>>();
  function borders(){
-  const l:string[]=[],w:string[]=[];
+  const parts=new Map<BorderLayer,string[]>(layerOrder.map(n=>[n,[]]));
   for(const e of b.boundaries){
    const a=byId.get(e.a),c=byId.get(e.b)!;
-   if(a&&group(a)===group(c))continue;
-   const isLand=a?.kind==='land'||c.kind==='land';
-   (isLand?l:w).push(e.path);
+   for(const name of classifyBorder(a,c,b.states))parts.get(name)!.push(e.path);
+   if(a){for(const [from,to] of [[a.id,c.id],[c.id,a.id]]){let ns=neighbors.get(from);if(!ns){ns=new Set();neighbors.set(from,ns);}ns.add(to);}}
   }
-  landLine.setAttribute('d',l.join(''));waterLine.setAttribute('d',w.join(''));
+  for(const [name,p] of borderLines)p.setAttribute('d',parts.get(name)!.join(''));
   visibility();
  }
- function visibility(){landLine.style.display=land.checked?'':'none';waterLine.style.display=water.checked?'':'none';}
+ function visibility(){
+  for(const [name,p] of borderLines)p.style.display=el<HTMLInputElement>('v-'+name).checked?'':'none';
+  fills.setAttribute('shape-rendering',crisp.checked?'crispEdges':'auto');
+ }
  function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=name;v.textContent=value===null||value===undefined?'Not defined':String(value);row.append(key,v);inspector.append(row);}
  function heading(s:string){const h=document.createElement('h2');h.textContent=s;inspector.append(h);}
  function entityDetail(title:string,e:Entity){
@@ -104,12 +119,13 @@ function mount(b:Bundle){
   const raw=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Raw source'+(e.lossy_utf8?' (lossy UTF-8 display)':'');const pre=document.createElement('pre');pre.textContent=e.raw;raw.append(summary,pre);inspector.append(raw);
  }
  function select(id:number|null){
-  selected=id;hi.removeAttribute('d');inspector.replaceChildren();
+  selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');inspector.replaceChildren();
   const p=id===null?undefined:byId.get(id);
-  if(!p){heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Strategic regions',Object.keys(b.regions).length);status.textContent=mode==='owner'?b.political_status:'Select a province or search an ID.';return;}
+  if(!p){heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);status.textContent=mode==='owner'?b.political_status:'Select a province or search an ID.';return;}
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
+  const ids=new Set(members.map(v=>v.id));selectedLine.setAttribute('d',b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join(''));
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
-  heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);field('State ID',p.state);field('Region ID',p.region);
+  heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('State ID',p.state);field('Region ID',p.region);
   const s=state(p);if(s)entityDetail('State',s);const r=b.regions[String(p.region)];if(r)entityDetail('Strategic region',r);
   query.value=mode==='state'&&p.state!==null&&p.kind==='land'?String(p.state):mode==='region'?String(p.region):mode==='owner'&&owner(p)&&p.kind==='land'?owner(p)!:String(p.id);
   status.textContent=mode==='owner'?b.political_status:'Selected '+key.replace(':',' ');
@@ -117,7 +133,7 @@ function mount(b:Bundle){
  function changeMode(){
   mode=modeEl.value as Mode;groups=new Map();
   for(const p of b.provinces){const k=group(p),a=groups.get(k);if(a)a.push(p);else groups.set(k,[p]);nodes.get(p.id)!.setAttribute('fill',fill(p));}
-  borders();query.placeholder=mode==='state'?'State ID':mode==='region'?'Region ID':mode==='owner'?'Country TAG':'Province ID';select(selected);
+  query.placeholder=mode==='state'?'State ID':mode==='region'?'Region ID':mode==='owner'?'Country TAG':'Province ID';select(selected);
  }
  function focus(ps:Province[]){
   let x=Infinity,y=Infinity,r=-Infinity,bot=-Infinity;
@@ -144,7 +160,7 @@ function mount(b:Bundle){
   }
   select(ps[0].id);focus(ps);
  });
- modeEl.addEventListener('change',changeMode);land.addEventListener('change',visibility);water.addEventListener('change',visibility);
+ modeEl.addEventListener('change',changeMode);for(const name of layerOrder)el<HTMLInputElement>('v-'+name).addEventListener('change',visibility);crisp.addEventListener('change',visibility);
  el('v-back').addEventListener('click',()=>location.reload());el('v-fit').addEventListener('click',fit);
  function point(x:number,y:number){const m=svg.getScreenCTM();return m?new DOMPoint(x,y).matrixTransform(m.inverse()):null;}
  function zoom(x:number,y:number,f:number){const p=point(x,y);if(!p)return;const w=Math.max(b.width/100,Math.min(b.width*4,view[2]*f)),k=w/view[2];view=[p.x+(view[0]-p.x)*k,p.y+(view[1]-p.y)*k,w,view[3]*k];update();}
@@ -156,12 +172,29 @@ function mount(b:Bundle){
  svg.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved)select(drag.province);drag=null;}});
  svg.addEventListener('lostpointercapture',()=>{drag=null;});svg.addEventListener('pointercancel',()=>{drag=null;});
  el('v-count').textContent=b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';
- fit();changeMode();
+ borders();fit();changeMode();
 }
 export function registerVanilla(){
  const input=document.getElementById('vanilla-file') as HTMLInputElement|null;
- if(!input)return;
- input.addEventListener('change',async()=>{const file=input.files?.[0];input.value='';if(!file)return;const status=document.getElementById('status');if(status)status.textContent='Loading vanilla bundle…';
-  try{if(file.size>200*1024*1024)throw Error('Bundle exceeds 200 MiB');const b=validate(JSON.parse(await file.text()));mount(b);}catch(e){if(status)status.textContent='Vanilla load failed: '+String(e);}
+ const auto=document.getElementById('vanilla-default') as HTMLButtonElement|null;
+ if(!input||!auto)return;
+ let busy=false;
+ const status=document.getElementById('status');
+ async function open(read:()=>Promise<string>,message:string){
+  if(busy)return;busy=true;auto!.disabled=true;input!.disabled=true;
+  if(status)status.textContent=message;
+  try{const text=await read();const b=validate(JSON.parse(text));mount(b);}
+  catch(e){if(status)status.textContent='Vanilla load failed: '+String(e);}
+  finally{busy=false;auto!.disabled=false;input!.disabled=false;}
+ }
+ auto.addEventListener('click',()=>{
+  if(!isTauri()){input.click();return;}
+  void open(async()=>{
+   const raw=await invoke<ArrayBuffer|number[]>('load_default_vanilla');
+   const bytes=raw instanceof ArrayBuffer?new Uint8Array(raw):Uint8Array.from(raw);
+   if(bytes.byteLength>200*1024*1024)throw Error('Bundle exceeds 200 MiB');
+   return new TextDecoder().decode(bytes);
+  },'Loading local vanilla map; generating cache if missing…');
  });
+ input.addEventListener('change',()=>{const file=input.files?.[0];input.value='';if(!file)return;void open(async()=>{if(file.size>200*1024*1024)throw Error('Bundle exceeds 200 MiB');return file.text();},'Loading vanilla bundle…');});
 }
