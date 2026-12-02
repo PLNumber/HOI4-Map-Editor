@@ -21,7 +21,7 @@ flat in int vSlot;uniform sampler2D palette;uniform int hatch;uniform float dpr;
 out vec4 color;
 void main(){vec4 p=texelFetch(palette,ivec2(vSlot%1024,vSlot/1024),0);int flags=int(round(p.a*255.));vec3 rgb=p.rgb;
  if(hatch==1&&(flags&1)!=0&&mod((gl_FragCoord.x-gl_FragCoord.y)/dpr*.70710678,18.)<3.)rgb=mix(rgb,vec3(.89,.29,.29),.48);
- if((flags&2)!=0)rgb=mix(rgb,vec3(1.,.82,.40),.27);color=vec4(rgb,1.);}`;
+ if((flags&2)!=0)rgb=mix(rgb,vec3(1.,.82,.40),.27);else if((flags&4)!=0)rgb=mix(rgb,vec3(.36,.65,.94),.25);color=vec4(rgb,1.);}`;
 const lineVertex=`#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in vec4 ends;layout(location=1) in vec2 flags;layout(location=2) in vec2 corner;
@@ -47,7 +47,7 @@ void main(){if(layer<0)discard;if(layer==7&&mod(phase,7.)>=4.)discard;
 export class GpuMap {
  private gl:WebGL2RenderingContext;private fillProgram:WebGLProgram;private lineProgram:WebGLProgram;
  private fills:DrawBatch[];private lines:DrawBatch[];private selection:WebGLVertexArrayObject;private selectionBuffer:WebGLBuffer;
- private texture:WebGLTexture;private pixels:Uint8Array;private ids:number[];
+ private texture:WebGLTexture;private pixels:Uint8Array;private ids:number[];private slots=new Map<number,number>();private hovered=new Set<number>();
  private uniforms=new Map<WebGLProgram,Map<string,WebGLUniformLocation|null>>();
  readonly rendererInfo:string;submittedRects=0;submittedEdges=0;
  private selectedCount=0;private checkedDraw=false;private paletteHeight:number;
@@ -57,7 +57,7 @@ export class GpuMap {
   const debug=gl.getExtension('WEBGL_debug_renderer_info');this.rendererInfo=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
   const program=(vs:string,fs:string)=>{const p=gl.createProgram()!;for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]] as const){const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Shader compilation failed');gl.attachShader(p,s);gl.deleteShader(s);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Shader link failed');return p;};
   this.fillProgram=program(fillVertex,fillFragment);this.lineProgram=program(lineVertex,lineFragment);
-  this.ids=provinces.map(p=>p.id);
+  this.ids=provinces.map(p=>p.id);this.ids.forEach((id,i)=>this.slots.set(id,i));
   const data:number[]=[];for(const [i,p] of provinces.entries())for(const [x,y,w,h] of rectangles(p.path,p.area))data.push(x,y,w,h,i);
   this.rectangles=data.length/5;this.edges=edges.length/6;
   this.fills=batchInstances(new Float32Array(data),'fill').map(b=>({...b,vao:this.buffer(b.data,5,1).vao}));
@@ -68,7 +68,14 @@ export class GpuMap {
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.067,.106,.137,1);if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL buffer initialization failed');this.buildMs=performance.now()-start;
  }
  private buffer(data:Float32Array,stride:number,extra:number){const gl=this.gl,vao=gl.createVertexArray()!,buffer=gl.createBuffer()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,extra,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}const corners=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,corners);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,0);gl.bindVertexArray(null);return {vao,buffer};}
- setPalette(color:(id:number)=>string,restricted:(id:number)=>boolean,selected:Set<number>){for(const [i,id] of this.ids.entries()){const n=parseInt(color(id).slice(1),16),o=i*4;this.pixels[o]=n>>16;this.pixels[o+1]=n>>8;this.pixels[o+2]=n;this.pixels[o+3]=(restricted(id)?1:0)|(selected.has(id)?2:0);}const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,this.paletteHeight,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);}
+ setPalette(color:(id:number)=>string,restricted:(id:number)=>boolean,selected:Set<number>){for(const [i,id] of this.ids.entries()){const n=parseInt(color(id).slice(1),16),o=i*4;this.pixels[o]=n>>16;this.pixels[o+1]=n>>8;this.pixels[o+2]=n;this.pixels[o+3]=(restricted(id)?1:0)|(selected.has(id)?2:0)|(this.hovered.has(id)?4:0);}const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,this.paletteHeight,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);}
+ setHover(ids:Set<number>){
+  const old=this.hovered;
+  if(old.size===ids.size&&[...old].every(id=>ids.has(id)))return;
+  for(const id of old){const i=this.slots.get(id);if(i!==undefined)this.pixels[i*4+3]&=~4;}
+  for(const id of ids){const i=this.slots.get(id);if(i!==undefined)this.pixels[i*4+3]|=4;}
+  this.hovered=ids;const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,this.paletteHeight,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);
+ }
  setSelection(path:string){const data:number[]=[];segments(path,256,data);this.selectedCount=data.length/6;const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.selectionBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);}
  pick(x:number,y:number):number|null{for(const batch of this.fills){if(!contains(batch.bounds,x,y))continue;const mesh=batch.data;for(let i=0;i<mesh.length;i+=5){const a=mesh[i],b=mesh[i+1];if(x>=a&&x<a+mesh[i+2]&&y>=b&&y<b+mesh[i+3])return this.ids[mesh[i+4]];}}return null;}
  private uniform(program:WebGLProgram,name:string){let u=this.uniforms.get(program);if(!u){u=new Map();this.uniforms.set(program,u);}if(!u.has(name))u.set(name,this.gl.getUniformLocation(program,name));return u.get(name)!;}
