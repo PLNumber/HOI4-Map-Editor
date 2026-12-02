@@ -30,7 +30,7 @@ out float side;out float phase;flat out float halfWidth;flat out int layer;
 void main(){int mask=int(flags.x)&enabled;layer=-1;
  for(int i=0;i<9;i++)if((mask&(1<<i))!=0)layer=i;
  side=0.;phase=0.;halfWidth=0.;if(layer<0){gl_Position=vec4(2.,2.,0.,1.);return;}
- float widths[9]=float[9](.6,.6,.6,.8,1.,1.2,1.,1.,1.);halfWidth=widths[layer]*.5;
+ float widths[9]=float[9](.6,.6,.6,1.,1.2,1.4,1.,1.,1.);halfWidth=widths[layer]*.5;
  vec2 a=ends.xy*camera.x+camera.yz,b=ends.zw*camera.x+camera.yz;vec2 d=b-a;float len=length(d);if(len<=0.){gl_Position=vec4(2.,2.,0.,1.);return;}
  vec2 n=vec2(-d.y,d.x)/len;float t=corner.x;
  side=(corner.y*2.-1.)*(halfWidth+.65);
@@ -41,7 +41,7 @@ const lineFragment=`#version 300 es
 precision highp float;precision highp int;
 in float side;in float phase;flat in float halfWidth;flat in int layer;out vec4 color;
 void main(){if(layer<0)discard;if(layer==7&&mod(phase,7.)>=4.)discard;
- vec3 colors[9]=vec3[9](vec3(.510,.624,.667),vec3(.455,.486,.502),vec3(.408,.475,.502),vec3(.298,.341,.365),vec3(.188,.227,.259),vec3(.553,.416,.745),vec3(.843,.290,.290),vec3(.843,.290,.290),vec3(1.,.855,.475));
+ vec3 colors[9]=vec3[9](vec3(.510,.624,.667),vec3(.455,.486,.502),vec3(.408,.475,.502),vec3(.188235,.219608,.247059),vec3(.125490,.149020,.168627),vec3(.553,.416,.745),vec3(.843,.290,.290),vec3(.843,.290,.290),vec3(1.,.855,.475));
  float alpha=1.-smoothstep(max(0.,halfWidth-.45),halfWidth+.45,abs(side));color=vec4(colors[layer],alpha);
 }`;
 export class GpuMap {
