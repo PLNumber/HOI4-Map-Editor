@@ -9,3 +9,6 @@
 - Read [map mechanics research](docs/research/01-map-mechanics.md) before implementing structural editing. Keep evidence from source files, community documentation, inferred rules, and engine-tested behavior distinct.
 - Model strategic regions, state history, adjacency overrides, supply, and typed cross-references separately; validate candidate changes before exporting. Preserve repeated script keys, dates and conditional effects. Do not claim full compatibility without engine validation.
 - Commit only relevant source and research documents. Never upload original game files or generated maps.
+
+## Vanilla-first priority
+- Follow [vanilla roadmap](docs/vanilla-roadmap.md). Complete read-only vanilla import, unified views and diagnostics before existing-map editing; implement new states/provinces/regions and destructive operations only after the corresponding gates. Keep new-entity creation in scope for later, not in the current milestone.
