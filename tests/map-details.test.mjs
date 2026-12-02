@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {factoryCounts,factoryLabel,railwayLabels,capitalDefinition,countryNames,parsePlacements,capitalMarkers} from '../src/map-details.ts';
+import {stateData} from '../src/state-data.ts';
+const data=stateData({members:[1],fields:[],history:[{key:'buildings',value:'{ industrial_complex = 4 arms_factory = 2 1 = { naval_base = 3 } }'}]});
+test('factory labels distinguish missing from zero and count only state buildings',()=>{assert.equal(factoryCounts(data).text,'4 / 2 / –');assert.equal(factoryCounts(data).count,6);assert.equal(factoryLabel(7,data,[1,2]).text,'4 / 2 / –');data.buildings.set('dockyard',0);assert.equal(factoryCounts(data).text,'4 / 2 / 0');});
+test('railway labels retain conflicting levels and skip omitted links',()=>{const l={a:1,b:2,from:[2,4],to:[6,8],levels:[1,3],sourceLines:[1,2],crossesSeam:false};assert.deepEqual(railwayLabels([l,{...l,crossesSeam:true}]),[{id:'1:2',point:[4,6],text:'1/3',priority:Math.hypot(4,4)}]);});
+test('capital parser only accepts unique valid direct state assignment',()=>{const p='history/countries/AAA - Test.txt',ids=new Set([1,2]);assert.equal(capitalDefinition('capital=1 # note\n1939.1.1={capital=2}',p,ids).state,1);for(const s of ['if={capital=1}','capital=9','capital=1 capital=2','capital=1 if={'])assert.equal(capitalDefinition(s,p,ids).state,null);});
+test('country base names exclude ideology suffixes and preserve fallback',()=>{const n=countryNames('l_english:\n AAA:0 "A"\n AAA_fascism:0 "B"');assert.deepEqual([...n],[['AAA','A']]);assert.equal(capitalMarkers([{tag:'BBB',state:1,source:'x'}],()=>[2,3],n)[0].label,'BBB');});
+test('placement rows preserve XYZ rotation and reference separately from construction levels',()=>{const p=parsePlacements('1;arms_factory;10;2;30;-.5;0\n1;naval_base_spawn;11;2;31;1;42\n9;air_base;1;2;3;0;0\n1;x;;2;3;0;0',new Set([1]));assert.equal(p.records.length,2);assert.deepEqual(p.records[1],{state:1,kind:'naval_base_spawn',x:11,y:2,z:31,rotation:1,reference:42,line:2});assert.equal(p.issues.length,2);});
