@@ -1,3 +1,4 @@
+import { batchFillPaths, containsExactPath } from './svg-batches';
 import { GpuMap } from './gpu-map';
 import { segments } from './vector-mesh';
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -69,8 +70,9 @@ function mount(b:Bundle){
  hi.setAttribute('fill','#ffd166');hi.setAttribute('fill-opacity','.27');hi.setAttribute('fill-rule','evenodd');hi.setAttribute('pointer-events','none');
  fills.setAttribute('shape-rendering','auto');
  svg.append(defs,fills,hatch,hi,lines,selectedLine);
- const byId=new Map(b.provinces.map(p=>[p.id,p]));const nodes=new Map<number,SVGPathElement>(),provinceBounds=new Map<number,Box>();const frag=document.createDocumentFragment();
- for(const p of b.provinces){const node=document.createElementNS(NS,'path');node.setAttribute('d',p.path);node.setAttribute('fill-rule','evenodd');node.dataset.province=String(p.id);frag.append(node);nodes.set(p.id,node);provinceBounds.set(p.id,bounds(p.path));}fills.append(frag);
+ const byId=new Map(b.provinces.map(p=>[p.id,p]));const provinceBounds=new Map<number,Box>();
+ for(const p of b.provinces)provinceBounds.set(p.id,bounds(p.path));
+ let fillBatches:{node:SVGPathElement;box:Box}[]=[],fillMode:Mode|null=null;
  let mode:Mode='province',selected:number|null=null,view=[0,0,b.width,b.height];
  let groups=new Map<string,Province[]>();
  const state=(p:Province)=>p.state===null?undefined:b.states[String(p.state)];
@@ -93,6 +95,18 @@ function mount(b:Bundle){
   if(mode==='coastal')return p.coastal==='true'||p.coastal==='yes'?'#78b5c3':'#bac7ae';
   if(mode==='impassable')return state(p)?.impassable==='yes'?'#bc5252':'#b9c5b2';
   return '#f0eee8';
+ }
+ function rebuildFills(){
+  if(fillMode===mode)return;
+  const batches=batchFillPaths(b.provinces.map(p=>({path:p.path,bounds:provinceBounds.get(p.id)!,color:fill(p)})));
+  const frag=document.createDocumentFragment();
+  fillBatches=batches.map(batch=>{const node=document.createElementNS(NS,'path');node.setAttribute('d',batch.path);node.setAttribute('fill',batch.color);node.setAttribute('fill-rule','evenodd');frag.append(node);return {node,box:batch.bounds};});
+  fills.replaceChildren(frag);fillMode=mode;lastBox='';
+  perf.title=perf.textContent+' | '+fillBatches.length.toLocaleString()+' fill batches (original provinces '+b.provinces.length.toLocaleString()+')';
+ }
+ function pickSvg(x:number,y:number):number|null{
+  for(const p of b.provinces){const q=provinceBounds.get(p.id)!;if(x<q[0]||x>=q[2]||y<q[1]||y>=q[3])continue;if(containsExactPath(p.path,x,y))return p.id;}
+  return null;
  }
  const neighbors=new Map<number,Set<number>>();
  const keyOf=(a:number,c:number)=>Math.min(a,c)+':'+Math.max(a,c);
@@ -120,7 +134,7 @@ function mount(b:Bundle){
  }
  let enabled=0,lastBox='',lastMask=-1,frame=0;
  let rect=viewport.getBoundingClientRect();
- let commitCount=0,lastSvgView='';
+ let commitCount=0,lastSvgView='',lastPatternScale=0;
  function enabledMask(){
   let mask=0;for(const name of ORDER)if(el<HTMLInputElement>('v-'+name).checked)mask|=bit(name);
   if(adaptive.checked&&b.width/view[2]<2.5)mask&=~(bit('province')|bit('water'));
@@ -147,16 +161,17 @@ function mount(b:Bundle){
    catch(e){fallback('WebGL render failed: '+String(e));return;}
    el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';return;
   }
+  rebuildFills();
   const viewKey=view.join(' ');if(viewKey!==lastSvgView){svg.setAttribute('viewBox',viewKey);lastSvgView=viewKey;svg.dataset.cameraCommits=String(++commitCount);}
   el('v-zoom').textContent=Math.round(100*b.width/view[2])+'%';
   const scale=projection(view,rect.width,rect.height).scale;
-  if(scale>0){const gap=18/scale;pattern.setAttribute('width',String(gap));pattern.setAttribute('height',String(gap));stripe.setAttribute('width',String(3/scale));stripe.setAttribute('height',String(gap));}
+  if(scale>0&&scale!==lastPatternScale){lastPatternScale=scale;const gap=18/scale;pattern.setAttribute('width',String(gap));pattern.setAttribute('height',String(gap));stripe.setAttribute('width',String(3/scale));stripe.setAttribute('height',String(gap));}
   hatch.style.display=el<HTMLInputElement>('v-impassable').checked?'':'none';
   blockedLine.style.display=el<HTMLInputElement>('v-blocked').checked?'':'none';
   const box=paddedTiles(visibleBox(view,rect.width,rect.height)),k=box.join(',');
   enabled=enabledMask();
   if(k!==lastBox){
-   for(const [id,p] of nodes){const show=intersects(provinceBounds.get(id)!,box);if(p.style.display!==(show?'':'none'))p.style.display=show?'':'none';}
+   for(const batch of fillBatches){const show=intersects(batch.box,box),p=batch.node;if(p.style.display!==(show?'':'none'))p.style.display=show?'':'none';}
   }
   if(k!==lastBox||enabled!==lastMask){
    for(const t of tiles.values()){
@@ -214,8 +229,8 @@ function mount(b:Bundle){
  }
  function changeMode(){
   mode=modeEl.value as Mode;groups=new Map();
-  for(const p of b.provinces){const k=group(p),a=groups.get(k);if(a)a.push(p);else groups.set(k,[p]);nodes.get(p.id)!.setAttribute('fill',fill(p));}
-  query.placeholder=mode==='state'?'State ID':mode==='region'?'Region ID':mode==='owner'?'Country TAG':'Province ID';select(selected);
+  for(const p of b.provinces){const k=group(p),a=groups.get(k);if(a)a.push(p);else groups.set(k,[p]);}
+  query.placeholder=mode==='state'?'State ID':mode==='region'?'Region ID':mode==='owner'?'Country TAG':'Province ID';select(selected);update();
  }
  function focus(ps:Province[]){
   let x=Infinity,y=Infinity,r=-Infinity,bot=-Infinity;
@@ -262,10 +277,10 @@ function mount(b:Bundle){
  function zoom(x:number,y:number,f:number){if(rect.width<=0||rect.height<=0)return;const next=zoomView(view,rect.width,rect.height,x-rect.left,y-rect.top,f,b.width/100,b.width*4);if(next[2]===view[2])return;view=next;moving();}
  viewport.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003));},{passive:false});
  for(const [id,f] of [['v-in',.8],['v-out',1.25]] as const)el(id).addEventListener('click',()=>{zoom(rect.left+rect.width/2,rect.top+rect.height/2,f);});
- let drag:{id:number;x:number;y:number;province:number|null;moved:boolean}|null=null;
- viewport.addEventListener('pointerdown',e=>{if(e.button!==0||drag||(e.target instanceof Element&&e.target.closest('nav')))return;const p=e.target instanceof SVGPathElement?Number(e.target.dataset.province):NaN;drag={id:e.pointerId,x:e.clientX,y:e.clientY,province:byId.has(p)?p:null,moved:false};viewport.setPointerCapture(e.pointerId);});
+ let drag:{id:number;x:number;y:number;moved:boolean}|null=null;
+ viewport.addEventListener('pointerdown',e=>{if(e.button!==0||drag||(e.target instanceof Element&&e.target.closest('nav')))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};viewport.setPointerCapture(e.pointerId);});
  viewport.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const a=point(drag.x,drag.y),c=point(e.clientX,e.clientY);if(a&&c){view[0]+=a.x-c.x;view[1]+=a.y-c.y;moving();}drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;});
- viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved){if(useGpu&&gpu){const p=point(e.clientX,e.clientY);select(p?gpu.pick(p.x,p.y):null);}else select(drag.province);}drag=null;}});
+ viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved){const p=point(e.clientX,e.clientY);select(!p?null:useGpu&&gpu?gpu.pick(p.x,p.y):pickSvg(p.x,p.y));}drag=null;}});
  viewport.addEventListener('lostpointercapture',()=>{drag=null;});viewport.addEventListener('pointercancel',()=>{drag=null;});
  el('v-count').textContent=b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';
  borders();visibility();fit();changeMode();perf.textContent='Initializing WebGL 2…';renderer.value='gpu';activateRenderer();
