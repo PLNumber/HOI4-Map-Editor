@@ -1,6 +1,8 @@
 //! Build one local, read-only vanilla map bundle. No game files are modified.
 #[path = "audit_vanilla.rs"]
 mod audit;
+#[path = "../src/adjacency.rs"]
+mod adjacency;
 use audit::maps::{self, vector::{self, loader}};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, HashMap, HashSet}, env, fmt::Write as _, fs, io::{BufWriter, Write as _}, path::{Path,PathBuf}};
@@ -150,7 +152,8 @@ pub(crate) fn run(root:&Path,out:&Path)->Result<()> {
     }
     let boundaries=interfaces(&map).into_iter().map(|((a,b),d)|json!({"a":a,"b":b,"path":d})).collect::<Vec<_>>();
     let palette=colors(root)?;
-    let data=json!({"schema":"hoi4-vanilla-map/1","width":map.width,"height":map.height,"provinces":provinces,"states":states,"regions":regions,"country_colors":palette,"boundaries":boundaries,
+    let blocked_pairs=adjacency::read(root).ok();
+    let data=json!({"schema":"hoi4-vanilla-map/1","width":map.width,"height":map.height,"provinces":provinces,"states":states,"regions":regions,"country_colors":palette,"boundaries":boundaries,"blocked_pairs":blocked_pairs,
         "political_status":"Raw undated owner only; dated, conditional and linked ownership effects are not resolved."});
     if let Some(parent)=out.parent(){if !parent.as_os_str().is_empty(){fs::create_dir_all(parent)?;}}
     let file=fs::OpenOptions::new().write(true).create_new(true).open(out)?;
