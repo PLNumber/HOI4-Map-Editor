@@ -48,3 +48,6 @@ Expected counts for the previously audited snapshot: 13,413 region assignments, 
 
 ## Automatic import and overlay increment
 Implemented source for desktop Load vanilla: existing local bundle first, automatic generation from local-data/vanilla on cache miss. Manual JSON and SVG remain available; installed-game discovery and cache freshness/version detection are future work. Added seven independently controlled boundary layers, red impassable state perimeters, continent/coastal/impassable display and shared-edge neighbor counts. Synthetic boundary tests passed; complete desktop build and UI checks are pending. These do not satisfy the full vanilla exit gate.
+
+## Structured map attributes increment
+Read-only typed direct quantities and map legends implemented for manpower, local supplies, building cap factor, observed resource/building keys and VP. Province facilities and VP reference navigation implemented. Missing/zero/unresolved are distinct; dated and conditional effects not evaluated. Structured extractor verified against 1081 local state source definitions; integrated GUI pending. Full building/resource catalogs, placement, railways, supply, localisation, capitals, conditional history and export remain open. Do not treat this as completion of baseline exit gate.
