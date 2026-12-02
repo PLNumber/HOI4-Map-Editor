@@ -9,6 +9,14 @@ const status=el('status'), detail=el('detail'), zoomText=el('zoom'), empty=el('e
 const svg=document.querySelector<SVGSVGElement>('#map')!;
 const layer=document.createElementNS(NS,'g'), highlight=document.createElementNS(NS,'path');
 svg.append(layer,highlight);
+const landBorders=el<HTMLInputElement>('land-borders'),waterBorders=el<HTMLInputElement>('water-borders');
+function updateBorders(){
+ svg.classList.toggle('hide-land-borders',!landBorders.checked);
+ svg.classList.toggle('hide-water-borders',!waterBorders.checked);
+}
+landBorders.addEventListener('change',updateBorders);
+waterBorders.addEventListener('change',updateBorders);
+updateBorders();
 highlight.setAttribute('fill','none'); highlight.setAttribute('stroke','#ffcf69'); highlight.setAttribute('stroke-width','2'); highlight.setAttribute('vector-effect','non-scaling-stroke'); highlight.setAttribute('pointer-events','none');
 let width=0,height=0, view=[0,0,1,1], loadId=0;
 let paths=new Map<string,SVGPathElement>();
