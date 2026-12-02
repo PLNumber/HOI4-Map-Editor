@@ -11,7 +11,7 @@
 - Commit only relevant source and research documents. Never upload original game files or generated maps.
 
 ## Vanilla-first priority
-- Follow [vanilla roadmap](docs/vanilla-roadmap.md). Complete read-only vanilla import, unified views and diagnostics before existing-map editing; implement new states/provinces/regions and destructive operations only after the corresponding gates. Keep new-entity creation in scope for later, not in the current milestone.
+- Follow [vanilla roadmap](docs/vanilla-roadmap.md). Complete read-only vanilla import, unified views and diagnostics in parallel with narrowly scoped, independently verified non-destructive edit/export slices. Implement new states/provinces/regions and destructive operations only after the corresponding gates. Keep new-entity creation in scope for later, not in the current milestone.
 
 ## Map scope and linked baseline
 - Keep this project map-focused: political geography, state/province/region data, map-bound economic/facility/transport/environment/access definitions and references. Do not implement unrelated combat, national AI, technology or economic simulation.
@@ -25,3 +25,7 @@
 
 ## Typed attribute views
 - Use structured base quantities from existing direct assignments; preserve original raw syntax, separate state-level and province-level facilities, and distinguish absent, explicit zero, duplicate/unsupported, and dated or conditional values. Do not count map placement slots as constructed facilities, invent state capitals or claim undated definitions are resolved bookmarks. Enumerated observed keys are not the complete game definitions catalog. Parse once at import; map attribute switching updates colors/legends without rebuilding GPU geometry.
+
+## Final product goal (2026-12-02)
+- A full map authoring and editing tool that exports game-native HOI4 mod files, not only a viewer. All map-related supported data must ultimately be editable, with dependency-aware validation, lossless preservation of unrelated script, project persistence, undo/redo and safe deployment. Exclude unrelated national simulation and gameplay systems. Resources remain state-level as in the game; do not invent per-province resource allocations.
+- First bounded edit/export slice covers existing unambiguous numeric manpower, local supplies, seven vanilla resource keys and infrastructure only. Do not add missing assignments, silently normalize scripts, or overwrite dates/triggers. Export a fresh local package after byte-for-byte source comparison. Keep original game data and user exports out of Git; never overwrite vanilla. Require actual launcher/game validation before declaring compatibility, and Windows build/run before declaring the desktop export verified. Expand field coverage using actual definition catalogs and typed reference validation.
