@@ -215,7 +215,8 @@ fn run()->Result<()> {
         let state=membership.get(&p.id).copied();
         let meta=Info{label:format!("province-{}",p.id),kind:p.kind.clone(),color:rgb,state};
         provinces.insert(p.id,meta.clone());
-        let group=if let Some(s)=state {
+        // Keep lake geometry visible as water while retaining its state membership.
+        let group=if let Some(s)=state.filter(|_|p.kind=="land") {
             groups.entry(s).or_insert_with(||Info{label:format!("state-{s}"),kind:"land".into(),color:state_color(s),state:Some(s)});
             s
         }else{
