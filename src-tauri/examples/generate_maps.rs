@@ -9,7 +9,7 @@ const SCALE: i64 = 100;
 const CUT: i64 = 49;
 
 // Tokenize Clausewitz text, respecting comments and quoted strings.
-fn tokens(text: &str) -> Vec<String> {
+pub(crate) fn tokens(text: &str) -> Vec<String> {
     let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
     let mut out = Vec::new();
     while let Some(c) = chars.next() {
