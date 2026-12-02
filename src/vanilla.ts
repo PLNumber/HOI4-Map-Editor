@@ -1,3 +1,5 @@
+import { representative, transportModel, type Point, type Marker } from './transport-model';
+import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { editableSlots, patchState, directFields, EditJournal } from './state-edit';
 import { stateData, metricValue, metricColor, METRIC_COLORS, type MetricKind, type Values } from './state-data';
@@ -50,7 +52,7 @@ const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mou
 const ENABLE_EDITING=false;
 function mount(b:Bundle,local:boolean){
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const modeEl=el<HTMLSelectElement>('v-mode'), query=el<HTMLInputElement>('v-query'), inspector=el('v-inspect'), status=el('v-status');
  const crisp=el<HTMLInputElement>('v-crisp');
@@ -93,6 +95,32 @@ function mount(b:Bundle,local:boolean){
  const localized=new Map<string,string>(),catalog=new Map<string,Definition[]>(),sourceIssues:string[]=[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
+ const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
+ const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
+ const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
+ function anchor(id:number):Point|undefined{const found=anchors.get(id);if(found)return found;const p=byId.get(id);if(!p)return undefined;const point=representative(p);anchors.set(id,point);return point;}
+ function rebuildOverlay(){
+  if(!overlayDirty)return;
+  const model=transportModel(rails||[],anchor,b.width),vp:Marker[]=[],nodes:Marker[]=[];
+  overlayDiagnostic=model.issues;
+  for(const d of data.values())for(const [id,value] of d.vp){const point=anchor(id);if(point)vp.push({id,point,value,label:localized.get('VICTORY_POINTS_'+id)});}
+  const seen=new Set<number>();for(const n of supply||[]){if(seen.has(n.province))continue;seen.add(n.province);const point=anchor(n.province);if(point)nodes.push({id:n.province,point,value:n.level});}
+  overlay.setData(model.links,nodes,vp);overlayDirty=false;
+ }
+ function syncOverlayControls(){
+  overlayInput('rail').disabled=rails===null;overlayInput('supply').disabled=supply===null;
+  overlayLayers.clear();for(const name of OVERLAY_LAYERS){const input=overlayInput(name);if(!input.disabled&&input.checked)overlayLayers.add(name);}
+  overlayLegend.hidden=!overlayLayers.size;overlayLegend.replaceChildren();
+  if(overlayLayers.size){const title=document.createElement('strong');title.textContent='Map overlays · base data';overlayLegend.append(title);
+   for(const [layer,caption] of [['rail','Railway · thickness = level; purple = conflicting levels'],['supply','Gold square · supply node'],['vp','Dark circle · victory points (larger ≥ 10)'],['cityNames','English VP names · zoom in for labels']] as const){if(overlayLayers.has(layer)){const row=document.createElement('div');row.textContent=caption;overlayLegend.append(row);}}
+   const note=document.createElement('small');note.textContent='Schematic links and interior province anchors, not game model positions.';overlayLegend.append(note);}
+  schedule();
+ }
+ function renderOverlay(){
+  try{if(overlayLayers.size)rebuildOverlay();overlay.render(view,rect.width,rect.height,overlayLayers);}
+  catch(err){for(const layer of OVERLAY_LAYERS)overlayInput(layer).checked=false;overlayLayers.clear();overlayLegend.hidden=true;overlay.render(view,rect.width,rect.height,overlayLayers);overlayDiagnostic=['Overlay failed: '+String(err)];status.textContent=overlayDiagnostic[0];sourceSummary();}
+ }
+ for(const layer of OVERLAY_LAYERS)overlayInput(layer).addEventListener('change',syncOverlayControls);
  const label=(e:Entity)=>localized.get(e.name||'')||sourceLabel(e.source,e.name);
  function renderSources(){
   sourceList.replaceChildren();if(!inventory){sourceCount.textContent='Source inventory not loaded';return;}
@@ -113,7 +141,7 @@ function mount(b:Bundle,local:boolean){
  function sourceSummary(){
   if(!inventory)return;
   sourceStatus.textContent=inventory.files.length.toLocaleString()+' indexed files · '+(rails?.length??'not loaded')+' railway definitions · '+(supply?.length??'not loaded')+' supply records · '+(special?.length??'not loaded')+' special adjacencies · '+localized.size.toLocaleString()+' English names · '+[...catalog.values()].reduce((n,v)=>n+v.length,0)+' definition blocks';
-  if(inventory.missing.length||inventory.warnings.length||sourceIssues.length)sourceStatus.textContent+='\n'+[...inventory.missing.map(p=>'Missing directory: '+p),...inventory.warnings,...sourceIssues].join('\n');
+  if(inventory.missing.length||inventory.warnings.length||sourceIssues.length||overlayDiagnostic.length)sourceStatus.textContent+='\n'+[...inventory.missing.map(p=>'Missing directory: '+p),...inventory.warnings,...sourceIssues,...overlayDiagnostic].join('\n');
  }
  sourceButton.addEventListener('click',()=>{renderSources();sourceDialog.showModal();});
  el('v-source-close').addEventListener('click',()=>sourceDialog.close());sourceFilter.addEventListener('input',renderSources);sourceCategory.addEventListener('change',renderSources);
@@ -140,7 +168,7 @@ function mount(b:Bundle,local:boolean){
      else{const wrapper=catalogSpec(file.path);if(wrapper!==undefined){const records=definitions(raw,file.path,wrapper??undefined),list=catalog.get(file.category)||[];list.push(...records);catalog.set(file.category,list);}}
     }catch(err){sourceIssues.push(file.path+': '+String(err));}
    }
-   sourceSummary();select(selected);
+   overlayDirty=true;syncOverlayControls();sourceSummary();select(selected);
   }catch(err){sourceStatus.textContent='Source inventory failed: '+String(err);}
  }
  const edits=new EditJournal<Entity>();
@@ -150,7 +178,7 @@ function mount(b:Bundle,local:boolean){
  function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw);}
  function refreshEditButtons(){const count=changedStates().length;undoBtn.disabled=!edits.canUndo;redoBtn.disabled=!edits.canRedo;exportBtn.disabled=!count||!isTauri();exportBtn.textContent='Export ('+count+')';exportBtn.title=isTauri()?'Export changed files as a separate mod':'Desktop export requires Tauri';}
  function replaceState(e:Entity){
-  b.states[String(e.id)]=e;data.set(e.id,stateData(e));refreshEditButtons();changeMode();
+  overlayDirty=true;b.states[String(e.id)]=e;data.set(e.id,stateData(e));refreshEditButtons();changeMode();
  }
  function applyState(e:Entity,key:string,value:string){
   if(e.lossy_utf8)throw Error('Original is not lossless UTF-8');
@@ -304,6 +332,7 @@ function mount(b:Bundle,local:boolean){
   t.mask=mask;
  }
  function render(){
+  renderOverlay();
   if(useGpu&&gpu){
    const now=performance.now(),interval=lastGpuFrame?now-lastGpuFrame:0;lastGpuFrame=now;
    try{const ms=gpu.draw(view,rect.width,rect.height,enabledMask());perf.textContent='WebGL 2 · CPU '+ms.toFixed(1)+' ms'+(interval>0&&interval<250?' · Δ '+interval.toFixed(1)+' ms':'');perf.title=gpu.rendererInfo+' | '+gpu.submittedRects.toLocaleString()+' rectangles / '+gpu.submittedEdges.toLocaleString()+' edges submitted; frame interval, not GPU time';}
@@ -483,6 +512,7 @@ function mount(b:Bundle,local:boolean){
    mode==='region'&&r?label(r)+' · Region '+r.id:
    mode==='owner'&&owner(p)&&p.kind==='land'?owner(p)+' · Base owner':
    'Province '+p.id+(s?' · '+label(s):' · '+p.kind);
+  const vp=data.get(p.state??-1)?.vp;if(vp?.has(p.id)){const n=localized.get('VICTORY_POINTS_'+p.id);hoverLabel.textContent+=' · '+(n?n+' · ':'')+'VP '+(vp.get(p.id)??'unresolved');}
   if(mode==='metric'&&p.kind==='land'){const v=value(p);hoverLabel.textContent+=' · '+metric.label+': '+(v===undefined?'not specified':v===null?'unresolved':v);}
   hoverLabel.hidden=false;
   hoverLabel.style.left=Math.max(4,Math.min(e.clientX-rect.left+14,rect.width-hoverLabel.offsetWidth-4))+'px';
