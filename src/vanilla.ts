@@ -22,7 +22,7 @@ function validate(raw:unknown):Bundle {
  for(const [kind,entities] of [['state',b.states],['region',b.regions]] as const){
   const assigned=new Set<number>();
   for(const [key,e] of Object.entries(entities)){
-   if(!positive(e.id)||String(e.id)!==key||!Array.isArray(e.members)||!e.members.length||typeof e.raw!=='string'||typeof e.source!=='string'||!Array.isArray(e.fields)||!Array.isArray(e.history))throw Error('Invalid '+kind+' metadata');
+   if(!positive(e.id)||String(e.id)!==key||!Array.isArray(e.members)||(kind==='state'&&!e.members.length)||typeof e.raw!=='string'||typeof e.source!=='string'||!Array.isArray(e.fields)||!Array.isArray(e.history))throw Error('Invalid '+kind+' metadata');
    for(const id of e.members){const p=byId.get(id);if(!p||assigned.has(id)||p[kind]!==e.id)throw Error('Invalid '+kind+' membership');assigned.add(id);}
   }
   for(const p of b.provinces)if(p[kind]!==null&&!assigned.has(p.id))throw Error('Missing '+kind+' membership');
@@ -131,7 +131,17 @@ function mount(b:Bundle){
   if(mode==='owner')ps=groups.get('owner:'+q.toUpperCase());
   else if(mode==='state'||mode==='region'){const prefix=mode+':';ps=groups.get(prefix+q);if(!ps){const dict=mode==='state'?b.states:b.regions;const match=Object.values(dict).find(e=>e.name?.toLowerCase()===q.toLowerCase());if(match)ps=groups.get(prefix+match.id);}}
   else{const p=byId.get(Number(q));if(p)ps=[p];}
-  if(!ps?.length){status.textContent='Region not found';return;}
+  if(!ps?.length){
+   if(mode==='region'){
+    const e=b.regions[q]||Object.values(b.regions).find(r=>r.name?.toLowerCase()===q.toLowerCase());
+    if(e&&Array.isArray(e.members)&&e.members.length===0){
+     select(null);inspector.replaceChildren();entityDetail('Strategic region',e);
+     field('Geometry','No provinces assigned');status.textContent='Empty strategic region '+e.id+' — definition retained; no map area.';
+     query.value=String(e.id);return;
+    }
+   }
+   status.textContent='Region not found';return;
+  }
   select(ps[0].id);focus(ps);
  });
  modeEl.addEventListener('change',changeMode);land.addEventListener('change',visibility);water.addEventListener('change',visibility);
