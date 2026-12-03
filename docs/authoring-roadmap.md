@@ -34,3 +34,6 @@ Selected land province facility tab, simple definition-driven per-province and a
 
 ## B3.1 — category and construction factor
 Dynamic category selector, declared base slots, direct optional building cap factor, transaction, preview and existing native state export. B3.2 display name requires new localisation output support with unique key policy, language handling, conflict checks, undo and export tests. Do not conflate category, filename, localisation key and visible name. Actual effective slots and impassable topology remain separate operations.
+
+## B3.2 — multilingual state names
+First plain state name override workflow for unique standard STATE_<id> keys, ten known game content language codes, installed standard state name files, optional per-language input, session journal and native BOM localisation override export. Editor UI stays EN/KO; no forced translations. Full localisation index, richer formatting, custom/shared keys and all other content domains remain future work. Windows build and game override precedence must be tested. Next B4 state ownership and claims.

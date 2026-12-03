@@ -86,3 +86,7 @@ button.v-primary:disabled{cursor:default}
 @media(max-width:540px){#v-province-building-fields{grid-template-columns:1fr}}
 
 .v-state-field>select{width:100%;min-width:0;padding:10px}
+
+#v-state-name-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#v-state-name-status{margin:0 0 16px}
+@media(max-width:540px){#v-state-name-fields{grid-template-columns:1fr}}

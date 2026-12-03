@@ -52,7 +52,12 @@ const K:Record<string,string>={
  "Direct facility levels only. Coast and simple aggregate caps are checked. Transport, grouped caps, DLC facilities and model placement require separate editors.":"직접 시설 레벨만 편집합니다. 해안 조건과 단순 주 전체 상한을 검사합니다. 교통망, 그룹 제한, DLC 시설, 모델 배치는 별도 편집 대상입니다.",
  "Declared category slots and cap factor are not effective construction limits. Existing buildings and terrain are unchanged.":"주 유형의 기본 슬롯과 배율은 실제 게임의 건설 한도가 아닙니다. 기존 건물과 지형은 그대로 유지됩니다.",
  "State category definitions unavailable. Reopen after source loading completes.":"주 유형 정의를 사용할 수 없습니다. 원본 로딩 완료 후 편집 창을 다시 여세요.",
- "Declared base building slots":"정의상 기본 건설 슬롯"
+ "Declared base building slots":"정의상 기본 건설 슬롯",
+ "Localised names":"다국어 이름",
+ "Only unique standard state name keys are editable.":"고유한 표준 주 이름 키만 편집할 수 있습니다.",
+ "Edit any available language. Clear an override to restore the original. Missing languages are not automatically translated.":"사용 가능한 언어만 수정하세요. 입력값을 비우면 원본으로 복원됩니다. 미번역 언어는 자동 번역하지 않습니다.",
+ "Language source unavailable":"언어 원본 없음",
+ "Original name":"원본 이름"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

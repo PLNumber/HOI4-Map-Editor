@@ -79,3 +79,6 @@
 
 ## State category and cap factor
 - Use uniquely loaded native state_category definitions for category choices and display local_building_slots only as a declared base value. Preserve buildings and geography on category changes; do not infer effective construction capacity or auto-remove facilities. Allow optional direct numeric buildings_max_level_factor edits, preserving unknown/conditional data. Localisation names require their own native output operation; do not substitute filename or key edits for display-name authoring.
+
+## Content localisation
+- Editor UI language and native content languages are independent. Support all known game language codes, enabling authoring when the selected installation supplies the corresponding native source; do not invent new engine languages or require all translations. Preserve unedited languages. B3.2 supports unique standard STATE_<id> plain-name overrides only; rich localisation, shared/custom keys, ideology variants, full catalogue and broader domains need later operations. Export UTF-8 BOM native localisation replace files separately from changed state history; no original file writes. Include source name files in export fingerprint.
