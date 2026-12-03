@@ -153,3 +153,8 @@
 ## B1.1 installation folder connection (2026-12-03)
 - Replace fixed local-data/vanilla runtime lookup with native Tauri folder selection and remembered installation settings. Route all runtime source reads to the loaded session and export to separate app-local data. Cache generated bundles by SHA-256 of builder inputs; old caches remain untouched. Block export when source fingerprint or original edited state bytes differ. Manual JSON/SVG remain read-only.
 - Added synthetic Rust tests for folder validation, settings replacement and source fingerprint changes; adjusted exporter fixture to separate game/app directories. Connector-only static review: Rust toolchain unavailable here, so Cargo.lock is not regenerated for dialog/SHA-256 dependencies; run cargo build/test without --locked on Windows, review resulting lockfile. Full build, native picker, Windows GUI, and game execution pending. No game data or old user files changed.
+
+## B1.2 separate state editor workspace (2026-12-03)
+- User screenshots show successful Windows startup, map loading and state inspector display after B1.1; no edit/export verification was shown.
+- Move the two base fields into a dedicated modal dialog; sticky selected-state edit action, simultaneous inputs, explicit removal, Apply/Cancel, validation messages and responsive layout. Batch edits are prepared before committing and one Apply uses one journal entry. Inspector no longer contains an inline edit form; map renderer and source/export backend unchanged.
+- Add two synthetic batch tests. Connector-only source review; tests and TypeScript build not executed here. Windows dialog layout, keyboard focus, multi-field undo/redo and native export still require execution.

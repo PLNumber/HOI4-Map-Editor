@@ -27,7 +27,14 @@ const K:Record<string,string>={
  "No game folder connected":"연결된 게임 폴더 없음",
  "Game folder selection cancelled":"게임 폴더 선택 취소",
  "Load vanilla to connect your Hearts of Iron IV installation, or open an existing JSON/SVG file.":"바닐라 불러오기로 HOI4 설치 폴더를 연결하거나 기존 JSON/SVG 파일을 여세요.",
- "Game files are read-only. Edited files are exported separately.":"게임 원본은 읽기 전용이며 변경된 파일은 별도로 출력됩니다."
+ "Game files are read-only. Edited files are exported separately.":"게임 원본은 읽기 전용이며 변경된 파일은 별도로 출력됩니다.",
+ "State editor":"주 편집기",
+ "Population and supply":"인구 및 보급",
+ "Only the supported fields are editable. Other source data is preserved. Apply saves to this session draft; Export creates native mod files.":"지원되는 속성만 편집할 수 있습니다. 다른 원본 데이터는 유지됩니다. 적용은 세션에 반영하며, 내보내기는 실제 모드 파일을 생성합니다.",
+ "Apply changes":"변경사항 적용",
+ "Edit state":"주 편집",
+ "No supported editable fields":"편집 가능한 속성이 없습니다.",
+ "Cancel":"취소"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

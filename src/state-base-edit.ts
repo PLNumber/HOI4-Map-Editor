@@ -39,3 +39,16 @@ export function patchBaseState(raw:string,id:number,key:BaseField,value:string|n
  if(read(next,key)!==value)throw Error('Edited value did not round-trip');
  return next;
 }
+
+export type BaseChange = {key:BaseField;value:string|null};
+// Prepare a complete state draft without changing the caller's data. Commit only after
+// all edits and the atlas projection succeed, so one dialog Apply is one undo step.
+export function patchBaseStateBatch(raw:string,id:number,changes:readonly BaseChange[]):string {
+ checkId(raw,id);
+ const seen=new Set<BaseField>();let next=raw;
+ for(const change of changes){
+  if(seen.has(change.key))throw Error('Duplicate edit field');
+  seen.add(change.key);next=patchBaseState(next,id,change.key,change.value);
+ }
+ return next;
+}

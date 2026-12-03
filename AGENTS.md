@@ -63,3 +63,6 @@
 
 ## B1.1 game source connection
 - First desktop Load vanilla opens a native folder picker when no valid saved installation exists. Store the selected path in application-local settings, never copy original game files into Git or require local-data/vanilla. Use a pinned loaded source session for inventory, environment and export. Cache by actual builder input content and explicit builder version; separate application data, source and output paths; do not delete prior user caches or projects. Manual JSON/SVG remains read-only. Never write to the selected game installation.
+
+## Editor workspace UX
+- Inspector is read-only; provide an easily accessible selected-entity Edit action. Use a dedicated, spacious editor dialog or workspace with labeled fields, grouped sections, explicit Apply/Cancel and errors. One Apply commits all accepted field edits as one undoable transaction; cancellation never changes data. Do not add unsupported editing controls. Keep map selection and camera on return.

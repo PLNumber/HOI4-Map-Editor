@@ -26,3 +26,36 @@
 #v-metric-legend .v-bin-count{margin-left:auto;font-variant-numeric:tabular-nums;color:#b3c1cb}#v-metric-legend{max-width:290px}#v-transport-legend{max-height:45%;overflow:hidden}
 
 #v-rivers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}#v-env-status{max-width:240px;overflow-wrap:anywhere;color:#b5c6d2;font-size:11px}#v-env-load{white-space:normal}
+
+/* Inspector remains a read-only view. The edit entry stays visible while inspecting long records. */
+.v-inspector-action{position:sticky;top:-14px;z-index:3;display:flex;align-items:center;gap:8px;margin:-14px -14px 12px;padding:12px 14px;background:#202d38;border-bottom:1px solid #42515e}
+.v-inspector-action span{flex:1;min-width:0;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-inspector-action button{flex:none;white-space:nowrap}
+button.v-primary{background:#35628b;border-color:#638db1;color:#fff;font-weight:600}
+button.v-primary:not(:disabled):hover{background:#4074a2}
+button.v-primary:disabled{cursor:default}
+#v-state-dialog{width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:0;overflow:auto;background:#202d38;color:#ecf1f4;border:1px solid #50616d;border-radius:10px;box-shadow:0 16px 60px #0008}
+#v-state-dialog::backdrop{background:#111a24c0}
+#v-state-form{display:flex;flex-direction:column;gap:0;min-width:0}
+.v-state-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 24px;border-bottom:1px solid #42515e}
+.v-state-dialog-head h2{font-size:20px;margin:0 0 6px}
+#v-state-dialog-entity{margin:0;color:#c1d1de;overflow-wrap:anywhere}
+#v-state-x{font-size:20px;line-height:1;padding:5px 10px}
+.v-state-dialog-body{padding:20px 24px}
+#v-state-dialog-source{margin:0 0 16px;color:#aebdc8;font-size:12px;overflow-wrap:anywhere}
+.v-state-dialog-body fieldset{margin:0;padding:16px;border:1px solid #4a5d6c;border-radius:6px;min-width:0}
+.v-state-dialog-body legend{font-weight:600;padding:0 8px}
+#v-state-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.v-state-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.v-state-field>label:first-child{font-weight:600}
+.v-state-field>input{width:100%;min-width:0;padding:10px;font-variant-numeric:tabular-nums}
+.v-state-field small,.v-state-note{color:#aebdc8;font-size:12px;overflow-wrap:anywhere}
+.v-state-remove{display:flex;align-items:center;gap:6px;font-size:12px}
+.v-state-remove input{accent-color:#8fb5db;margin:0}
+.v-state-note{margin:16px 0 0;line-height:1.5}
+.v-state-dialog-foot{padding:14px 24px;border-top:1px solid #42515e}
+#v-state-error{color:#ffabab;overflow-wrap:anywhere;margin:0 0 10px}
+#v-state-error:empty{display:none}
+.v-state-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.v-state-dialog-actions button{min-width:100px}
+@media(max-width:540px){#v-state-fields{grid-template-columns:1fr}.v-state-dialog-head,.v-state-dialog-body,.v-state-dialog-foot{padding:14px}}

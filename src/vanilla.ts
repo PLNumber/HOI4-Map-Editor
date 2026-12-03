@@ -9,7 +9,7 @@ import { representative, transportModel, type Point, type Marker } from './trans
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { directFields, EditJournal } from './state-edit';
-import { baseSlots, patchBaseState, type BaseField } from './state-base-edit';
+import { baseSlots, patchBaseStateBatch, type BaseChange } from './state-base-edit';
 import { stateData, metricValue, type MetricKind, type Values } from './state-data';
 import { adjacentPalette, sourceLabel } from './map-palette';
 import { batchFillPaths, containsExactPath } from './svg-batches';
@@ -61,7 +61,7 @@ const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mou
 function mount(b:Bundle,local:boolean){
  const canEdit=local&&isTauri();
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option><option value="elevation" disabled>Elevation (province mean)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label><label><input type="checkbox" id="v-overlay-railLevels" checked> Railway level numbers</label><label><input type="checkbox" id="v-overlay-industry"> Factory counts (C / M / D)</label><label><input type="checkbox" id="v-overlay-capitals" disabled> Base capital states</label><hr><label><input type="checkbox" id="v-overlay-port"> Naval bases (base)</label><label><input type="checkbox" id="v-overlay-airfield"> Air bases (base)</label><label><input type="checkbox" id="v-overlay-fort"> Land forts (base)</label><label><input type="checkbox" id="v-overlay-coastalFort"> Coastal forts (base)</label><label><input type="checkbox" id="v-overlay-seaLinks" disabled> Special sea links</label><hr><button id="v-env-load" type="button">Load environment</button><label><input type="checkbox" id="v-rivers-toggle" disabled> Rivers</label><small id="v-env-status" role="status"></small></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><select id="v-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-sidebar" type="button" aria-controls="v-inspect" aria-expanded="true">Hide inspector</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-rivers" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports experimental base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option><option value="elevation" disabled>Elevation (province mean)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label><label><input type="checkbox" id="v-overlay-railLevels" checked> Railway level numbers</label><label><input type="checkbox" id="v-overlay-industry"> Factory counts (C / M / D)</label><label><input type="checkbox" id="v-overlay-capitals" disabled> Base capital states</label><hr><label><input type="checkbox" id="v-overlay-port"> Naval bases (base)</label><label><input type="checkbox" id="v-overlay-airfield"> Air bases (base)</label><label><input type="checkbox" id="v-overlay-fort"> Land forts (base)</label><label><input type="checkbox" id="v-overlay-coastalFort"> Coastal forts (base)</label><label><input type="checkbox" id="v-overlay-seaLinks" disabled> Special sea links</label><hr><button id="v-env-load" type="button">Load environment</button><label><input type="checkbox" id="v-rivers-toggle" disabled> Rivers</label><small id="v-env-status" role="status"></small></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><select id="v-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-sidebar" type="button" aria-controls="v-inspect" aria-expanded="true">Hide inspector</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-rivers" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports experimental base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><dialog id="v-state-dialog" aria-labelledby="v-state-dialog-title"><form id="v-state-form"><div class="v-state-dialog-head"><div><h2 id="v-state-dialog-title">State editor</h2><p id="v-state-dialog-entity"></p></div><button id="v-state-x" type="button" aria-label="Close">×</button></div><div class="v-state-dialog-body"><p id="v-state-dialog-source"></p><fieldset><legend>Population and supply</legend><div id="v-state-fields"></div></fieldset><p class="v-state-note">Only the supported fields are editable. Other source data is preserved. Apply saves to this session draft; Export creates native mod files.</p></div><div class="v-state-dialog-foot"><p id="v-state-error" role="alert"></p><div class="v-state-dialog-actions"><button id="v-state-cancel" type="button">Cancel</button><button id="v-state-apply" type="submit" class="v-primary">Apply changes</button></div></div></form></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
  let language:Language='en';try{language=localStorage.getItem('hoi4-atlas-language')==='ko'?'ko':'en';}catch{/* storage unavailable */}
  const t=(key:string)=>tr(language,key),translateStatic=staticTranslator(document.body);translateStatic(language);document.documentElement.lang=language;
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -245,36 +245,73 @@ function mount(b:Bundle,local:boolean){
  function replaceState(e:Entity){
   overlayDirty=true;b.states[String(e.id)]=e;data.set(e.id,stateData(e));refreshEditButtons();changeMode();
  }
- function applyState(e:Entity,key:BaseField,value:string|null){
+ const stateDialog=el<HTMLDialogElement>('v-state-dialog'),stateForm=el<HTMLFormElement>('v-state-form'),stateFields=el('v-state-fields'),stateError=el('v-state-error'),stateApply=el<HTMLButtonElement>('v-state-apply');
+ let editingState:Entity|null=null;
+ let collectStateChanges:(()=>BaseChange[])|null=null;
+ function applyState(e:Entity,changes:readonly BaseChange[]){
   if(!canEdit||exporting||b.states[String(e.id)]!==e)throw Error('Editing unavailable or stale selection');
   if(e.lossy_utf8)throw Error('Original is not lossless UTF-8');
-  const raw=patchBaseState(e.raw,e.id,key,value);if(raw===e.raw)return;
+  const raw=patchBaseStateBatch(e.raw,e.id,changes);
+  if(raw===e.raw)return;
   const parsed=directFields(raw,e.id),next={...e,...parsed,raw};
   next.manpower=parsed.fields.find(f=>f.key==='manpower')?.value??null;
   next.local_supplies=parsed.fields.find(f=>f.key==='local_supplies')?.value??null;
   edits.push(e.id,e,next);replaceState(next);
  }
- function editPanel(e:Entity){
-  const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=t('Edit base state values');section.append(summary);section.open=true;
-  const note=document.createElement('small');note.textContent=t('Experimental session draft. Only manpower and local supplies. Export before closing.');section.append(note);inspector.append(section);
+ function openStateEditor(e:Entity){
+  if(!canEdit||exporting||stateDialog.open||b.states[String(e.id)]!==e)return;
+  editingState=e;collectStateChanges=null;stateFields.replaceChildren();stateError.textContent='';stateApply.disabled=true;
+  el('v-state-dialog-entity').textContent=label(e)+' · '+t('State ID')+' '+e.id;
+  el('v-state-dialog-source').textContent=e.source;
   try{
    if(e.lossy_utf8)throw Error('Lossy source cannot be edited');
    directFields(e.raw,e.id);
-   const all=baseSlots(e.raw,e.id),slots=all.filter(s=>!s.issue);
-   for(const s of all.filter(s=>s.issue)){const p=document.createElement('small');p.textContent=t(s.key==='manpower'?'Manpower':'Local supplies')+': '+s.issue;section.append(p);}
-   if(!slots.length)throw Error('No supported unambiguous numeric assignments');
-   const form=document.createElement('form');form.className='v-edit-form';
-   const choice=document.createElement('select'),value=document.createElement('input'),apply=document.createElement('button'),remove=document.createElement('button'),msg=document.createElement('small');
-   choice.setAttribute('aria-label',t('State attribute'));value.setAttribute('aria-label',t('New value'));value.inputMode='decimal';value.required=true;apply.type='submit';apply.textContent=t('Apply');remove.type='button';remove.textContent=t('Remove assignment');
-   for(const s of slots){const o=document.createElement('option');o.value=s.key;o.textContent=t(s.key==='manpower'?'Manpower':'Local supplies');choice.append(o);}
-   const current=()=>slots.find(s=>s.key===choice.value)!;
-   const load=()=>{const s=current();value.value=s.value??'';value.placeholder=t('Not defined');remove.disabled=s.key!=='local_supplies'||s.value===null;msg.textContent=(s.value===null?t('Not defined')+' · ':'')+t(s.key==='manpower'?'Whole number, 0–2147483647':'Nonnegative decimal, max 2147483647');};
-   choice.addEventListener('change',load);load();
-   form.append(choice,value,apply,remove,msg);
-   form.addEventListener('submit',ev=>{ev.preventDefault();try{applyState(e,current().key,value.value.trim());}catch(err){msg.textContent=String(err);}});
-   remove.addEventListener('click',()=>{try{if(current().key==='local_supplies'&&current().value!==null&&window.confirm(t('Remove local supplies assignment?')))applyState(e,'local_supplies',null);}catch(err){msg.textContent=String(err);}});
-   section.append(form);
-  }catch(err){const p=document.createElement('small');p.textContent=String(err);section.append(p);}
+   const getters:(()=>BaseChange|null)[]=[];
+   const slots=baseSlots(e.raw,e.id);
+   for(const slot of slots){
+    const row=document.createElement('div');row.className='v-state-field';
+    const title=document.createElement('label');title.textContent=t(slot.key==='manpower'?'Manpower':'Local supplies');title.htmlFor='v-state-field-'+slot.key;
+    const input=document.createElement('input');input.id=title.htmlFor;input.type='text';input.inputMode=slot.key==='manpower'?'numeric':'decimal';input.maxLength=24;input.autocomplete='off';input.value=slot.value??'';input.placeholder=t('Not defined');input.disabled=!!slot.issue;
+    const note=document.createElement('small');note.textContent=slot.issue??t(slot.key==='manpower'?'Whole number, 0–2147483647':'Nonnegative decimal, max 2147483647');note.id=input.id+'-hint';input.setAttribute('aria-describedby',note.id);
+    row.append(title,input,note);
+    if(!slot.issue){
+     let remove:HTMLInputElement|null=null;
+     if(slot.key==='local_supplies'&&slot.value!==null){
+      const option=document.createElement('label');option.className='v-state-remove';remove=document.createElement('input');remove.type='checkbox';option.append(remove,document.createTextNode(t('Remove assignment')));row.append(option);
+      const checkbox=remove;checkbox.addEventListener('change',()=>{input.disabled=checkbox.checked;refreshDraft();});
+     }
+     const original=slot.value;
+     getters.push(()=>{
+      if(remove?.checked)return {key:slot.key,value:null};
+      const value=input.value.trim();
+      if(value===(original??''))return null;
+      return {key:slot.key,value};
+     });
+     input.addEventListener('input',refreshDraft);
+    }
+    stateFields.append(row);
+   }
+   function refreshDraft(){stateError.textContent='';stateApply.disabled=!getters.some(get=>get()!==null);}
+   collectStateChanges=()=>getters.map(get=>get()).filter((change):change is BaseChange=>change!==null);
+   if(!getters.length)stateError.textContent=t('No supported editable fields');
+   refreshDraft();
+   if(!getters.length)stateError.textContent=t('No supported editable fields');
+  }catch(err){stateError.textContent=String(err);}
+  stateDialog.showModal();
+ }
+ stateForm.addEventListener('submit',ev=>{
+  ev.preventDefault();
+  if(!editingState||!collectStateChanges||stateApply.disabled)return;
+  try{applyState(editingState,collectStateChanges());stateDialog.close();el<HTMLButtonElement>('v-edit-selected-state')?.focus();}
+  catch(err){stateError.textContent=String(err);}
+ });
+ for(const id of ['v-state-x','v-state-cancel'])el<HTMLButtonElement>(id).addEventListener('click',()=>stateDialog.close());
+ stateDialog.addEventListener('close',()=>{editingState=null;collectStateChanges=null;stateFields.replaceChildren();stateError.textContent='';stateApply.disabled=true;});
+ function inspectorEditAction(e:Entity){
+  const bar=document.createElement('div');bar.className='v-inspector-action';
+  const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
+  const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e));
+  bar.append(title,button);inspector.append(bar);
  }
  undoBtn.addEventListener('click',()=>{const e=edits.undo();if(e)replaceState(e.value);});
  redoBtn.addEventListener('click',()=>{const e=edits.redo();if(e)replaceState(e.value);});
@@ -454,7 +491,6 @@ function mount(b:Bundle,local:boolean){
    fieldsSection(label,[...values].map(([key,v])=>({key:t(displayKey(key)),value:v===null?t('Unresolved / unsupported'):v.toLocaleString('en-US',{maximumFractionDigits:10})})));
   }
   if(title==='State'){
-   if(canEdit)editPanel(e);
    const d=data.get(e.id)!;
    typedSection('Resources · base quantities',d.resources);
    typedSection('State facilities · base levels',d.buildings);
@@ -505,6 +541,7 @@ function mount(b:Bundle,local:boolean){
   selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');inspector.replaceChildren();
   const p=id===null?undefined:byId.get(id);
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');return;}
+  const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable);
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}

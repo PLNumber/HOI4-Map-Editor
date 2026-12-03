@@ -19,3 +19,6 @@ First review branch connects only direct manpower and local_supplies updates and
 
 ## B1.1 — connect game installation
 Direct read-only installation reference before expanding the state editor. First Load vanilla prompts for a directory; remember the valid selected path, allow change from startup screen, and store cache/export in OS application-local data. No full-mod import yet. Windows build, native picker and export verification remain required.
+
+## B1.2 — separate inspection and editing
+Move the existing two base fields from the narrow inspector into a dedicated state dialog, opened by a sticky selected-state action. Batch Apply, explicit supply removal and Cancel; one undo entry per successful Apply. Future resource, facility, ownership and history sections belong in dedicated editors rather than inline inspector forms.

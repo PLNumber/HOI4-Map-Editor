@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {baseSlots,patchBaseState} from '../src/state-base-edit.ts';
+import {baseSlots,patchBaseState,patchBaseStateBatch} from '../src/state-base-edit.ts';
 const raw='\ufeffstate = {\r\n id=1\r\n manpower=100 # preserve\r\n history={ owner=ABC 1910.1.1={ manpower=20 } add_core_of=ABC add_core_of=DEF }\r\n provinces={ 10 }\r\n}\r\n';
 test('replace exact scalar, preserve BOM CRLF comments and history',()=>{
  const next=patchBaseState(raw,1,'manpower','200');assert.equal(next,raw.replace('manpower=100','manpower=200'));assert.equal(patchBaseState(next,1,'manpower','200'),next);
@@ -19,4 +19,16 @@ test('reject out-of-range, fractional manpower, injected and negative values',()
 });
 test('removal cannot delete an embedded comment',()=>{
  const source=raw.replace('manpower=100','manpower=100\r\n local_supplies # embedded\r\n = 2');assert.throws(()=>patchBaseState(source,1,'local_supplies',null),/comment/);
+});
+
+test('batch edits both fields, preserves other source and is a no-op when empty',()=>{
+ const next=patchBaseStateBatch(raw,1,[{key:'manpower',value:'250'},{key:'local_supplies',value:'3.5'}]);
+ assert.equal(baseSlots(next,1)[0].value,'250');assert.equal(baseSlots(next,1)[1].value,'3.5');
+ assert.ok(next.includes('1910.1.1={ manpower=20 } add_core_of=ABC add_core_of=DEF'));
+ assert.equal(patchBaseStateBatch(raw,1,[]),raw);
+});
+test('invalid second field and duplicate field abort the whole batch',()=>{
+ assert.throws(()=>patchBaseStateBatch(raw,1,[{key:'manpower',value:'250'},{key:'local_supplies',value:'-1'}]));
+ assert.equal(baseSlots(raw,1)[0].value,'100');
+ assert.throws(()=>patchBaseStateBatch(raw,1,[{key:'manpower',value:'250'},{key:'manpower',value:'300'}]),/Duplicate/);
 });
