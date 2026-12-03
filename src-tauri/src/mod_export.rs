@@ -441,7 +441,7 @@ fn country_culture_files(source:&Path,drafts:&[CountryCultureDraft])->Result<BTr
  Ok(output)
 }
 #[derive(Deserialize)]
-struct CountryPoliticsChange{field:String,value:String}
+struct CountryPoliticsChange{#[serde(default)] date:Option<String>,field:String,value:String}
 #[derive(Deserialize)]
 pub struct CountryPoliticsDraft{tag:String,path:String,original:String,modified:String,changes:Vec<CountryPoliticsChange>}
 fn direct_plain_block(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
@@ -538,18 +538,39 @@ fn valid_politics(field:&str,v:&str,ideologies:&HashSet<String>)->bool{
   },_=>false
  }
 }
+fn canonical_country_date(value:&str)->Option<String>{
+ if value.starts_with('"')||!election_date_valid(value){return None;}
+ let nums=value.split('.').map(str::parse::<u32>).collect::<Result<Vec<_>,_>>().ok()?;
+ Some(format!("{}.{}.{}",nums[0],nums[1],nums[2]))
+}
+fn country_date_scope(raw:&str,date:&str)->Result<(usize,usize),String>{
+ if canonical_country_date(date).as_deref()!=Some(date){return Err("Invalid canonical history date".into());}
+ let ts=crate::province_create::spans(raw)?;let mut depth=0usize;let mut key=None;
+ for(i,&(a,b))in ts.iter().enumerate(){
+  let token=&raw[a..b];match token{
+   "{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced country history")?,
+   _ if depth==0&&canonical_country_date(token).as_deref()==Some(date)&&i.checked_sub(1).and_then(|j|ts.get(j)).map_or(true,|&(s,e)|&raw[s..e]!="=")=>{
+    if key.replace(token).is_some(){return Err("Duplicate equivalent history date".into());}
+   },_=>{}
+  }
+ }
+ if depth!=0{return Err("Unbalanced country history".into());}
+ direct_plain_block(raw,key.ok_or("Missing history date")?)?.ok_or("Missing plain history date block".into())
+}
 fn patch_country_politics(raw:&str,changes:&[CountryPoliticsChange],ideologies:&HashSet<String>)->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
- if changes.is_empty()||changes.len()>15{return Err("Invalid politics change count".into());}
+ if changes.is_empty()||changes.len()>2000{return Err("Invalid politics change count".into());}
  for c in changes{
-  if !seen.insert(c.field.clone())||!valid_politics(&c.field,&c.value,ideologies){return Err("Invalid politics change".into());}
-  if c.field=="set_popularities"{next=patch_country_popularity(&next,&c.value,ideologies)?;continue;}
-  let(a,b)=if initial_history_field(&c.field)||matches!(c.field.as_str(),"set_stability"|"set_war_support"){country_scalar_span(&next,&c.field)?.ok_or("Existing direct political field required")?}else{
-   let(start,end)=direct_plain_block(&next,"set_politics")?.ok_or("Existing politics block required")?;
-   let(a,b)=country_scalar_span(&next[start..end],&c.field)?.ok_or("Existing direct political field required")?;(start+a,start+b)
+  if !seen.insert((c.date.clone(),c.field.clone()))||!valid_politics(&c.field,&c.value,ideologies){return Err("Invalid politics change".into());}
+  let(scope_start,scope_end)=match &c.date{Some(date)=>country_date_scope(&next,date)?,None=>(0,next.len())};
+  let body=&next[scope_start..scope_end];
+  if c.field=="set_popularities"{let patched=patch_country_popularity(body,&c.value,ideologies)?;next.replace_range(scope_start..scope_end,&patched);continue;}
+  let(a,b)=if initial_history_field(&c.field)||matches!(c.field.as_str(),"set_stability"|"set_war_support"){country_scalar_span(body,&c.field)?.ok_or("Existing direct political field required")?}else{
+   let(start,end)=direct_plain_block(body,"set_politics")?.ok_or("Existing politics block required")?;
+   let(a,b)=country_scalar_span(&body[start..end],&c.field)?.ok_or("Existing direct political field required")?;(start+a,start+b)
   };
-  if !valid_politics(&c.field,&next[a..b],ideologies)||next[a..b]==c.value{return Err("Unsupported or unchanged political field".into());}
-  next.replace_range(a..b,&c.value);
+  if !valid_politics(&c.field,&body[a..b],ideologies)||body[a..b]==c.value{return Err("Unsupported or unchanged political field".into());}
+  next.replace_range(scope_start+a..scope_start+b,&c.value);
  }
  Ok(next)
 }
@@ -916,12 +937,12 @@ mod tests{
  #[test]fn political_spans_preserve_dates_and_compose_capital(){
   let raw="\u{feff}capital=1\r\nset_politics={ruling_party=custom elections_allowed=no}\r\nset_stability=0.5 # keep\r\n1939.1.1={set_stability=1}";
   let ideologies=HashSet::from(["custom".to_owned(),"other".to_owned()]);
-  let changes=vec![CountryPoliticsChange{field:"ruling_party".into(),value:"other".into()},CountryPoliticsChange{field:"set_stability".into(),value:"0.75".into()}];
+  let changes=vec![CountryPoliticsChange{date:None,field:"ruling_party".into(),value:"other".into()},CountryPoliticsChange{date:None,field:"set_stability".into(),value:"0.75".into()}];
   let expected=raw.replace("ruling_party=custom","ruling_party=other").replace("0.5 #","0.75 #");
   assert_eq!(patch_country_politics(raw,&changes,&ideologies).unwrap(),expected);
   assert_eq!(patch_country_politics(&raw.replace("capital=1","capital=2"),&changes,&ideologies).unwrap(),expected.replace("capital=1","capital=2"));
   assert!(patch_country_politics(&format!("{raw}\nset_stability=0.2"),&changes,&ideologies).is_err());
-  assert!(patch_country_politics(raw,&[CountryPoliticsChange{field:"set_stability".into(),value:"1.5".into()}],&ideologies).is_err());
+  assert!(patch_country_politics(raw,&[CountryPoliticsChange{date:None,field:"set_stability".into(),value:"1.5".into()}],&ideologies).is_err());
  }
  #[test]fn popularity_and_election_dates_preserve_native_source(){
   let raw="\u{feff}set_politics={last_election=\"1933.3.5\"}\r\nset_popularities={custom=27.5 # keep\r\n other=72.5 third=0}\r\n1939.1.1={set_popularities={custom=100}}\r\n";
@@ -930,7 +951,7 @@ mod tests{
   assert!(popularity_values("custom=33.3333,other=33.3333,third=33.3334",&ideologies).is_ok());
   assert!(popularity_values("custom=33.3333,other=33.3333,third=33.3333",&ideologies).is_err());
   assert!(election_date_valid("\"2000.2.29\""));assert!(!election_date_valid("1900.2.29"));assert!(!election_date_valid("\"1933.3.5"));
-  let edits=vec![CountryPoliticsChange{field:"set_popularities".into(),value:"custom=40,other=60,third=0".into()},CountryPoliticsChange{field:"last_election".into(),value:"\"1936.1.1\"".into()}];
+  let edits=vec![CountryPoliticsChange{date:None,field:"set_popularities".into(),value:"custom=40,other=60,third=0".into()},CountryPoliticsChange{date:None,field:"last_election".into(),value:"\"1936.1.1\"".into()}];
   assert_eq!(patch_country_politics(raw,&edits,&ideologies).unwrap(),raw.replace("27.5 #","40 #").replace("72.5","60").replace("1933.3.5","1936.1.1"));
   assert!(patch_country_popularity(raw,"other=50,custom=50,third=0",&ideologies).is_err());
   assert!(patch_country_popularity(raw,"custom=100",&ideologies).is_err());
@@ -938,7 +959,7 @@ mod tests{
  #[test]fn initial_history_scalars_preserve_other_effects(){
   let raw="\u{feff}capital=1\r\nset_research_slots=4 # keep\r\nset_convoys=200\r\nadd_political_power=30\r\narmy_experience=2.5\r\n1939.1.1={set_research_slots=5}\r\n";
   let ideologies=HashSet::new();
-  let changes=vec![CountryPoliticsChange{field:"set_research_slots".into(),value:"6".into()},CountryPoliticsChange{field:"add_political_power".into(),value:"-10".into()},CountryPoliticsChange{field:"army_experience".into(),value:"3.75".into()}];
+  let changes=vec![CountryPoliticsChange{date:None,field:"set_research_slots".into(),value:"6".into()},CountryPoliticsChange{date:None,field:"add_political_power".into(),value:"-10".into()},CountryPoliticsChange{date:None,field:"army_experience".into(),value:"3.75".into()}];
   assert_eq!(patch_country_politics(raw,&changes,&ideologies).unwrap(),raw.replace("slots=4","slots=6").replace("power=30","power=-10").replace("experience=2.5","experience=3.75"));
   assert!(valid_initial_history("add_manpower","-2147483647"));assert!(!valid_initial_history("add_manpower","2147483648"));assert!(!valid_initial_history("set_convoys","-1"));assert!(!valid_initial_history("set_research_slots","2.5"));assert!(!valid_initial_history("set_political_power","var:x"));
   assert!(patch_country_politics(&format!("{raw}\nset_research_slots=3"),&changes,&ideologies).is_err());
@@ -960,6 +981,15 @@ mod tests{
   assert!(patch_country_references(&format!("{raw}recruit_character=AAA_a"),&edits).is_err());
   assert!(patch_country_references(raw,&[CountryReferenceChange{kind:"set_naval_oob".into(),key:"AAA_other".into(),enabled:false}]).is_err());
   assert!(patch_country_references("recruit_character # keep\n= AAA_a",&[CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_a".into(),enabled:false}]).is_err());
+ }
+ #[test]fn dated_country_politics_preserve_scopes(){
+  let raw="\u{feff}capital=1\r\nset_stability=0.5\r\n1939.01.01={ # keep\r\n set_stability=0.6 set_politics={ruling_party=custom}\r\n set_popularities={custom=60 other=40}\r\n if={set_stability=1}\r\n}\r\n1940.1.1={set_stability=0.7}\r\n";
+  let ideologies=HashSet::from(["custom".to_owned(),"other".to_owned()]);
+  let changes=vec![CountryPoliticsChange{date:Some("1939.1.1".into()),field:"set_stability".into(),value:"0.8".into()},CountryPoliticsChange{date:Some("1939.1.1".into()),field:"ruling_party".into(),value:"other".into()},CountryPoliticsChange{date:Some("1939.1.1".into()),field:"set_popularities".into(),value:"custom=27.5,other=72.5".into()},CountryPoliticsChange{date:None,field:"set_stability".into(),value:"0.4".into()}];
+  let expected=raw.replace("0.6","0.8").replace("ruling_party=custom","ruling_party=other").replace("custom=60 other=40","custom=27.5 other=72.5").replace("0.5","0.4");
+  assert_eq!(patch_country_politics(raw,&changes,&ideologies).unwrap(),expected);
+  assert!(patch_country_politics(&format!("{raw}1939.1.1={{set_stability=0.1}}"),&changes,&ideologies).is_err());
+  assert!(country_date_scope(raw,"1939.01.01").is_err());assert!(country_date_scope(raw,"1939.2.30").is_err());
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

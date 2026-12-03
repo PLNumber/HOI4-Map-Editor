@@ -1,6 +1,6 @@
 import {referenceCatalog,initialReferences,oobCatalog,isOob,type RefKind,type RefChange} from './country-initial-refs.ts';
 import {popularityEntries,popularityUnits} from './country-popularity.ts';
-import {INITIAL_FIELDS,POLITICS_FIELDS,ideologyCatalog,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
+import {INITIAL_FIELDS,POLITICS_FIELDS,ideologyCatalog,countryHistoryDates,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
 import {countryTerritoryPanel,type TerritoryRow} from './country-territory-panel.ts';
 import type {TerritoryAction} from './country-territory.ts';
 import {countryFlagPanel} from './country-flag-panel.ts';
@@ -44,6 +44,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const politicsForm=document.createElement('form');politicsForm.hidden=true;
  const politicsLegend=document.createElement('strong');politicsLegend.textContent=options.label('Initial politics and history');
  const loadIdeologies=document.createElement('button');loadIdeologies.type='button';loadIdeologies.textContent=options.label('Load ideologies');
+ const politicsDate=document.createElement('select');politicsDate.setAttribute('aria-label',options.label('History date scope'));
  const politicsField=document.createElement('select');politicsField.setAttribute('aria-label',options.label('Political field'));politicsField.disabled=true;
  const politicsText=document.createElement('input');politicsText.setAttribute('aria-label',options.label('Political value'));politicsText.hidden=true;politicsText.disabled=true;
  const politicsChoice=document.createElement('select');politicsChoice.setAttribute('aria-label',options.label('Political value'));politicsChoice.hidden=true;politicsChoice.disabled=true;
@@ -52,7 +53,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  let popularityInputs:{key:string;input:HTMLInputElement}[]=[];
  const applyPolitics=document.createElement('button');applyPolitics.type='submit';applyPolitics.textContent=options.label('Apply politics');applyPolitics.disabled=true;
  const politicsMessage=document.createElement('p');politicsMessage.setAttribute('role','status');
- politicsForm.append(politicsLegend,loadIdeologies,politicsField,politicsText,politicsChoice,popularityBox,applyPolitics,politicsMessage);
+ politicsForm.append(politicsLegend,loadIdeologies,politicsDate,politicsField,politicsText,politicsChoice,popularityBox,applyPolitics,politicsMessage);
  const refsForm=document.createElement('fieldset');refsForm.hidden=true;
  const refsLegend=document.createElement('legend');refsLegend.textContent=options.label('Initial references');
  const refKind=document.createElement('select');refKind.setAttribute('aria-label',options.label('Reference type'));
@@ -115,7 +116,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  cultureField.addEventListener('change',selectCulture);cultureValue.addEventListener('change',()=>{applyCulture.disabled=!cultureValue.value;});
  cultureForm.addEventListener('submit',ev=>{ev.preventDefault();if(!selectedCulture||!cultures||!options.editable()||!catalogComplete)return;try{options.applyCulture(selectedCulture.entry,selectedCulture.raw,{field:cultureField.value as CultureField,value:cultureValue.value},cultures);void show();}catch(err){cultureMessage.textContent=String(err);}});
  let selectedPolitics:{entry:CountryEntry;raw:string}|undefined,ideologies:Set<string>|undefined,politicsRequest=0;
- function resetPolitics(){popularityBox.hidden=true;popularityBox.replaceChildren();popularityInputs=[];politicsRequest++;selectedPolitics=undefined;politicsForm.hidden=true;loadIdeologies.disabled=false;politicsField.replaceChildren();politicsField.disabled=true;politicsText.hidden=politicsChoice.hidden=true;politicsText.disabled=politicsChoice.disabled=applyPolitics.disabled=true;politicsMessage.textContent='';}
+ function resetPolitics(){politicsDate.replaceChildren();politicsDate.disabled=true;popularityBox.hidden=true;popularityBox.replaceChildren();popularityInputs=[];politicsRequest++;selectedPolitics=undefined;politicsForm.hidden=true;loadIdeologies.disabled=false;politicsField.replaceChildren();politicsField.disabled=true;politicsText.hidden=politicsChoice.hidden=true;politicsText.disabled=politicsChoice.disabled=applyPolitics.disabled=true;politicsMessage.textContent='';}
  function readPopularityInputs(){return popularityInputs.map(({key,input})=>key+'='+input.value.trim()).join(',');}
  function updatePopularityTotal(){const units=popularityInputs.map(({input})=>popularityUnits(input.value.trim()));const total=units.some(n=>n===null)?null:units.reduce<number>((a,n)=>a+(n??0),0);popularityTotal.textContent=options.label('Total popularity')+': '+(total===null?'—':String(total/10000)+'%')+' / 100%';applyPolitics.disabled=total!==1000000;}
  function choosePolitics(){
@@ -123,7 +124,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   const field=politicsField.value as PoliticsField,raw=selectedPolitics?.raw;
   politicsText.hidden=politicsChoice.hidden=true;politicsText.disabled=politicsChoice.disabled=applyPolitics.disabled=true;
   if(!raw||!ideologies||!POLITICS_FIELDS.includes(field))return;
-  const current=politicsValue(raw,field);if(current===null)return;
+  const current=politicsValue(raw,field,politicsDate.value||undefined);if(current===null)return;
   if(field==='set_popularities'){
    for(const {key,value} of popularityEntries(current)){const label=document.createElement('label');label.style.display='block';label.textContent=key+' (%) ';const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.value=value;input.maxLength=8;input.setAttribute('aria-label',key+' (%)');input.addEventListener('input',updatePopularityTotal);label.append(input);popularityBox.append(label);popularityInputs.push({key,input});}
    popularityBox.append(popularityTotal);popularityBox.hidden=false;updatePopularityTotal();return;
@@ -136,9 +137,9 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   politicsField.replaceChildren();if(!selectedPolitics||!ideologies)return;
   const politicalGroup=document.createElement('optgroup'),initialGroup=document.createElement('optgroup');
   politicalGroup.label=options.label('Initial politics');initialGroup.label=options.label('Initial history values');
-  for(const f of POLITICS_FIELDS){const current=politicsValue(selectedPolitics.raw,f);if(current===null||!validPolitics(f,current,ideologies))continue;const o=document.createElement('option');o.value=f;o.textContent=options.label(f);(INITIAL_FIELDS.some(k=>k===f)?initialGroup:politicalGroup).append(o);}
+  for(const f of POLITICS_FIELDS){const current=politicsValue(selectedPolitics.raw,f,politicsDate.value||undefined);if(current===null||!validPolitics(f,current,ideologies))continue;const o=document.createElement('option');o.value=f;o.textContent=options.label(f);(INITIAL_FIELDS.some(k=>k===f)?initialGroup:politicalGroup).append(o);}
   if(politicalGroup.children.length)politicsField.append(politicalGroup);if(initialGroup.children.length)politicsField.append(initialGroup);
-  politicsField.disabled=!politicsField.options.length;choosePolitics();politicsMessage.textContent=options.label('Existing direct fields only; dated and conditional effects are preserved. Additive effects show deltas, not final totals.');
+  politicsField.disabled=!politicsField.options.length;choosePolitics();politicsMessage.textContent=options.label('Existing direct fields in the selected date only. Other dates and conditional effects are preserved. Additive effects show deltas, not final totals.');
  }
  loadIdeologies.addEventListener('click',async()=>{
   if(!selectedPolitics||!options.editable())return;const id=++politicsRequest;loadIdeologies.disabled=true;politicsMessage.textContent='Loading ideology definitions…';
@@ -148,10 +149,11 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    ideologies=ideologyCatalog(raws);if(!ideologies.size)throw Error('No unique ideology groups found');configurePolitics();
   }catch(err){if(id===politicsRequest)politicsMessage.textContent=String(err);}finally{if(id===politicsRequest)loadIdeologies.disabled=false;}
  });
+ politicsDate.addEventListener('change',configurePolitics);
  politicsField.addEventListener('change',choosePolitics);
  politicsForm.addEventListener('submit',ev=>{ev.preventDefault();if(!selectedPolitics||!ideologies||!options.editable()||!catalogComplete)return;
   const field=politicsField.value as PoliticsField,value=field==='set_popularities'?readPopularityInputs():politicsChoice.hidden?politicsText.value.trim():politicsChoice.value;
-  try{options.applyPolitics(selectedPolitics.entry,selectedPolitics.raw,{field,value},ideologies);void show();}catch(err){politicsMessage.textContent=String(err);}
+  try{options.applyPolitics(selectedPolitics.entry,selectedPolitics.raw,{field,value,date:politicsDate.value||undefined},ideologies);void show();}catch(err){politicsMessage.textContent=String(err);}
  });
  let refTarget:{entry:CountryEntry;raw:string}|undefined,refRequest=0,loadedRefs:Map<string,string>|undefined,currentRefs=new Set<string>();
  const refCatalogs=new Map<RefKind,Map<string,string>>();
@@ -191,7 +193,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    if(e.sharedWith.length){loadCulture.disabled=true;cultureMessage.textContent='Shared definition: clone and retarget before editing.';}
    else{selectedCulture={entry:e,raw:definition};if(cultures)configureCultures();}
   }
-  const raw=sections.find(s=>s.path===e.history)?.raw;if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){selectedPolitics={entry:e,raw};politicsForm.hidden=false;if(ideologies)configurePolitics();refTarget={entry:e,raw};refsForm.hidden=false;const cached=refCatalogs.get(refKind.value as RefKind);if(cached)useRefs(cached);}
+  const raw=sections.find(s=>s.path===e.history)?.raw;if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){selectedPolitics={entry:e,raw};politicsForm.hidden=false;const undated=document.createElement('option');undated.value='';undated.textContent=options.label('Undated initial history');politicsDate.append(undated);try{for(const date of countryHistoryDates(raw)){const o=document.createElement('option');o.value=date;o.textContent=date;politicsDate.append(o);}politicsDate.disabled=false;if(ideologies)configurePolitics();}catch(err){politicsMessage.textContent=String(err);}refTarget={entry:e,raw};refsForm.hidden=false;const cached=refCatalogs.get(refKind.value as RefKind);if(cached)useRefs(cached);}
   if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){const field=countryScalar(raw,'capital');if(!field.issue&&field.value!==null&&/^\d+$/.test(field.value)){selected={entry:e,raw};capital.value=field.value;edit.hidden=false;}}
  }
  edit.addEventListener('submit',ev=>{ev.preventDefault();if(!selected||!catalogComplete||!options.editable())return;try{options.applyCapital(selected.entry,selected.raw,Number(capital.value));void show();}catch(err){message.textContent=String(err);}});

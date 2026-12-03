@@ -129,3 +129,6 @@ Unique native flat technology and idea definitions, per-category IDs, existing d
 
 ## I7c — initial OOB and character references
 Existing direct OOB scalar replacement against unique flat unit filenames; direct character recruitment add/remove against unique character definitions. Existing session journal and composed native history output. New recruitment appends to EOF; no branch/type validation, automatic transfer, conditional editing or unit/character creation. Next I7d dated country history, then I8 country lifecycle. Full Windows/game testing pending.
+
+## I7d — dated country history values
+Existing unique direct day blocks and date-specific political/initial numeric values, canonical dates, exact span preservation, existing session journal and combined export. No new date blocks, hour dates, arbitrary effects or dated reference CRUD yet. Next I8 country creation and duplication, starting with native tag/definition/history/localisation lifecycle. Full Windows/game verification pending.

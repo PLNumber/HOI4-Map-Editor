@@ -1,5 +1,8 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "History date scope":"국가 역사 날짜 범위",
+ "Undated initial history":"날짜 없는 초기 역사",
+ "Existing direct fields in the selected date only. Other dates and conditional effects are preserved. Additive effects show deltas, not final totals.":"선택한 날짜의 기존 직접 항목만 변경합니다. 다른 날짜와 조건부 효과는 보존합니다. 증감 명령은 최종 보유량이 아닌 변화량입니다.",
  "Initial references":"초기 참조 설정",
  "Recruit characters":"인물 모집",
  "OOB (legacy)":"OOB (기존 명령)",

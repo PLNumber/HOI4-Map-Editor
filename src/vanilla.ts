@@ -405,8 +405,7 @@ function mount(b:Bundle,local:boolean){
   const capital=countryDrafts.get(path),politics=countryPoliticsDrafts.find(d=>d.path===path);
   if(!politics)return capital?.modified;if(!capital)return politics.modified;
   if(capital.original!==politics.original)throw Error('Conflicting country history baselines');
-  const old=politicsValue(capital.modified,'ruling_party');
-  const known=new Set([...(old?[old]:[]),...politics.changes.filter(c=>c.field==='ruling_party').map(c=>c.value)]);
+  const known=new Set<string>();for(const change of politics.changes){if(change.field==='ruling_party'){const old=politicsValue(capital.modified,'ruling_party',change.date);if(old)known.add(old);known.add(change.value);}}
   for(const change of politics.changes)if(change.field==='set_popularities')for(const e of popularityEntries(change.value))known.add(e.key);
   return patchPolitics(capital.modified,politics.changes,known);
  }
@@ -1472,7 +1471,7 @@ function mount(b:Bundle,local:boolean){
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
   for(const d of countryReferenceDrafts)for(const c of d.changes)lines.push(d.path+' · '+c.kind+' · '+(isOob(c.kind)?'→ ':c.enabled?'+ ':'− ')+c.key);
-  for(const d of countryPoliticsDrafts)for(const c of d.changes)lines.push(d.path+' · '+d.tag+' · '+c.field+' → '+c.value);
+  for(const d of countryPoliticsDrafts)for(const c of d.changes)lines.push(d.path+' · '+d.tag+' · '+(c.date??t('Undated initial history'))+' · '+c.field+' → '+c.value);
   for(const d of countryFlagDrafts)lines.push('gfx/flags/'+d.stem+'.tga · 82×52 / 41×26 / 10×7');
   for(const d of countryCultureDrafts)for(const c of d.changes)lines.push(d.path+' · '+d.tag+' · '+c.field+' → '+c.value);
   for(const n of countryNameEdits)lines.push(n.path+' · '+n.key+' · '+n.original+' → '+n.value);
