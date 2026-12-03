@@ -6,7 +6,8 @@ import {mergeDraft,removeProvinceMember,type MergePlan} from './province-merge';
 import {regionNavalTerrain,patchRegionTerrain,regionNameKey} from './region-edit';
 import {regionMembers,newRegion,regionTopology,regionFields,patchSeaFields,readRegion} from './region-topology';
 import {weatherSlots,patchWeather,type WeatherEdit} from './region-weather-edit';
-import { decodeIndexedBmp, riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
+import { riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
+import { ENV_LAYERS,decodeEnvironment,environmentPixel,environmentChanges,effectiveEnvironment,validateEnvironmentDraft,paintEnvironmentStroke,paintEnvironmentRect,sameEnvironmentDraft,type EnvironmentLayer,type EnvironmentBase,type EnvironmentDraft,type PixelPoint } from './environment-edit';
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
 import { weather, WEATHER_KEYS, type Weather } from './weather-data';
 import { facilities, facilityMarkers, seaLinkPath } from './facility-model';
@@ -94,6 +95,8 @@ function mount(b:Bundle,local:boolean){
  const viewport=svg.parentElement!;
  const envButton=el<HTMLButtonElement>('v-env-load'),envStatus=el('v-env-status'),riverToggle=el<HTMLInputElement>('v-rivers-toggle'),riverSvg=document.querySelector<SVGSVGElement>('#v-rivers')!;
  const heightOption=modeEl.querySelector<HTMLOptionElement>('option[value="elevation"]')!;
+ const environmentBases=new Map<EnvironmentLayer,EnvironmentBase>();
+ const environmentDrafts=new Map<EnvironmentLayer,EnvironmentDraft>(ENV_LAYERS.map(layer=>[layer,new Map<number,number>()]));
  let riverReady=false,elevationReady=false,envBusy=false,riverView='',riverBox='';
  let heightByProvince=new Map<number,Elevation>();let riverAudit:RiverAudit|null=null,verifiedPixels=0;
  const riverGroups:{node:SVGGElement;box:Box}[]=[];
@@ -101,14 +104,20 @@ function mount(b:Bundle,local:boolean){
  if(!local||!isTauri())envButton.disabled=true;
  function envMessage(){envStatus.textContent=(envBusy?t('Loading environment…'):riverReady&&elevationReady?t('Environment loaded'):t('Environment not fully loaded'))+(envErrors.length?' · '+envErrors.join(' · '):'');}
  async function environmentBytes(layer:string){const raw=await invoke<ArrayBuffer|number[]>('read_environment_layer',{layer});return raw instanceof ArrayBuffer?new Uint8Array(raw):Uint8Array.from(raw);}
+ async function getEnvironmentBase(layer:EnvironmentLayer){
+  let base=environmentBases.get(layer);if(!base){base=decodeEnvironment(await environmentBytes(layer),layer,b.width,b.height);environmentBases.set(layer,base);}return base;
+ }
+ async function environmentMap(layer:EnvironmentLayer){return effectiveEnvironment(await getEnvironmentBase(layer),layer,environmentDrafts.get(layer)!);}
+ function environmentEditCount(){return ENV_LAYERS.filter(layer=>environmentDrafts.get(layer)!.size>0).length;}
+ function environmentEdits(){return ENV_LAYERS.flatMap(layer=>{const draft=environmentDrafts.get(layer)!,base=environmentBases.get(layer);return draft.size&&base?[environmentChanges(layer,base,draft)]:[];});}
  async function loadEnvironment(){
   if(envBusy||rasterBusy||!local||!isTauri())return;envBusy=true;envButton.disabled=true;envErrors.length=0;envMessage();
   try{
-   if(!riverReady)try{if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);const grid=effectiveGrid(rasterGrid,rasterDraft);verifiedPixels=grid.ids.length;const raster=decodeIndexedBmp(await environmentBytes('rivers'),b.width,b.height),tiles=riverTiles(raster);const audit=auditRivers(grid,raster);const groups=new Map<string,SVGGElement>();const fragment=document.createDocumentFragment();const next:{node:SVGGElement;box:Box}[]=[];
+   if(!riverReady)try{if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);const grid=effectiveGrid(rasterGrid,rasterDraft);verifiedPixels=grid.ids.length;const raster=await environmentMap('rivers'),tiles=riverTiles(raster);const audit=auditRivers(grid,raster);const groups=new Map<string,SVGGElement>();const fragment=document.createDocumentFragment();const next:{node:SVGGElement;box:Box}[]=[];
     for(const tile of tiles){const key=tile.x+':'+tile.y;let group=groups.get(key);if(!group){group=document.createElementNS(NS,'g');groups.set(key,group);fragment.append(group);next.push({node:group,box:[tile.x,tile.y,tile.x+256,tile.y+256]});}const path=document.createElementNS(NS,'path');path.setAttribute('d',tile.path);path.setAttribute('fill',raster.palette[tile.index]);group.append(path);}
     riverSvg.replaceChildren(fragment);riverGroups.push(...next);riverAudit=audit;riverReady=true;riverToggle.disabled=false;riverToggle.checked=true;riverBox='';
    }catch(err){envErrors.push('rivers.bmp: '+String(err));}
-   if(!elevationReady)try{if(!verifiedPixels)throw Error('Exact province source verification required');const raster=decodeIndexedBmp(await environmentBytes('heightmap'),b.width,b.height);if(raster.palette.some((c,i)=>c!=='#'+i.toString(16).padStart(2,'0').repeat(3)))throw Error('Expected identity grayscale palette');const values=new Map<number,Elevation>();for(const p of b.provinces)values.set(p.id,elevationStats(raster,p));heightByProvince=values;elevationReady=true;heightOption.disabled=false;
+   if(!elevationReady)try{if(!verifiedPixels)throw Error('Exact province source verification required');const raster=await environmentMap('heightmap');if(raster.palette.some((c,i)=>c!=='#'+i.toString(16).padStart(2,'0').repeat(3)))throw Error('Expected identity grayscale palette');const values=new Map<number,Elevation>();for(const p of b.provinces)values.set(p.id,elevationStats(raster,p));heightByProvince=values;elevationReady=true;heightOption.disabled=false;
    }catch(err){envErrors.push('heightmap.bmp: '+String(err));}
   }finally{envBusy=false;envButton.disabled=riverReady&&elevationReady;envMessage();sourceSummary();select(selected);schedule();}
  }
@@ -297,7 +306,7 @@ function mount(b:Bundle,local:boolean){
  }
  function regionStructureChanged(){return Object.values(b.regions).some(e=>{const o=originalRegions.get(e.id);return !o||o.members.length!==e.members.length||o.members.some((p,i)=>p!==e.members[i]);})||[...originalRegions.keys()].some(id=>!b.regions[String(id)]);}
  function transportChanges():TransportChange[]{return TRANSPORT_PATHS.flatMap(path=>{const original=originalTransport.get(path),modified=currentTransport.get(path);return original!==undefined&&modified!==undefined&&original!==modified?[{path,original,modified}]:[];});}
- function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
+ function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
@@ -771,6 +780,77 @@ function mount(b:Bundle,local:boolean){
   changedGeometryIds=after?new Set([plan.target]):new Set();
   anchors.clear();overlayDirty=true;bordersDirty=true;geometryDirty=true;identityDirty=true;fillMode=null;invalidateGeometryAnalysis();
  }
+ function applyEnvironment(entries:readonly EditReplacement<EnvironmentDraft>[]){
+  if(envBusy)throw Error('Environment analysis is busy');
+  const ready=prepareReplacements(entries,id=>environmentDrafts.get(ENV_LAYERS[id-1]),e=>{
+   const layer=ENV_LAYERS[e.id-1],base=environmentBases.get(layer);if(!base)throw Error('Environment source unavailable');validateEnvironmentDraft(base,layer,e.after);return {layer,draft:e.after};
+  });
+  for(const e of ready)environmentDrafts.set(e.layer,e.draft);
+  if(ready.some(e=>e.layer==='heightmap'||e.layer==='rivers'))invalidateGeometryAnalysis();
+ }
+ async function openEnvironmentEditor(layer:EnvironmentLayer,p:Province){
+  if(!canEdit||exporting||rasterBusy||envBusy)return;rasterBusy=true;
+  try{
+   const base=await getEnvironmentBase(layer),map=base.map,before=environmentDrafts.get(layer)!;if(exporting){rasterBusy=false;return;}
+   const size=128,box=provinceBounds.get(p.id)!;
+   let ox=Math.max(0,Math.min(Math.max(0,map.width-size),Math.floor((box[0]+box[2])*map.width/(2*b.width)-size/2))),oy=Math.max(0,Math.min(Math.max(0,map.height-size),Math.floor((box[1]+box[3])*map.height/(2*b.height)-size/2)));
+   let draft=new Map(before),start:PixelPoint|null=null,last:PixelPoint|null=null,active:number|null=null;
+   const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog v-raster-dialog';
+   const form=document.createElement('form');form.className='v-transfer-form';
+   const title=document.createElement('h2');title.textContent=t('Edit environment layer')+' · '+layer+'.bmp';
+   const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Edit original palette indices. Terrain and trees are shown in this preview only. Reload environment analysis after height or river changes; game validation is required.');
+   const info=document.createElement('p'),error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+   const preview=document.createElement('canvas');preview.width=size;preview.height=size;preview.className='v-raster-canvas';preview.setAttribute('aria-label',t('Environment pixel preview'));
+   const ctx=preview.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
+   const controls=document.createElement('div');controls.className='v-raster-controls';
+   const tool=document.createElement('select');for(const [value,name] of [['brush','Brush'],...(layer==='rivers'?[]:[['rectangle','Rectangle']]),['restore','Restore original pixels'],['sample','Sample palette index']]){const o=document.createElement('option');o.value=value;o.textContent=t(name);tool.append(o);}
+   const palette=document.createElement('select');for(const i of [...base.allowed].sort((a,b)=>a-b)){const o=document.createElement('option');o.value=String(i);o.textContent=i+' · '+map.palette[i];palette.append(o);}palette.setAttribute('aria-label',t('Palette index'));
+   const swatch=document.createElement('span');swatch.style.cssText='display:inline-block;width:28px;height:28px;border:1px solid #fff';
+   const radius=document.createElement('input');radius.type='range';radius.min='1';radius.max='16';radius.value=layer==='rivers'?'1':'3';radius.disabled=layer==='rivers';radius.setAttribute('aria-label',t('Brush radius'));
+   controls.append(tool,palette,swatch,radius);
+   const position=document.createElement('div');position.className='v-raster-controls';
+   const xInput=document.createElement('input'),yInput=document.createElement('input');for(const [input,max,label] of [[xInput,map.width-1,'X'],[yInput,map.height-1,'Y']] as const){input.type='number';input.min='0';input.max=String(max);input.step='1';input.setAttribute('aria-label',label);input.style.width='100px';position.append(input);}
+   const go=document.createElement('button');go.type='button';go.textContent=t('Go to pixel');position.append(go);
+   const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+   const reset=document.createElement('button');reset.type='button';reset.textContent=t('Reset draft');reset.addEventListener('click',()=>{draft=new Map(before);start=last=null;render();});
+   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
+   const colors=map.palette.map(c=>parseInt(c.slice(1),16));
+   function render(){
+    const image=ctx!.createImageData(size,size);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){const wx=ox+x,wy=oy+y,j=(y*size+x)*4;if(wx>=map.width||wy>=map.height)continue;
+     const i=wy*map.width+wx,val=environmentPixel(base,draft,i),rgb=colors[val];
+     image.data[j]=rgb>>>16;image.data[j+1]=(rgb>>>8)&255;image.data[j+2]=rgb&255;image.data[j+3]=255;
+     if(tool.value==='rectangle'&&start&&last&&wx>=Math.min(start.x,last.x)&&wx<=Math.max(start.x,last.x)&&wy>=Math.min(start.y,last.y)&&wy<=Math.max(start.y,last.y)){image.data[j]=(image.data[j]+255)/2;image.data[j+1]=(image.data[j+1]+210)/2;image.data[j+2]/=2;}
+    }
+    ctx!.putImageData(image,0,0);swatch.style.backgroundColor=map.palette[Number(palette.value)];
+    info.textContent=map.width+' × '+map.height+' · '+ox+', '+oy+' · '+t('Changed pixels')+': '+draft.size;
+    apply.disabled=sameEnvironmentDraft(draft,before);xInput.value=String(ox);yInput.value=String(oy);
+   }
+   function move(x:number,y:number){if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return;ox=Math.max(0,Math.min(Math.max(0,map.width-size),x));oy=Math.max(0,Math.min(Math.max(0,map.height-size),y));render();}
+   go.addEventListener('click',()=>move(Number(xInput.value),Number(yInput.value)));
+   for(const [label,dx,dy] of [['←',-64,0],['↑',0,-64],['↓',0,64],['→',64,0]] as const){const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>move(ox+dx,oy+dy));position.append(button);}
+   palette.addEventListener('change',render);tool.addEventListener('change',()=>{start=last=null;render();});
+   function point(ev:PointerEvent):PixelPoint{const r=preview.getBoundingClientRect();return {x:Math.min(map.width-1,ox+Math.max(0,Math.min(size-1,Math.floor((ev.clientX-r.left)*size/r.width)))),y:Math.min(map.height-1,oy+Math.max(0,Math.min(size-1,Math.floor((ev.clientY-r.top)*size/r.height))))};}
+   function stroke(a:PixelPoint,z:PixelPoint){draft=paintEnvironmentStroke(base,layer,draft,a,z,{value:tool.value==='restore'?null:Number(palette.value),radius:Number(radius.value)});}
+   preview.addEventListener('pointerdown',ev=>{if(ev.button!==0||active!==null)return;const p=point(ev);
+    try{error.textContent='';if(tool.value==='sample'){const val=environmentPixel(base,draft,p.y*map.width+p.x);if(base.allowed.has(val))palette.value=String(val);else error.textContent=t('Protected palette index');render();return;}
+     preview.setPointerCapture(ev.pointerId);active=ev.pointerId;start=last=p;if(tool.value!=='rectangle')stroke(p,p);render();
+    }catch(err){error.textContent=String(err);active=null;start=last=null;}
+   });
+   preview.addEventListener('pointermove',ev=>{if(active!==ev.pointerId||!last)return;const p=point(ev);try{if(tool.value!=='rectangle')stroke(last,p);last=p;error.textContent='';render();}catch(err){error.textContent=String(err);}});
+   preview.addEventListener('pointerup',ev=>{if(active!==ev.pointerId)return;try{if(start&&tool.value==='rectangle')draft=paintEnvironmentRect(base,layer,draft,start,point(ev),Number(palette.value));else if(last)stroke(last,point(ev));error.textContent='';}catch(err){error.textContent=String(err);}finally{active=null;start=last=null;render();}});
+   preview.addEventListener('lostpointercapture',()=>{active=null;start=last=null;render();});
+   actions.append(cancel,reset,apply);form.append(title,note,info,controls,position,preview,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
+   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||active!==null||environmentDrafts.get(layer)!==before)throw Error('Stale environment draft');if(!sameEnvironmentDraft(draft,before)&&edits.commit<EnvironmentDraft>([{id:ENV_LAYERS.indexOf(layer)+1,before,after:draft}],applyEnvironment)){dialog.close();refreshAfterTransaction();}}catch(err){error.textContent=String(err);}});
+   render();dialog.showModal();return;
+  }catch(err){status.textContent=String(err);}rasterBusy=false;
+ }
+ function environmentActions(p:Province){
+  if(!canEdit)return;const bar=document.createElement('div');bar.className='v-raster-controls';
+  for(const layer of ENV_LAYERS){const button=document.createElement('button');button.type='button';const count=environmentDrafts.get(layer)!.size;button.textContent=t('Edit '+layer)+(count?' · '+count.toLocaleString()+' px':'');button.addEventListener('click',()=>void openEnvironmentEditor(layer,p));bar.append(button);}
+  inspector.append(bar);
+ }
  function applyRasterReplacement(entries:readonly EditReplacement<RasterDraft>[]){
   if(!rasterGrid)throw Error('Raster source unavailable');
   const ready=prepareReplacements(entries,()=>rasterDraft,e=>{validateRasterDraft(rasterGrid!,e.after,rasterLand,rasterAreas);return e.after;});
@@ -835,7 +915,7 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
- function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
   if(newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length){status.textContent=t('One new province per session; undo pixel, region membership or transport edits first.');return;}
@@ -1143,6 +1223,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  for(const c of environmentEdits())lines.push('map/'+c.layer+'.bmp · '+t('Changed pixels')+': '+c.pixels.length);
   for(const c of transportChanges())lines.push(c.path+'\n--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);
   for(const c of regionChanges()){lines.push(c.source+(c.deleted?' · '+t('Removed region'):c.new_file?' · '+t('New region'):''));if(c.modified!==c.original)lines.push('--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);for(const n of c.names)lines.push('  '+LANGUAGE_NAMES[n.language]+': '+(regionNameCatalogs.get(n.language)?.get(c.region_id)??t('Not defined'))+' → '+n.value);}
   if(mergedProvince)lines.push('map/definition.csv · '+t('Merge and remove province')+' '+mergedProvince.plan.source+' → '+mergedProvince.plan.target+'\n'+mergedProvince.afterRegion.source);
@@ -1189,7 +1270,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges(),environmentChanges:environmentEdits()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });
@@ -1406,7 +1487,7 @@ function mount(b:Bundle,local:boolean){
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');return;}
   if(rasterDraft.size)field('Raster draft',rasterDraft.size+' · '+t('Atlas geometry reflects the current raster draft; external references require review.'));
   const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspector.append(button);}
-  transportActions(p);
+  transportActions(p);environmentActions(p);
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}

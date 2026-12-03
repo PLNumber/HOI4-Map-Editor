@@ -169,7 +169,22 @@ const K:Record<string,string>={
  "No declared railway at this province; port and other supply routes require review.":"이 프로빈스에 지정된 철도가 없습니다. 항구 등 다른 보급 경로를 확인하세요.",
  "Supply connectivity":"보급 연결성",
  "Transport editing":"교통망 편집",
- "One new province per session; undo pixel, region membership or transport edits first.":"세션당 신규 프로빈스는 하나만 생성할 수 있습니다. 픽셀·전략지역 소속·교통망 변경을 먼저 취소하세요."
+ "One new province per session; undo pixel, region membership or transport edits first.":"세션당 신규 프로빈스는 하나만 생성할 수 있습니다. 픽셀·전략지역 소속·교통망 변경을 먼저 취소하세요.",
+ "Edit environment layer":"환경 레이어 편집",
+ "Edit terrain":"지형 래스터 편집",
+ "Edit heightmap":"높이맵 편집",
+ "Edit rivers":"하천 편집",
+ "Edit trees":"나무 맵 편집",
+ "Edit original palette indices. Terrain and trees are shown in this preview only. Reload environment analysis after height or river changes; game validation is required.":"원본 팔레트 인덱스를 편집합니다. 지형·나무는 이 미리보기에서만 표시됩니다. 높이·하천 변경 후 환경 분석을 다시 불러오세요. 게임 검증이 필요합니다.",
+ "Environment pixel preview":"환경 픽셀 미리보기",
+ "Brush":"브러시",
+ "Rectangle":"사각형",
+ "Restore original pixels":"원본 픽셀 복원",
+ "Sample palette index":"팔레트 인덱스 추출",
+ "Palette index":"팔레트 인덱스",
+ "Go to pixel":"픽셀 위치 이동",
+ "Reset draft":"현재 편집 초기화",
+ "Protected palette index":"보호된 팔레트 인덱스"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

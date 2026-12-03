@@ -85,3 +85,6 @@ Whole-state/water-member transfer, new/split/merge/remove highest-ID region, dir
 
 ## F1–F6 — transport foundation
 Rail/supply/adjacency records and passage rules add/edit/remove, route creation by selecting map provinces, live committed overlays, original byte verification, graph/reference checks, shared undo and mod export. Original geometry only; advanced routing, map coordinate tools, script semantics and engine testing remain pending. Next G terrain/rivers/heightmap.
+
+## G1–G6 — environment raster foundation
+Indexed terrain, height, river and tree BMP paint/restore/sample/rectangle (rivers one-pixel strokes only); native palette-preserving sparse export and shared session journal. Height/river analysis reloadable; terrain/tree separate preview, no automatic province terrain conversion, river flow topology or advanced height sculpting. Next H map objects and placements. Full game validation pending.
