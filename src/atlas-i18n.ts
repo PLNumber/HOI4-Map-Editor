@@ -71,7 +71,18 @@ const K:Record<string,string>={
  "Remove":"제거",
  "Victory points":"승점",
  "Edit victory points":"승점 편집",
- "Direct undated victory points only. Removing a score does not remove its localisation.":"날짜 없는 기본 승점만 편집합니다. 승점을 제거해도 지명 현지화는 삭제하지 않습니다."
+ "Direct undated victory points only. Removing a score does not remove its localisation.":"날짜 없는 기본 승점만 편집합니다. 승점을 제거해도 지명 현지화는 삭제하지 않습니다.",
+ "History":"역사",
+ "Dated state history":"날짜별 주 역사",
+ "Dated blocks use native script. Syntax is checked, not gameplay semantics. The map continues to show undated data.":"날짜별 기록은 원본 스크립트로 편집합니다. 구문만 검사하며 게임 효과의 의미는 검증하지 않습니다. 지도는 날짜 없는 기본 데이터를 표시합니다.",
+ "New history date":"새 역사 날짜",
+ "Add date":"날짜 추가",
+ "History script":"역사 스크립트",
+ "Delete date block":"날짜 기록 삭제",
+ "Invalid or existing history date":"잘못되었거나 이미 존재하는 날짜",
+ "Added":"추가",
+ "Removed":"삭제",
+ "Modified":"수정"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

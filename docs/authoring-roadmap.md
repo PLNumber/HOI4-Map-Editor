@@ -43,3 +43,6 @@ Direct owner, controller, core and claim changes using actual unique country tag
 
 ## B5.1 — victory points
 Selected land province direct undated integer score add/update/remove and independent multilingual VICTORY_POINTS name overrides. Shared native export, map refresh and journal. Preserve other provinces and dated history; fractional/complex values and full localisation coverage deferred. Next B5.2 history editor and remaining state attributes, followed by structural operations. All-domain authoring goal retained.
+
+## B5.2 — dated history
+Chronological date list with bounded native date-block script editing, calendar and structural validation, add/update/remove, shared journal/export. Rich structured per-date field controls, semantic effect validation, top-level conditional editor and resolved scenario maps remain separate follow-up work. Next: remaining state attributes and structural transaction foundation before new state/province transfer. Full modifiable-domain coverage remains the objective.

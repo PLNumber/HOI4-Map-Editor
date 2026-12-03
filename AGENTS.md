@@ -88,3 +88,6 @@
 
 ## Victory point authoring
 - Edit only the selected land province's direct undated victory_points assignment, using verified membership and source spans. Preserve repeated assignments for other provinces, conditional history, comments and absence versus explicit zero. B5.1 structured editor accepts nonnegative integer values only. Province localisation uses independent VICTORY_POINTS_<id> keys and does not delete names when removing scores. Validate province membership in native export. Preserve all unedited languages; game precedence and full localisation coverage require later verification.
+
+## Dated history authoring
+- Use direct date blocks under state/history only. Keep undated map projection independent of dated/conditional effects; never claim scenario simulation. A date-block editor supports native script with structural validation, calendar checking, explicit removal, duplicate-date protection and preservation of all unrelated source spans. Unknown effect semantics require later validation; do not silently normalize/reorder existing history. The date editor is not a full arbitrary file editor.

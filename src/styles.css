@@ -101,3 +101,13 @@ button.v-primary:disabled{cursor:default}
 #v-vp-status{margin:0 0 16px}
 #v-vp-target{font-weight:600}
 @media(max-width:540px){#v-vp-names{grid-template-columns:1fr}}
+
+#v-history-status{margin:0 0 16px}
+.v-history-add{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.v-history-add input{flex:1;min-width:100px}
+.v-history-list{display:flex;flex-direction:column;gap:12px}
+.v-history-entry{border:1px solid #4a5d6c;border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.v-history-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.v-history-entry textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical;background:#16232d;color:#ecf1f4;border:1px solid #50616d;border-radius:4px;padding:10px;font-family:Consolas,monospace;line-height:1.5;tab-size:4}
+.v-history-entry textarea:disabled{opacity:.65}
+.v-history-entry small{color:#ffabab}
