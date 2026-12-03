@@ -1,5 +1,5 @@
 import {popularityEntries,popularityUnits} from './country-popularity.ts';
-import {POLITICS_FIELDS,ideologyCatalog,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
+import {INITIAL_FIELDS,POLITICS_FIELDS,ideologyCatalog,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
 import {countryTerritoryPanel,type TerritoryRow} from './country-territory-panel.ts';
 import type {TerritoryAction} from './country-territory.ts';
 import {countryFlagPanel} from './country-flag-panel.ts';
@@ -41,7 +41,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const applyCulture=document.createElement('button');applyCulture.type='submit';applyCulture.textContent=options.label('Apply culture');applyCulture.disabled=true;
  const cultureMessage=document.createElement('p');cultureMessage.setAttribute('role','status');cultureForm.append(loadCulture,cultureField,cultureValue,applyCulture,cultureMessage);
  const politicsForm=document.createElement('form');politicsForm.hidden=true;
- const politicsLegend=document.createElement('strong');politicsLegend.textContent=options.label('Initial politics');
+ const politicsLegend=document.createElement('strong');politicsLegend.textContent=options.label('Initial politics and history');
  const loadIdeologies=document.createElement('button');loadIdeologies.type='button';loadIdeologies.textContent=options.label('Load ideologies');
  const politicsField=document.createElement('select');politicsField.setAttribute('aria-label',options.label('Political field'));politicsField.disabled=true;
  const politicsText=document.createElement('input');politicsText.setAttribute('aria-label',options.label('Political value'));politicsText.hidden=true;politicsText.disabled=true;
@@ -121,8 +121,11 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  }
  function configurePolitics(){
   politicsField.replaceChildren();if(!selectedPolitics||!ideologies)return;
-  for(const f of POLITICS_FIELDS){const current=politicsValue(selectedPolitics.raw,f);if(current===null||!validPolitics(f,current,ideologies))continue;const o=document.createElement('option');o.value=f;o.textContent=options.label(f);politicsField.append(o);}
-  politicsField.disabled=!politicsField.options.length;choosePolitics();politicsMessage.textContent=options.label('Existing direct fields only; dated and conditional effects are preserved.');
+  const politicalGroup=document.createElement('optgroup'),initialGroup=document.createElement('optgroup');
+  politicalGroup.label=options.label('Initial politics');initialGroup.label=options.label('Initial history values');
+  for(const f of POLITICS_FIELDS){const current=politicsValue(selectedPolitics.raw,f);if(current===null||!validPolitics(f,current,ideologies))continue;const o=document.createElement('option');o.value=f;o.textContent=options.label(f);(INITIAL_FIELDS.some(k=>k===f)?initialGroup:politicalGroup).append(o);}
+  if(politicalGroup.children.length)politicsField.append(politicalGroup);if(initialGroup.children.length)politicsField.append(initialGroup);
+  politicsField.disabled=!politicsField.options.length;choosePolitics();politicsMessage.textContent=options.label('Existing direct fields only; dated and conditional effects are preserved. Additive effects show deltas, not final totals.');
  }
  loadIdeologies.addEventListener('click',async()=>{
   if(!selectedPolitics||!options.editable())return;const id=++politicsRequest;loadIdeologies.disabled=true;politicsMessage.textContent='Loading ideology definitions…';

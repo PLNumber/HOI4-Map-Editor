@@ -509,8 +509,24 @@ fn patch_country_popularity(raw:&str,value:&str,ideologies:&HashSet<String>)->Re
  if old_total!=1000000||patches.is_empty(){return Err("Original popularity must total 100; changes must be nonempty".into());}
  let mut next=raw.to_owned();for(a,b,v)in patches.into_iter().rev(){next.replace_range(a..b,v);}Ok(next)
 }
+fn initial_history_field(field:&str)->bool{
+ matches!(field,"set_research_slots"|"set_convoys"|"set_political_power"|"add_political_power"|"add_manpower"|"army_experience"|"navy_experience"|"air_experience")
+}
+fn valid_initial_history(field:&str,v:&str)->bool{
+ if !initial_history_field(field)||v.len()>20{return false;}
+ let integer=matches!(field,"set_research_slots"|"set_convoys"|"add_manpower");
+ let additive=field.starts_with("add_")||field.ends_with("_experience");
+ let body=v.strip_prefix('-').unwrap_or(v);
+ let syntax=if integer{!body.is_empty()&&body.bytes().all(|b|b.is_ascii_digit())}else{match body.split_once('.'){
+  Some((a,b))=>!b.is_empty()&&a.bytes().all(|b|b.is_ascii_digit())&&b.bytes().all(|b|b.is_ascii_digit()),
+  None=>!body.is_empty()&&body.bytes().all(|b|b.is_ascii_digit()),
+ }};
+ let max=match field{"set_research_slots"=>100.0,"set_convoys"|"add_manpower"=>2147483647.0,_=>1000000.0};
+ syntax&&v.parse::<f64>().is_ok_and(|n|n.is_finite()&&n>=(if additive{-max}else{0.0})&&n<=max)
+}
 fn valid_politics(field:&str,v:&str,ideologies:&HashSet<String>)->bool{
  match field{
+  field if initial_history_field(field)=>valid_initial_history(field,v),
   "last_election"=>election_date_valid(v),
   "set_popularities"=>popularity_values(v,ideologies).is_ok(),
   "ruling_party"=>political_identifier(v)&&ideologies.contains(v),
@@ -524,11 +540,11 @@ fn valid_politics(field:&str,v:&str,ideologies:&HashSet<String>)->bool{
 }
 fn patch_country_politics(raw:&str,changes:&[CountryPoliticsChange],ideologies:&HashSet<String>)->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
- if changes.is_empty()||changes.len()>7{return Err("Invalid politics change count".into());}
+ if changes.is_empty()||changes.len()>15{return Err("Invalid politics change count".into());}
  for c in changes{
   if !seen.insert(c.field.clone())||!valid_politics(&c.field,&c.value,ideologies){return Err("Invalid politics change".into());}
   if c.field=="set_popularities"{next=patch_country_popularity(&next,&c.value,ideologies)?;continue;}
-  let(a,b)=if matches!(c.field.as_str(),"set_stability"|"set_war_support"){country_scalar_span(&next,&c.field)?.ok_or("Existing direct political field required")?}else{
+  let(a,b)=if initial_history_field(&c.field)||matches!(c.field.as_str(),"set_stability"|"set_war_support"){country_scalar_span(&next,&c.field)?.ok_or("Existing direct political field required")?}else{
    let(start,end)=direct_plain_block(&next,"set_politics")?.ok_or("Existing politics block required")?;
    let(a,b)=country_scalar_span(&next[start..end],&c.field)?.ok_or("Existing direct political field required")?;(start+a,start+b)
   };
@@ -803,6 +819,14 @@ mod tests{
   assert_eq!(patch_country_politics(raw,&edits,&ideologies).unwrap(),raw.replace("27.5 #","40 #").replace("72.5","60").replace("1933.3.5","1936.1.1"));
   assert!(patch_country_popularity(raw,"other=50,custom=50,third=0",&ideologies).is_err());
   assert!(patch_country_popularity(raw,"custom=100",&ideologies).is_err());
+ }
+ #[test]fn initial_history_scalars_preserve_other_effects(){
+  let raw="\u{feff}capital=1\r\nset_research_slots=4 # keep\r\nset_convoys=200\r\nadd_political_power=30\r\narmy_experience=2.5\r\n1939.1.1={set_research_slots=5}\r\n";
+  let ideologies=HashSet::new();
+  let changes=vec![CountryPoliticsChange{field:"set_research_slots".into(),value:"6".into()},CountryPoliticsChange{field:"add_political_power".into(),value:"-10".into()},CountryPoliticsChange{field:"army_experience".into(),value:"3.75".into()}];
+  assert_eq!(patch_country_politics(raw,&changes,&ideologies).unwrap(),raw.replace("slots=4","slots=6").replace("power=30","power=-10").replace("experience=2.5","experience=3.75"));
+  assert!(valid_initial_history("add_manpower","-2147483647"));assert!(!valid_initial_history("add_manpower","2147483648"));assert!(!valid_initial_history("set_convoys","-1"));assert!(!valid_initial_history("set_research_slots","2.5"));assert!(!valid_initial_history("set_political_power","var:x"));
+  assert!(patch_country_politics(&format!("{raw}\nset_research_slots=3"),&changes,&ideologies).is_err());
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

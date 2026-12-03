@@ -1,15 +1,26 @@
 import {popularityValue,validPopularity,patchPopularity,validElectionDate} from './country-popularity.ts';
 import {directNode,editDirect,parseScript} from './script-document.ts';
-export const POLITICS_FIELDS=['ruling_party','elections_allowed','election_frequency','set_stability','set_war_support','last_election','set_popularities'] as const;
+export const INITIAL_FIELDS=['set_research_slots','set_convoys','set_political_power','add_political_power','add_manpower','army_experience','navy_experience','air_experience'] as const;
+export type InitialField=typeof INITIAL_FIELDS[number];
+export const POLITICS_FIELDS=['ruling_party','elections_allowed','election_frequency','set_stability','set_war_support','last_election','set_popularities',...INITIAL_FIELDS] as const;
 export type PoliticsField=typeof POLITICS_FIELDS[number];
 export type PoliticsChange={field:PoliticsField;value:string};
 export type PoliticsDraft={tag:string;path:string;original:string;modified:string;changes:PoliticsChange[]};
 const ident=(s:string)=>/^[A-Za-z0-9_]+$/.test(s)&&s.length<=128;
-const fieldPath=(f:PoliticsField)=>f.startsWith('set_')?[f]:['set_politics',f];
+const fieldPath=(f:PoliticsField)=>(f.startsWith('set_')||INITIAL_FIELDS.some(k=>k===f))?[f]:['set_politics',f];
 export function ideologyCatalog(raws:readonly string[]):Set<string>{
  const counts=new Map<string,number>();for(const raw of raws){for(const root of parseScript(raw)){if(root.key!=='ideologies')continue;if(root.operator!=='='||!root.children||raw[root.valueStart]!=='{')throw Error('Unsupported ideology catalog');for(const n of root.children){if(n.key&&ident(n.key)&&n.operator==='='&&n.children&&raw[n.valueStart]==='{')counts.set(n.key,(counts.get(n.key)??0)+1);}}}return new Set([...counts].filter(([,n])=>n===1).map(([k])=>k));
 }
+export function validInitial(field:InitialField,value:string):boolean{
+ if(value.length>20)return false;
+ const integer=field==='set_research_slots'||field==='set_convoys'||field==='add_manpower';
+ const additive=field.startsWith('add_')||field.endsWith('_experience');
+ if(!(integer?/^-?\d+$/.test(value):/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)))return false;
+ const n=Number(value),max=field==='set_research_slots'?100:field==='set_convoys'||field==='add_manpower'?2147483647:1000000;
+ return Number.isFinite(n)&&n>=(additive?-max:0)&&n<=max;
+}
 export function validPolitics(field:PoliticsField,value:string,ideologies:ReadonlySet<string>):boolean{
+ if(INITIAL_FIELDS.some(k=>k===field))return validInitial(field as InitialField,value);
  if(field==='last_election')return validElectionDate(value);
  if(field==='set_popularities')return validPopularity(value,ideologies);
  if(field==='ruling_party')return ident(value)&&ideologies.has(value);

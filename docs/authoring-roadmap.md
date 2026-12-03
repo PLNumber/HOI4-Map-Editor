@@ -120,3 +120,6 @@ Observed ideology groups, existing ruling party/election enable and frequency/st
 
 ## I6b — popularity, election dates and party names
 Edit existing unique direct popularity allocations with exact 100% total, four fractional digits and unchanged existing ideology keys; last election date validation, existing plain party localisation keys from parties/party_names sources. Reuse politics journal and capital/history export, independent native reconstruction. New/missing ideology allocations, scripted party effects and new localisation remain pending. Next I7 national history and initial settings; full Windows/game validation pending.
+
+## I7a — initial country history numeric effects
+Existing direct research slots, convoys, set/add political power, manpower delta and three military experience deltas. Reuse politics draft/journal and combined native country history export, with separate initial-history field group. Conservative bounds; no engine-value simulation, no missing/repeated/scripted effects. Next I7b technology and idea references, I7c OOB/characters and I7d dated country history. Full Windows/game verification pending.

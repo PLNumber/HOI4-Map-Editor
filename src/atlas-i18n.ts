@@ -1,5 +1,16 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Initial politics and history":"초기 정치 및 국가 역사",
+ "Initial history values":"초기 국가 수치",
+ "set_research_slots":"연구 슬롯 (설정)",
+ "set_convoys":"수송선 (설정)",
+ "set_political_power":"정치력 (설정)",
+ "add_political_power":"정치력 (증감)",
+ "add_manpower":"인력 (증감)",
+ "army_experience":"육군 경험치 (증감)",
+ "navy_experience":"해군 경험치 (증감)",
+ "air_experience":"공군 경험치 (증감)",
+ "Existing direct fields only; dated and conditional effects are preserved. Additive effects show deltas, not final totals.":"기존 직접 항목만 변경하며 날짜별·조건부 효과를 보존합니다. 증감 명령은 최종 보유량이 아닌 변화량입니다.",
  "last_election":"마지막 선거일",
  "set_popularities":"정당별 지지도 (%)",
  "Total popularity":"전체 지지도",
