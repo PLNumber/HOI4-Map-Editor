@@ -1,5 +1,16 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Initial politics":"초기 정치 설정",
+ "Load ideologies":"이념 불러오기",
+ "Political field":"정치 항목",
+ "Political value":"정치 설정값",
+ "Apply politics":"정치 설정 적용",
+ "ruling_party":"집권 이념",
+ "elections_allowed":"선거 허용",
+ "election_frequency":"선거 주기 (개월)",
+ "set_stability":"안정도 (0–1)",
+ "set_war_support":"전쟁 지지도 (0–1)",
+ "Existing direct fields only; dated and conditional effects are preserved.":"기존 직접 항목만 변경하며 날짜별·조건부 효과는 보존합니다.",
  "Country territory":"국가 영토",
  "Select states":"주 선택",
  "State ID, name or owner":"주 ID, 이름 또는 소유국",

@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ideologyCatalog,patchPolitics,politicsDraft,politicsValue} from '../src/country-politics.ts';
+const catalog=ideologyCatalog(['ideologies={ custom={ types={ subtype={} } } other={} }','ideologies={ duplicate={} duplicate={} }']);
+const raw='\ufeffcapital=1\r\nset_politics={ruling_party=custom elections_allowed=no election_frequency=48}\r\nset_stability=0.5 # keep\r\nset_war_support=0\r\n1939.1.1={set_stability=1}\r\n';
+test('custom ideology groups only, duplicates excluded',()=>{assert.deepEqual([...catalog],['custom','other']);});
+test('politics spans preserve dates, comments and capital',()=>{assert.equal(patchPolitics(raw,[{field:'ruling_party',value:'other'},{field:'set_stability',value:'0.75'}],catalog),raw.replace('ruling_party=custom','ruling_party=other').replace('0.5 #','0.75 #'));});
+test('reject invalid or ambiguous fields',()=>{for(const change of [{field:'ruling_party',value:'subtype'},{field:'set_stability',value:'1.1'},{field:'election_frequency',value:'0'}])assert.throws(()=>patchPolitics(raw,[change],catalog));assert.equal(politicsValue(raw+'set_stability=1','set_stability'),null);});
+test('draft accumulation, capital composition and restoration',()=>{const path='history/countries/AAA.txt',a=politicsDraft('AAA',path,raw,raw,undefined,{field:'set_stability',value:'0.7'},catalog);const b=politicsDraft('AAA',path,raw,a.modified,a,{field:'elections_allowed',value:'yes'},catalog);assert.equal(patchPolitics(raw.replace('capital=1','capital=2'),b.changes,catalog),b.modified.replace('capital=1','capital=2'));const c=politicsDraft('AAA',path,raw,b.modified,b,{field:'set_stability',value:'0.5'},catalog);assert.equal(politicsDraft('AAA',path,raw,c.modified,c,{field:'elections_allowed',value:'no'},catalog),undefined);assert.throws(()=>politicsDraft('AAA',path,raw,raw,b,{field:'elections_allowed',value:'yes'},catalog));});
