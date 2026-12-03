@@ -328,8 +328,74 @@ fn country_color_file(source:&Path,draft:&CountryColorDraft)->Result<String,Stri
  if next!=draft.modified{return Err("Color edit contains unexpected changes".into());}
  Ok(next)
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
+#[derive(Deserialize)]
+pub struct CountryNameEdit{tag:String,language:String,path:String,key:String,original:String,value:String}
+fn country_name_path(path:&str,lang:&str)->bool{
+ if !LANGUAGES.contains(&lang)||path.contains(['\\',':','\0'])||path.split('/').any(|s|s.is_empty()||s=="."||s==".."){return false;}
+ let prefix=format!("localisation/{lang}/");
+ if !path.starts_with(&prefix){return false;}
+ let name=path.rsplit('/').next().unwrap_or("");
+ ["countries","country_names"].iter().any(|stem|{let suffix=format!("{stem}_l_{lang}.yml");name==suffix||name.ends_with(&format!("_{suffix}"))})
+}
+fn country_loc_value<'a>(raw:&'a str,lang:&str,key:&str)->Result<Option<&'a str>,String>{
+ let raw=raw.trim_start_matches('\u{feff}');
+ let header=raw.lines().find(|s|!s.trim().is_empty()&&!s.trim_start().starts_with('#')).map(str::trim);
+ if header!=Some(format!("l_{lang}:").as_str()){return Err("Unexpected country localisation header".into());}
+ let mut found=None;
+ for line in raw.lines(){
+  let Some((k,rest))=line.trim_start().split_once(':')else{continue;};
+  if k.trim_end()!=key{continue;}
+  if found.is_some()||k!=key{return Err("Ambiguous country localisation key".into());}
+  let rest=rest.trim_start_matches(|c:char|c.is_ascii_digit()).trim_start();
+  let rest=rest.strip_prefix('"').ok_or("Unsupported country name value")?;
+  let (value,tail)=rest.split_once('"').ok_or("Unclosed country name")?;
+  if !valid_name(value)||!(tail.trim().is_empty()||tail.trim_start().starts_with('#')){return Err("Unsupported country localisation value".into());}
+  found=Some(value);
+ }
+ Ok(found)
+}
+fn country_loc_sources(root:&Path,folder:&Path,lang:&str,out:&mut BTreeMap<String,String>,depth:usize)->Result<(),String>{
+ if depth>16||out.len()>500{return Err("Country localisation scan limit exceeded".into());}
+ for entry in fs::read_dir(folder).map_err(|e|e.to_string())?{
+  let entry=entry.map_err(|e|e.to_string())?;let p=entry.path();let ty=entry.file_type().map_err(|e|e.to_string())?;
+  if ty.is_symlink(){return Err("Linked localisation source unsupported".into());}
+  if ty.is_dir(){country_loc_sources(root,&p,lang,out,depth+1)?;continue;}
+  let relative=p.strip_prefix(root).map_err(|_|"Invalid localisation path")?.to_str().ok_or("Invalid localisation filename")?.replace('\\',"/");
+  if !country_name_path(&relative,lang){continue;}
+  if !ty.is_file()||entry.metadata().map_err(|e|e.to_string())?.len()>16*1024*1024{return Err("Invalid country localisation source".into());}
+  out.insert(relative,fs::read_to_string(p).map_err(|e|e.to_string())?);
+ }
+ Ok(())
+}
+fn add_country_names(source:&Path,changes:&[CountryNameEdit],localisation:&mut BTreeMap<String,String>)->Result<(),String>{
+ if changes.is_empty(){return Ok(());}
+ if changes.len()>5000{return Err("Too many country names".into());}
+ let tags=flat_country_texts(source,"common/country_tags")?;
+ let mut seen=HashSet::new();let mut catalogs:BTreeMap<String,BTreeMap<String,String>>=BTreeMap::new();let mut verified=HashSet::new();
+ for e in changes{
+  if !valid_country_tag(&e.tag)||!country_name_path(&e.path,&e.language)||e.key.len()>256||!e.key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')||(e.key!=e.tag&&!e.key.starts_with(&format!("{}_",e.tag)))||!valid_name(&e.original)||!valid_name(&e.value)||e.original==e.value||!seen.insert((e.language.clone(),e.key.clone())){return Err("Invalid country name edit".into());}
+  if verified.insert(e.tag.clone()){
+   let mut count=0;for raw in tags.values(){if country_scalar_span(raw,&e.tag)?.is_some(){count+=1;}}
+   if count!=1{return Err("Missing or ambiguous country tag".into());}
+  }
+  if !catalogs.contains_key(&e.language){
+   let folder=source.join("localisation").join(&e.language);
+   let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;
+   if !canonical.starts_with(source)||fs::symlink_metadata(&folder).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid country localisation folder".into());}
+   let mut files=BTreeMap::new();country_loc_sources(source,&folder,&e.language,&mut files,0)?;catalogs.insert(e.language.clone(),files);
+  }
+  let mut resolved=None;
+  for (path,raw) in &catalogs[&e.language]{if let Some(value)=country_loc_value(raw,&e.language,&e.key)?{if resolved.is_some(){return Err("Duplicate country localisation across files".into());}resolved=Some((path.as_str(),value));}}
+  if resolved!=Some((e.path.as_str(),e.original.as_str())){return Err("Country localisation source changed or missing".into());}
+  let body=localisation.entry(e.language.clone()).or_insert_with(||format!("\u{feff}l_{}:\n",e.language));
+  // Reject a collision with the state/region/victory point outputs.
+  if body.lines().any(|line|line.trim_start().split_once(':').is_some_and(|(key,_)|key==e.key.as_str())){return Err("Duplicate generated localisation key".into());}
+  body.push_str(&format!(" {}:0 \"{}\"\n",e.key,e.value));
+ }
+ Ok(())
+}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -412,6 +478,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  let mut localisation=localisation_files(&source,&changes)?;
  let mut regions=BTreeMap::new();if let Some(s)=&split{regions.insert(s.region_file.0.clone(),s.region_file.1.clone());}if let Some(m)=&merge{regions.insert(m.region_file.0.clone(),m.region_file.1.clone());}
  let replace_regions=region_files(&source,&region_changes,&mut regions,&mut localisation,&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
+ add_country_names(&source,&country_names,&mut localisation)?;
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_map_edit_{}_{stamp}",std::process::id());
@@ -442,8 +509,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default())})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -473,7 +540,7 @@ mod tests{
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=2",2)]).is_err());
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=3 # keep\n2000.1.1={capital=1}",3)]).is_err());
   let modified="capital=2 # keep\n2000.1.1={capital=1}";
-  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None).unwrap());
+  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![]).unwrap());
   let slug=package.file_name().unwrap().to_str().unwrap();
   assert_eq!(fs::read_to_string(package.join(slug).join("history/countries/AAA.txt")).unwrap(),modified);
   assert_eq!(fs::read_to_string(&file).unwrap(),raw);
@@ -500,6 +567,29 @@ mod tests{
   assert!(country_color_file(&source,&make("stale",&expected)).is_err());
   assert!(country_color_file(&source,&make(raw,&expected.replace("4 5 6","7 8 9"))).is_err());
   assert_eq!(fs::read_to_string(path).unwrap(),raw);fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn country_loc_plain_values_and_duplicates(){
+  let raw="\u{feff}l_english:\r\n AAA: \"Example\" # keep\r\n AAA_DEF:0 \"the Example\"\r\n";
+  assert_eq!(country_loc_value(raw,"english","AAA").unwrap(),Some("Example"));
+  assert_eq!(country_loc_value(raw,"english","AAA_DEF").unwrap(),Some("the Example"));
+  assert!(country_loc_value("l_english:\n AAA: \"$OTHER$\"","english","AAA").is_err());
+  assert!(country_loc_value("l_english:\n AAA: \"One\"\n AAA: \"Two\"","english","AAA").is_err());
+  assert!(country_name_path("localisation/english/replace/TNO_countries_l_english.yml","english"));
+  assert!(!country_name_path("localisation/english/../countries_l_english.yml","english"));
+ }
+ #[test]fn country_name_output_requires_unique_current_source(){
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+  let root=std::env::temp_dir().join(format!("hoi4-name-{}-{stamp}",std::process::id()));
+  fs::create_dir_all(root.join("common/country_tags")).unwrap();fs::create_dir_all(root.join("localisation/english")).unwrap();
+  fs::write(root.join("common/country_tags/tags.txt"),"AAA=\"countries/Example.txt\"").unwrap();
+  let path="localisation/english/countries_l_english.yml";let raw="\u{feff}l_english:\n AAA: \"Example\"\n";fs::write(root.join(path),raw).unwrap();
+  let make=|original:&str|CountryNameEdit{tag:"AAA".into(),language:"english".into(),path:path.into(),key:"AAA".into(),original:original.into(),value:"New name".into()};
+  let source=fs::canonicalize(&root).unwrap();let mut output=BTreeMap::new();
+  add_country_names(&source,&[make("Example")],&mut output).unwrap();assert_eq!(output["english"],"\u{feff}l_english:\n AAA:0 \"New name\"\n");
+  assert!(add_country_names(&source,&[make("Stale")],&mut BTreeMap::new()).is_err());
+  fs::write(root.join("localisation/english/custom_countries_l_english.yml"),raw).unwrap();
+  assert!(add_country_names(&source,&[make("Example")],&mut BTreeMap::new()).is_err());
+  assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);fs::remove_dir_all(root).unwrap();
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));
@@ -547,7 +637,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![]).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }

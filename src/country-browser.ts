@@ -1,6 +1,7 @@
+import {countryNameLanguage,countryNameSlots,NAME_LANGUAGES,type CountryNameEdit} from './country-name-edit.ts';
 import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -20,13 +21,40 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const applyColor=document.createElement('button');applyColor.type='submit';applyColor.textContent=options.label('Apply color');
  const colorMessage=document.createElement('p');colorMessage.setAttribute('role','alert');
  colorForm.append(colorField,picker,applyColor,colorMessage);
+ const nameForm=document.createElement('form');nameForm.hidden=true;
+ const nameLanguage=document.createElement('select');nameLanguage.setAttribute('aria-label',options.label('Name language'));
+ const nameKey=document.createElement('select');nameKey.setAttribute('aria-label',options.label('Localisation key'));
+ const nameValue=document.createElement('input');nameValue.type='text';nameValue.required=true;nameValue.maxLength=320;nameValue.setAttribute('aria-label',options.label('Country name'));
+ const applyName=document.createElement('button');applyName.type='submit';applyName.textContent=options.label('Apply name');
+ const nameMessage=document.createElement('p');nameMessage.setAttribute('role','status');nameForm.append(nameLanguage,nameKey,nameValue,applyName,nameMessage);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
- dialog.append(heading,status,search,list,info,edit,colorForm,source,close);document.body.append(dialog);
+ dialog.append(heading,status,search,list,info,edit,colorForm,nameForm,source,close);document.body.append(dialog);
  let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
  let selected:{entry:CountryEntry;raw:string}|undefined;
  let selectedColor:{entry:CountryEntry;raw:string}|undefined;
- function resetEdit(){edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
+ let nameEntry:CountryEntry|undefined,nameSlots:CountryNameEdit[]=[],nameRequest=0;
+ function resetNames(){nameRequest++;nameEntry=undefined;nameSlots=[];nameForm.hidden=true;nameKey.replaceChildren();nameValue.value='';nameMessage.textContent='';}
+ function selectName(){const slot=nameSlots[Number(nameKey.value)];nameValue.value=slot?(options.nameEdits().find(e=>e.language===slot.language&&e.key===slot.key)?.value??slot.original):'';applyName.disabled=!slot;nameValue.disabled=!slot;}
+ async function loadNames(){
+  const e=nameEntry,language=nameLanguage.value,request=++nameRequest;
+  nameSlots=[];nameKey.replaceChildren();selectName();nameMessage.textContent='Loading country localisation…';
+  if(!e)return;
+  const paths=options.paths().filter(p=>countryNameLanguage(p)===language);
+  const seen=new Map<string,CountryNameEdit|null>();let failed=false;
+  for(const path of paths){
+   try{const raw=await options.read(path);for(const slot of countryNameSlots(raw,e.tag,language)){seen.set(slot.key,seen.has(slot.key)?null:{tag:e.tag,language,path,key:slot.key,original:slot.value,value:slot.value});}}
+   catch{failed=true;}
+   if(request!==nameRequest||!dialog.open)return;
+  }
+  if(request!==nameRequest)return;
+  if(!failed){nameSlots=[...seen.values()].filter((s):s is CountryNameEdit=>s!==null).sort((a,b)=>a.key.localeCompare(b.key));for(const [i,slot] of nameSlots.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=slot.key;nameKey.append(o);}}
+  nameMessage.textContent=failed?'Country localisation could not be read safely.':nameSlots.length+' editable plain keys; engine precedence not simulated.';
+  selectName();
+ }
+ nameLanguage.addEventListener('change',()=>{void loadNames();});nameKey.addEventListener('change',selectName);
+ nameForm.addEventListener('submit',ev=>{ev.preventDefault();const slot=nameSlots[Number(nameKey.value)];if(!nameEntry||!slot||!options.editable()||!catalogComplete)return;try{options.applyName(nameEntry,{...slot,value:nameValue.value});selectName();nameMessage.textContent='Applied to session draft.';}catch(err){nameMessage.textContent=String(err);}});
+ function resetEdit(){resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
  function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();}
  async function show(){resetEdit();const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
   const colorPromise=options.paths().includes(COLOR_PATH)?options.read(COLOR_PATH).catch(()=>null):Promise.resolve(null);
@@ -36,6 +64,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(colorRaw!==null){const fields=['color','color_ui'] as const;colorField.replaceChildren();for(const field of fields){const value=countryColor(colorRaw,e.tag,field);if(value===null)continue;lines.push(field+': '+value);const opt=document.createElement('option');opt.value=field;opt.textContent=options.label(field==='color'?'Map color':'UI color');colorField.append(opt);}
    if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
   info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
+  if(catalogComplete&&options.editable()&&!e.issues.length){const available=NAME_LANGUAGES.filter(l=>options.paths().some(p=>countryNameLanguage(p)===l));if(available.length){nameEntry=e;nameLanguage.replaceChildren();for(const l of available){const o=document.createElement('option');o.value=l;o.textContent=l;nameLanguage.append(o);}nameForm.hidden=false;void loadNames();}}
   const raw=sections.find(s=>s.path===e.history)?.raw;if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){const field=countryScalar(raw,'capital');if(!field.issue&&field.value!==null&&/^\d+$/.test(field.value)){selected={entry:e,raw};capital.value=field.value;edit.hidden=false;}}
  }
  edit.addEventListener('submit',ev=>{ev.preventDefault();if(!selected||!catalogComplete||!options.editable())return;try{options.applyCapital(selected.entry,selected.raw,Number(capital.value));void show();}catch(err){message.textContent=String(err);}});
@@ -45,6 +74,6 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];catalogComplete=false;search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
   const tagPaths=paths.filter(p=>/^common\/country_tags\/.+\.txt$/i.test(p));const issues:string[]=[];const sources=[];
   for(const path of tagPaths){try{sources.push({path,raw:await options.read(path)});}catch(err){issues.push(path+': '+String(err));}if(request!==generation||!dialog.open)return;}
-  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital and RGB editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
+  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital, RGB and plain name editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
  });
 }

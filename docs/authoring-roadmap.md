@@ -102,3 +102,6 @@ Country browser now edits existing unique resolved direct capital, session journ
 
 ## I3a — existing central country colors
 Independent per-tag map/UI integer RGB editing in central colors.txt, combined source draft, journal, political map preview, native reconstruction/validation and export. Shared country definitions untouched. HSV/missing/individual definition colors, names, culture, flag and lifecycle remain pending; next I3b localisation and culture. Full build and game validation pending.
+
+## I3b-1 — existing plain country names
+Native language/key selector, base name/definite/adjective and existing tag-prefixed localisation keys in named country files, session journal, map label refresh and generated localisation/replace output. Ambiguous/dynamic values rejected; native current-value and duplicate candidate-source check. Arbitrary file names and engine precedence remain pending. Next I3b-2 shared-safe graphical culture editing, then flags. Full build and game validation pending.
