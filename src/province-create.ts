@@ -1,3 +1,4 @@
+import {directNode} from './script-document.ts';
 import type {Grid} from './spatial-audit.ts';
 export type SplitRect={x:number;y:number;width:number;height:number};
 export function rectangleFromPoints(a:{x:number;y:number},b:{x:number;y:number}):SplitRect{
@@ -12,4 +13,21 @@ export function validateSplitRectangle(grid:Grid,source:number,area:number,land:
   if(ids[i]!==source||[i-1,i+1,i-w,i+w].some(j=>!land.has(ids[j])))throw Error('Selection must contain only inland pixels of the original province');
  }
  return width*height;
+}
+
+export type SplitPlan={id:number;rgb:string;terrain:string;continent:string;source:number;state:number;region:number;rect:SplitRect};
+export function appendProvinceMember(raw:string,block:'state'|'strategic_region',id:number,members:readonly number[],source:number,newId:number){
+ const ident=directNode(raw,[block,'id']),list=directNode(raw,[block,'provinces']);
+ if(!ident||ident.children||raw.slice(ident.valueStart,ident.valueEnd)!==String(id)||!list?.children||raw[list.valueStart]!=='{'||list.close===null)throw Error('Invalid native membership');
+ const actual=list.children.map(n=>{const s=raw.slice(n.valueStart,n.valueEnd);if(n.key!==null||n.children||!/^[1-9]\d*$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('Invalid member');return Number(s);});
+ if(actual.length!==members.length||actual.some((p,i)=>p!==members[i])||new Set(actual).size!==actual.length||!actual.includes(source)||actual.includes(newId)||!Number.isSafeInteger(newId)||newId<=0)throw Error('Stale or duplicate province membership');
+ const next=raw.slice(0,list.close)+' '+newId+' '+raw.slice(list.close);
+ return {raw:next,members:[...actual,newId]};
+}
+export function splitDraft(grid:Grid,plan:SplitPlan,area:number,land:ReadonlySet<number>){
+ validateSplitRectangle(grid,plan.source,area,land,plan.rect);
+ if(!Number.isSafeInteger(plan.id)||plan.id<=0||land.has(plan.id)||!/^#[0-9a-f]{6}$/i.test(plan.rgb))throw Error('Invalid new province identity');
+ const draft=new Map<number,number>(),r=plan.rect;
+ for(let y=r.y;y<r.y+r.height;y++)for(let x=r.x;x<r.x+r.width;x++)draft.set(y*grid.width+x,plan.id);
+ return draft;
 }

@@ -70,3 +70,6 @@ Exact run-rectangle shape/area and interface rebuild for affected provinces, sha
 
 ## D3.1 — standalone new province package
 Experimental rectangular inland split, source-connectedness check, automatic native ID/RGB allocation, same state/strategic region and inherited terrain/continent, four-file package output. Clean original session only; no live new ID or mixed draft support. D3.2 integrate new province identities, renderer lifecycle and mixed-domain journal/export. Then D4 arbitrary split/merge/deletion; external positions and references remain backlog. Breadth-first approach retained.
+
+## D3.2 — integrated new province lifecycle
+One new province per session, native plan, live identity and geometry, state/region membership, unified undo and combined output. Allows state/definition edits, but not simultaneous brush drafts. Next D4 multiple identity operations and merge/deletion; then strategic region authoring. External reference and placement work deferred. Full build/game testing pending.

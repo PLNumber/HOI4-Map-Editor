@@ -11,9 +11,9 @@ export function effectiveGrid(grid:Grid,draft:RasterDraft):Grid{
 }
 // Exact disjoint rectangles of identical horizontal runs; no simplification.
 type Rect=[number,number,number,number];
-export function rebuildRasterGeometry(grid:Grid,draft:RasterDraft,original:ReadonlyMap<number,Geometry>,interfaces:readonly Interface[]){
+export function rebuildRasterGeometry(grid:Grid,draft:RasterDraft,original:ReadonlyMap<number,Geometry>,interfaces:readonly Interface[],newIds:ReadonlySet<number>=new Set()){
  const affected=new Set<number>();
- for(const [i,id] of draft){if(!original.has(grid.ids[i])||!original.has(id))throw Error('Unknown province ID');affected.add(grid.ids[i]);affected.add(id);}
+ for(const [i,id] of draft){if(!original.has(grid.ids[i])||(!original.has(id)&&!newIds.has(id)))throw Error('Unknown province ID');affected.add(grid.ids[i]);affected.add(id);}
  if(!affected.size)return {geometry:new Map<number,Geometry>(),boundaries:[...interfaces]};
  const {width:w,height:h,ids}=effectiveGrid(grid,draft);
  const shapes=new Map<number,Rect[]>(),areas=new Map<number,number>();

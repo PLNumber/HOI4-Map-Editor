@@ -4,10 +4,13 @@
 mod loader;
 use serde::{Deserialize,Serialize};
 use std::{collections::{HashSet,VecDeque},fs,io::Write,path::Path,time::{SystemTime,UNIX_EPOCH}};
-#[derive(Deserialize)]
+#[derive(Clone,Deserialize,Serialize)]
 pub struct SplitRect{x:usize,y:usize,width:usize,height:usize}
 #[derive(Serialize)]
 pub struct CreatedProvince{id:u32,rgb:String,pixels:usize,path:String}
+#[derive(Clone,Deserialize,Serialize)]
+pub struct SplitPlan{pub id:u32,pub rgb:String,pub terrain:String,pub continent:String,pub source:u32,pub state:u32,pub region:u32,pub rect:SplitRect}
+pub(crate) struct PreparedSplit{pub plan:SplitPlan,pub csv:String,pub bmp:Vec<u8>,pub state_file:(String,String),pub region_file:(String,String)}
 fn allocate(defs:&loader::Definitions)->Result<(u32,u32),String>{
  let max=defs.values().map(|p|p.id).max().ok_or("No definitions")?;
  let id=max.checked_add(1).ok_or("Province ID overflow")?;
@@ -112,7 +115,7 @@ fn create_new(path:&Path,bytes:&[u8])->Result<(),String>{
  let mut f=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
  f.write_all(bytes).and_then(|_|f.sync_all()).map_err(|e|e.to_string())
 }
-fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)->Result<CreatedProvince,String>{
+pub(crate) fn prepare(root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)->Result<PreparedSplit,String>{
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let csv=String::from_utf8(read_native(&root,&root.join("map/definition.csv"),16*1024*1024)?).map_err(|e|e.to_string())?;
  let bytes=read_native(&root,&root.join("map/provinces.bmp"),64*1024*1024)?;
@@ -139,7 +142,17 @@ fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)
  if verified.ids.len()!=map.ids.len()||verified.ids.iter().enumerate().any(|(i,&p)|p!=if selected.contains(&i){id}else{map.ids[i]}){return Err("BMP round-trip mismatch".into());}
  let (state_path,state_text)=membership_file(&root,"history/states","state",source,id,state)?;
  let (region_path,region_text)=membership_file(&root,"map/strategicregions","strategic_region",source,id,region)?;
- let dir=crate::vanilla_loader::output_dir(data,&root,"exports")?;
+ Ok(PreparedSplit{plan:SplitPlan{id,rgb:format!("#{rgb:06x}"),terrain:terrain.into(),continent:continent.into(),source,state,region,rect:rect.clone()},csv:modified,bmp,state_file:(state_path,state_text),region_file:(region_path,region_text)})
+}
+#[tauri::command]
+pub async fn plan_new_province(source:u32,state:u32,region:u32,rect:SplitRect)->Result<SplitPlan,String>{
+ tauri::async_runtime::spawn_blocking(move||{let (_,root)=crate::vanilla_loader::export_roots()?;Ok(prepare(&root,source,state,region,&rect)?.plan)}).await.map_err(|e|e.to_string())?
+}
+fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)->Result<CreatedProvince,String>{
+ let prepared=prepare(root,source,state,region,rect)?;
+ let id=prepared.plan.id;let rgb=prepared.plan.rgb;let pixels=rect.width*rect.height;
+ let modified=prepared.csv;let bmp=prepared.bmp;let (state_path,state_text)=prepared.state_file;let (region_path,region_text)=prepared.region_file;
+ let dir=crate::vanilla_loader::output_dir(data,root,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_province_split_{}_{stamp}",std::process::id());let package=dir.join(&slug);
  fs::create_dir(&package).map_err(|e|e.to_string())?;
@@ -152,7 +165,7 @@ fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)
   let descriptor=format!("name=\"HOI4 Province Split {id}\"\ntags={{\n\t\"Map\"\n}}\n");
   create_new(&mod_dir.join("descriptor.mod"),descriptor.as_bytes())?;
   create_new(&package.join(format!("{slug}.mod")),format!("{descriptor}path=\"mod/{slug}\"\n").as_bytes())?;
-  Ok(CreatedProvince{id,rgb:format!("#{rgb:06x}"),pixels:pixels.len(),path:package.to_string_lossy().into_owned()})
+  Ok(CreatedProvince{id,rgb,pixels,path:package.to_string_lossy().into_owned()})
  })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
 }
 #[tauri::command]

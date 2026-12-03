@@ -46,7 +46,7 @@ void main(){if(layer<0)discard;if(layer==7&&mod(phase,7.)>=4.)discard;
 }`;
 export class GpuMap {
  private gl:WebGL2RenderingContext;private fillProgram:WebGLProgram;private lineProgram:WebGLProgram;
- private fills:DrawBatch[];private lines:DrawBatch[];private selection:WebGLVertexArrayObject;private selectionBuffer:WebGLBuffer;
+ private fills:DrawBatch[];private lines:DrawBatch[];private selection:WebGLVertexArrayObject;private selectionBuffer:WebGLBuffer;private selectionCorners:WebGLBuffer;
  private texture:WebGLTexture;private pixels:Uint8Array;private ids:number[];private slots=new Map<number,number>();private hovered=new Set<number>();
  private uniforms=new Map<WebGLProgram,Map<string,WebGLUniformLocation|null>>();
  readonly rendererInfo:string;submittedRects=0;submittedEdges=0;
@@ -62,12 +62,18 @@ export class GpuMap {
   this.rectangles=data.length/5;this.edges=edges.length/6;
   this.fills=batchInstances(new Float32Array(data),'fill').map(b=>({...b,...this.buffer(b.data,5,1)}));
   this.lines=batchInstances(edges,'edge').map(b=>({...b,...this.buffer(b.data,6,2)}));
-  const selection=this.buffer(new Float32Array(0),6,2);this.selection=selection.vao;this.selectionBuffer=selection.buffer;
+  const selection=this.buffer(new Float32Array(0),6,2);this.selection=selection.vao;this.selectionBuffer=selection.buffer;this.selectionCorners=selection.corners;
   this.paletteHeight=Math.max(1,Math.ceil(provinces.length/1024));if(Math.max(1024,this.paletteHeight)>gl.getParameter(gl.MAX_TEXTURE_SIZE))throw Error('Palette too large');
   this.pixels=new Uint8Array(1024*this.paletteHeight*4);this.texture=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1024,this.paletteHeight,0,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.067,.106,.137,1);if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL buffer initialization failed');this.buildMs=performance.now()-start;
  }
  private buffer(data:Float32Array,stride:number,extra:number){const gl=this.gl,vao=gl.createVertexArray()!,buffer=gl.createBuffer()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,extra,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}const corners=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,corners);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,0);gl.bindVertexArray(null);return {vao,buffer,corners};}
+ dispose(){
+  const gl=this.gl;
+  for(const b of [...this.fills,...this.lines]){gl.deleteVertexArray(b.vao);gl.deleteBuffer(b.buffer);gl.deleteBuffer(b.corners);}
+  gl.deleteVertexArray(this.selection);gl.deleteBuffer(this.selectionBuffer);gl.deleteBuffer(this.selectionCorners);
+  gl.deleteTexture(this.texture);gl.deleteProgram(this.fillProgram);gl.deleteProgram(this.lineProgram);
+ }
  replaceGeometry(provinces:Province[],edges:Float32Array){
   if(provinces.length!==this.ids.length||provinces.some((p,i)=>p.id!==this.ids[i]))throw Error('Province identity changed');
   const gl=this.gl,data:number[]=[],next:DrawBatch[]=[];
