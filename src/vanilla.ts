@@ -1,4 +1,4 @@
-import {patchInitialReferences,referenceDraft,type RefDraft,type RefChange} from './country-initial-refs';
+import {patchInitialReferences,referenceDraft,isOob,type RefDraft,type RefChange} from './country-initial-refs';
 import {popularityEntries} from './country-popularity';
 import {patchPolitics,politicsDraft,politicsValue,type PoliticsDraft,type PoliticsChange} from './country-politics';
 import {planTerritory,type TerritoryAction} from './country-territory';
@@ -1471,7 +1471,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
-  for(const d of countryReferenceDrafts)for(const c of d.changes)lines.push(d.path+' · '+c.kind+' · '+(c.enabled?'+ ':'− ')+c.key);
+  for(const d of countryReferenceDrafts)for(const c of d.changes)lines.push(d.path+' · '+c.kind+' · '+(isOob(c.kind)?'→ ':c.enabled?'+ ':'− ')+c.key);
   for(const d of countryPoliticsDrafts)for(const c of d.changes)lines.push(d.path+' · '+d.tag+' · '+c.field+' → '+c.value);
   for(const d of countryFlagDrafts)lines.push('gfx/flags/'+d.stem+'.tga · 82×52 / 41×26 / 10×7');
   for(const d of countryCultureDrafts)for(const c of d.changes)lines.push(d.path+' · '+d.tag+' · '+c.field+' → '+c.value);

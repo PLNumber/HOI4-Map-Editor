@@ -589,12 +589,40 @@ fn reference_children(raw:&str)->Result<Vec<(&str,&str)>,String>{
  }}
  if depth!=0{return Err("Unbalanced definition".into());}Ok(out)
 }
+fn oob_field(kind:&str)->bool{matches!(kind,"oob"|"set_oob"|"set_naval_oob"|"set_air_oob")}
+fn oob_id(key:&str)->bool{reference_id(key)&&key!="."&&key!=".."}
+fn oob_catalog(source:&Path)->Result<HashSet<String>,String>{
+ let requested=source.join("history/units");
+ let folder=fs::canonicalize(&requested).map_err(|e|e.to_string())?;
+ if !folder.starts_with(source)||fs::symlink_metadata(&requested).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid OOB directory".into());}
+ let mut names:BTreeMap<String,Option<String>>=BTreeMap::new();
+ for entry in fs::read_dir(&folder).map_err(|e|e.to_string())?{
+  let entry=entry.map_err(|e|e.to_string())?;if !entry.file_type().map_err(|e|e.to_string())?.is_file(){continue;}
+  let name=entry.file_name();let Some(key)=name.to_str().and_then(|s|s.strip_suffix(".txt"))else{continue;};
+  if !oob_id(key){continue;}let folded=key.to_ascii_lowercase();
+  if names.contains_key(&folded){names.insert(folded,None);}else{names.insert(folded,Some(key.to_owned()));}
+ }
+ Ok(names.into_values().flatten().collect())
+}
+fn direct_recruits(raw:&str)->Result<BTreeMap<String,(usize,usize)>,String>{
+ let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
+ let mut depth=0usize;let mut found=BTreeMap::new();
+ for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
+  "{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced country script")?,
+  "recruit_character" if depth==0&&i.checked_sub(1).and_then(token)!=Some("=")=>{
+   let key=token(i+2).ok_or("Missing character reference")?;
+   if token(i+1)!=Some("=")||!reference_id(key)||token(i+3)==Some("{")||found.insert(key.to_owned(),(a,ts[i+2].1)).is_some(){return Err("Unsupported or duplicate direct recruitment".into());}
+  },_=>{}
+ }}
+ if depth!=0{return Err("Unbalanced country script".into());}Ok(found)
+}
 fn initial_reference_catalog(source:&Path,kind:&str)->Result<HashSet<String>,String>{
- let (folder,root)=match kind{"set_technology"=>("common/technologies","technologies"),"add_ideas"=>("common/ideas","ideas"),_=>return Err("Invalid reference kind".into())};
+ if oob_field(kind){return oob_catalog(source);}
+ let (folder,root)=match kind{"set_technology"=>("common/technologies","technologies"),"add_ideas"=>("common/ideas","ideas"),"recruit_character"=>("common/characters","characters"),_=>return Err("Invalid reference kind".into())};
  let files=flat_country_texts(source,folder)?;let mut counts:BTreeMap<String,usize>=BTreeMap::new();
  for raw in files.values(){let Some((a,b))=direct_plain_block(raw,root)? else{continue;};
   for(key,body)in reference_children(&raw[a..b])?{
-   if kind=="set_technology"{*counts.entry(key.to_owned()).or_default()+=1;}
+   if kind=="set_technology"||kind=="recruit_character"{*counts.entry(key.to_owned()).or_default()+=1;}
    else{for(key,_)in reference_children(body)?{*counts.entry(key.to_owned()).or_default()+=1;}}
   }
  }
@@ -604,7 +632,24 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
  let mut next=raw.to_owned();let mut seen=HashSet::new();
  if changes.is_empty()||changes.len()>2000{return Err("Invalid reference change count".into());}
  for c in changes{
-  if !matches!(c.kind.as_str(),"set_technology"|"add_ideas")||!reference_id(&c.key)||!seen.insert((c.kind.clone(),c.key.clone())){return Err("Invalid or duplicate reference edit".into());}
+  let is_oob=oob_field(&c.kind);
+  if (!is_oob&&!matches!(c.kind.as_str(),"set_technology"|"add_ideas"|"recruit_character"))||!reference_id(&c.key)||!seen.insert((c.kind.clone(),if is_oob{String::new()}else{c.key.clone()})){return Err("Invalid or duplicate reference edit".into());}
+  if is_oob{
+   let(a,b)=country_scalar_span(&next,&c.kind)?.ok_or("Existing unique direct OOB required")?;
+   let v=&next[a..b];let quoted=v.starts_with('"');let old=if quoted{v.strip_prefix('"').and_then(|s|s.strip_suffix('"')).ok_or("Unsupported OOB reference")?}else{v};
+   if !c.enabled||!oob_id(old)||!oob_id(&c.key)||old==c.key{return Err("OOB replacement requires another file".into());}
+   let replacement=if quoted{format!("\"{}\"",c.key)}else{c.key.clone()};next.replace_range(a..b,&replacement);continue;
+  }
+  if c.kind=="recruit_character"{
+   let nodes=direct_recruits(&next)?;
+   if c.enabled{
+    if nodes.contains_key(&c.key){return Err("Character already recruited".into());}
+    let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};next.push_str(&format!("{nl}recruit_character = {}{nl}",c.key));
+   }else{
+    let &(a,b)=nodes.get(&c.key).ok_or("Missing direct recruitment")?;if next[a..b].contains('#'){return Err("Recruit has embedded comment".into());}next.replace_range(a..b,"");
+   }
+   continue;
+  }
   let(start,end)=direct_plain_block(&next,&c.kind)?.ok_or("Existing direct reference block required")?;
   let body=&next[start..end];let ts=crate::province_create::spans(body)?;
   let stride=if c.kind=="set_technology"{3}else{1};
@@ -906,6 +951,15 @@ mod tests{
   assert_eq!(patch_country_references(&raw.replace("capital=1","capital=2"),&changes).unwrap(),expected.replace("capital=1","capital=2"));
   assert!(patch_country_references(&format!("{raw}set_technology={{new=1}}"),&changes).is_err());
   assert!(patch_country_references("set_technology={old # keep\n=1}",&[CountryReferenceChange{kind:"set_technology".into(),key:"old".into(),enabled:false}]).is_err());
+ }
+ #[test]fn military_reference_spans_and_catalog(){
+  let raw="\u{feff}capital=1\r\nset_naval_oob = \"AAA_navy\" # keep\r\nrecruit_character = AAA_a\r\nif={ recruit_character=AAA_b set_naval_oob=\"later\" }\r\n";
+  let edits=vec![CountryReferenceChange{kind:"set_naval_oob".into(),key:"AAA_other".into(),enabled:true},CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_c".into(),enabled:true},CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_a".into(),enabled:false}];
+  let expected=raw.replace("AAA_navy","AAA_other").replace("recruit_character = AAA_a","")+"\r\nrecruit_character = AAA_c\r\n";
+  assert_eq!(patch_country_references(raw,&edits).unwrap(),expected);
+  assert!(patch_country_references(&format!("{raw}recruit_character=AAA_a"),&edits).is_err());
+  assert!(patch_country_references(raw,&[CountryReferenceChange{kind:"set_naval_oob".into(),key:"AAA_other".into(),enabled:false}]).is_err());
+  assert!(patch_country_references("recruit_character # keep\n= AAA_a",&[CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_a".into(),enabled:false}]).is_err());
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

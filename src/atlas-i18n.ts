@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Initial references":"초기 참조 설정",
+ "Recruit characters":"인물 모집",
+ "OOB (legacy)":"OOB (기존 명령)",
+ "Land OOB":"육군 OOB",
+ "Naval OOB":"해군 OOB",
+ "Air OOB":"공군 OOB",
+ "Replace OOB reference":"군사 배치 파일 변경",
+ "Direct references only. Review prerequisites, law conflicts, character ownership, unit compatibility and effect order separately.":"직접 참조만 편집합니다. 선행 조건, 법률 충돌, 인물 소속, 부대 호환성 및 효과 실행 순서는 별도로 검토하세요.",
  "Initial technologies and ideas":"초기 기술 및 아이디어",
  "Reference type":"참조 종류",
  "Technologies":"기술",

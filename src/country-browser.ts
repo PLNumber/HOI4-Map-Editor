@@ -1,4 +1,4 @@
-import {referenceCatalog,initialReferences,type RefKind,type RefChange} from './country-initial-refs.ts';
+import {referenceCatalog,initialReferences,oobCatalog,isOob,type RefKind,type RefChange} from './country-initial-refs.ts';
 import {popularityEntries,popularityUnits} from './country-popularity.ts';
 import {INITIAL_FIELDS,POLITICS_FIELDS,ideologyCatalog,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
 import {countryTerritoryPanel,type TerritoryRow} from './country-territory-panel.ts';
@@ -54,16 +54,16 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const politicsMessage=document.createElement('p');politicsMessage.setAttribute('role','status');
  politicsForm.append(politicsLegend,loadIdeologies,politicsField,politicsText,politicsChoice,popularityBox,applyPolitics,politicsMessage);
  const refsForm=document.createElement('fieldset');refsForm.hidden=true;
- const refsLegend=document.createElement('legend');refsLegend.textContent=options.label('Initial technologies and ideas');
+ const refsLegend=document.createElement('legend');refsLegend.textContent=options.label('Initial references');
  const refKind=document.createElement('select');refKind.setAttribute('aria-label',options.label('Reference type'));
- for(const [value,label] of [['set_technology','Technologies'],['add_ideas','Ideas and laws']]){const o=document.createElement('option');o.value=value;o.textContent=options.label(label);refKind.append(o);}
+ for(const [value,label] of [['set_technology','Technologies'],['add_ideas','Ideas and laws'],['recruit_character','Recruit characters'],['oob','OOB (legacy)'],['set_oob','Land OOB'],['set_naval_oob','Naval OOB'],['set_air_oob','Air OOB']]){const o=document.createElement('option');o.value=value;o.textContent=options.label(label);refKind.append(o);}
  const loadRefs=document.createElement('button');loadRefs.type='button';loadRefs.textContent=options.label('Load definitions');
  const refSearch=document.createElement('input');refSearch.placeholder=options.label('Search reference ID');refSearch.setAttribute('aria-label',refSearch.placeholder);
  const refList=document.createElement('select');refList.size=8;refList.style.width='100%';refList.setAttribute('aria-label',options.label('Available references'));
  const refAdd=document.createElement('button');refAdd.type='button';refAdd.textContent=options.label('Add initial reference');
  const refRemove=document.createElement('button');refRemove.type='button';refRemove.textContent=options.label('Remove initial reference');
  const refNote=document.createElement('p');refNote.setAttribute('role','status');
- const refWarning=document.createElement('p');refWarning.textContent=options.label('Direct grants only. Review prerequisites, law conflicts and later effects separately.');
+ const refWarning=document.createElement('p');refWarning.textContent=options.label('Direct references only. Review prerequisites, law conflicts, character ownership, unit compatibility and effect order separately.');
  refsForm.append(refsLegend,refKind,loadRefs,refSearch,refList,refAdd,refRemove,refNote,refWarning);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
@@ -155,21 +155,21 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  });
  let refTarget:{entry:CountryEntry;raw:string}|undefined,refRequest=0,loadedRefs:Map<string,string>|undefined,currentRefs=new Set<string>();
  const refCatalogs=new Map<RefKind,Map<string,string>>();
- function refButtons(){const key=refList.value,ready=!!key&&!!loadedRefs&&!!refTarget&&options.editable();refAdd.disabled=!ready||currentRefs.has(key);refRemove.disabled=!ready||!currentRefs.has(key);}
+ function refButtons(){const key=refList.value,ready=!!key&&!!loadedRefs&&!!refTarget&&options.editable();const oob=isOob(refKind.value as RefKind);refAdd.textContent=options.label(oob?'Replace OOB reference':'Add initial reference');refRemove.hidden=oob;refAdd.disabled=!ready||currentRefs.has(key);refRemove.disabled=oob||!ready||!currentRefs.has(key);}
  function renderRefs(){refList.replaceChildren();const q=refSearch.value.trim().toLowerCase();if(loadedRefs){const ordered=[...loadedRefs].filter(([key,group])=>!q||(key+' '+group).toLowerCase().includes(q)).sort(([a],[b])=>Number(currentRefs.has(b))-Number(currentRefs.has(a))||a.localeCompare(b));for(const [key,group] of ordered){const o=document.createElement('option');o.value=key;o.textContent=(currentRefs.has(key)?'✓ ':'')+key+' · '+group;refList.append(o);}}
   refButtons();}
  function resetRefs(){refRequest++;refTarget=undefined;loadedRefs=undefined;currentRefs.clear();refsForm.hidden=true;refSearch.value='';refList.replaceChildren();loadRefs.disabled=false;refNote.textContent='';refButtons();}
- function useRefs(catalog:Map<string,string>){if(!refTarget)return;try{currentRefs=new Set(initialReferences(refTarget.raw,refKind.value as RefKind));loadedRefs=catalog;refNote.textContent=currentRefs.size+' '+options.label('direct references')+' · '+catalog.size+' '+options.label('known definitions');renderRefs();}catch(err){loadedRefs=undefined;currentRefs.clear();renderRefs();refNote.textContent=String(err);}}
+ function useRefs(catalog:Map<string,string>){if(!refTarget)return;try{currentRefs=new Set(initialReferences(refTarget.raw,refKind.value as RefKind));loadedRefs=catalog;refNote.textContent=currentRefs.size+' '+options.label('direct references')+' · '+catalog.size+' '+options.label('known definitions')+(isOob(refKind.value as RefKind)?' · '+[...currentRefs].join(', '):'');renderRefs();}catch(err){loadedRefs=undefined;currentRefs.clear();renderRefs();refNote.textContent=String(err);}}
  refKind.addEventListener('change',()=>{refRequest++;loadedRefs=undefined;currentRefs.clear();loadRefs.disabled=false;refNote.textContent='';renderRefs();const cached=refCatalogs.get(refKind.value as RefKind);if(cached)useRefs(cached);});
  refSearch.addEventListener('input',renderRefs);refList.addEventListener('change',refButtons);
- loadRefs.addEventListener('click',async()=>{if(!refTarget||!options.editable())return;const id=++refRequest,kind=refKind.value as RefKind,folder=kind==='set_technology'?'common/technologies/':'common/ideas/';
+ loadRefs.addEventListener('click',async()=>{if(!refTarget||!options.editable())return;const id=++refRequest,kind=refKind.value as RefKind,folder=kind==='set_technology'?'common/technologies/':kind==='recruit_character'?'common/characters/':'common/ideas/';
   loadRefs.disabled=true;loadedRefs=undefined;renderRefs();refNote.textContent=options.label('Loading definitions…');
-  try{const paths=options.paths().filter(p=>p.startsWith(folder)&&p.toLowerCase().endsWith('.txt'));if(!paths.length||paths.length>1000||paths.some(p=>p.slice(folder.length).includes('/'))||new Set(paths.map(p=>p.toLowerCase())).size!==paths.length)throw Error('Flat unique definition inventory required');
+  try{if(isOob(kind)){const catalog=oobCatalog(options.paths());if(!catalog.size)throw Error('No unique flat OOB filenames');refCatalogs.set(kind,catalog);useRefs(catalog);return;}const paths=options.paths().filter(p=>p.startsWith(folder)&&p.toLowerCase().endsWith('.txt'));if(!paths.length||paths.length>1000||paths.some(p=>p.slice(folder.length).includes('/'))||new Set(paths.map(p=>p.toLowerCase())).size!==paths.length)throw Error('Flat unique definition inventory required');
    const raws:string[]=[];for(let i=0;i<paths.length;i+=12){const batch=await Promise.all(paths.slice(i,i+12).map(p=>options.readOriginal(p)));if(id!==refRequest||!dialog.open)return;raws.push(...batch);}
    const catalog=referenceCatalog(raws,kind);refCatalogs.set(kind,catalog);useRefs(catalog);
   }catch(err){if(id===refRequest)refNote.textContent=String(err);}finally{if(id===refRequest)loadRefs.disabled=false;}
  });
- function applyRef(enabled:boolean){if(!refTarget||!loadedRefs||!options.editable()||!catalogComplete)return;const key=refList.value;if(!loadedRefs.has(key)||currentRefs.has(key)===enabled)return;
+ function applyRef(enabled:boolean){if(!refTarget||!loadedRefs||!options.editable()||!catalogComplete)return;const key=refList.value;if(!loadedRefs.has(key)||currentRefs.has(key)===enabled||isOob(refKind.value as RefKind)&&!enabled)return;
   try{options.applyReference(refTarget.entry,refTarget.raw,{kind:refKind.value as RefKind,key,enabled},loadedRefs);void show();}catch(err){refNote.textContent=String(err);}
  }
  refAdd.addEventListener('click',()=>applyRef(true));refRemove.addEventListener('click',()=>applyRef(false));

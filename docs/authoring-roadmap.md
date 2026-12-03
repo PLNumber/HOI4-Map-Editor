@@ -126,3 +126,6 @@ Existing direct research slots, convoys, set/add political power, manpower delta
 
 ## I7b — initial technology/idea grants
 Unique native flat technology and idea definitions, per-category IDs, existing direct grant block add/remove, safe spans, session journal, combined country history output. Law replacement semantics, prerequisite validation, repeated/conditional grants and new blocks remain pending. Next I7c OOB and character references, I7d dated history; full build and engine verification pending.
+
+## I7c — initial OOB and character references
+Existing direct OOB scalar replacement against unique flat unit filenames; direct character recruitment add/remove against unique character definitions. Existing session journal and composed native history output. New recruitment appends to EOF; no branch/type validation, automatic transfer, conditional editing or unit/character creation. Next I7d dated country history, then I8 country lifecycle. Full Windows/game testing pending.
