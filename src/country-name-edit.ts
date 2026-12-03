@@ -2,7 +2,7 @@ export type CountryNameSlot={key:string;value:string;line:number};
 export type CountryNameEdit={tag:string;language:string;path:string;key:string;original:string;value:string};
 export const NAME_LANGUAGES=['english','korean','japanese','simp_chinese','german','french','spanish','russian','polish','braz_por'] as const;
 export function countryNameLanguage(path:string):string|undefined{
- return NAME_LANGUAGES.find(l=>{const prefix='localisation/'+l+'/';if(!path.startsWith(prefix))return false;const parts=path.slice(prefix.length).split('/');if(parts.some(p=>!p||p==='.'||p==='..'||/[\\:\u0000]/.test(p)))return false;const name=parts[parts.length-1];return ['countries','country_names'].some(stem=>name===stem+'_l_'+l+'.yml'||name.endsWith('_'+stem+'_l_'+l+'.yml'));});
+ return NAME_LANGUAGES.find(l=>{const prefix='localisation/'+l+'/';if(!path.startsWith(prefix))return false;const parts=path.slice(prefix.length).split('/');if(parts.some(p=>!p||p==='.'||p==='..'||/[\\:\u0000]/.test(p)))return false;const name=parts[parts.length-1];return ['countries','country_names','parties','party_names'].some(stem=>name===stem+'_l_'+l+'.yml'||name.endsWith('_'+stem+'_l_'+l+'.yml'));});
 }
 export function plainCountryName(s:string):boolean{return s===s.trim()&&[...s].length>0&&[...s].length<=160&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);}
 export function countryNameSlots(raw:string,tag:string,language:string):CountryNameSlot[]{

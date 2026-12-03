@@ -117,3 +117,6 @@ Map inspector selection basket and country-level state list/search/filter, direc
 
 ## I6a — initial politics scalar fields
 Observed ideology groups, existing ruling party/election enable and frequency/stability/war support fields; session journal and combined capital/politics native history export. Existing direct fields only. Next I6b popularity allocation and party names/election dates, then I7 country history. No full Windows/game verification yet.
+
+## I6b — popularity, election dates and party names
+Edit existing unique direct popularity allocations with exact 100% total, four fractional digits and unchanged existing ideology keys; last election date validation, existing plain party localisation keys from parties/party_names sources. Reuse politics journal and capital/history export, independent native reconstruction. New/missing ideology allocations, scripted party effects and new localisation remain pending. Next I7 national history and initial settings; full Windows/game validation pending.

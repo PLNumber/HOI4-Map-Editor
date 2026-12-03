@@ -335,7 +335,7 @@ fn country_name_path(path:&str,lang:&str)->bool{
  let prefix=format!("localisation/{lang}/");
  if !path.starts_with(&prefix){return false;}
  let name=path.rsplit('/').next().unwrap_or("");
- ["countries","country_names"].iter().any(|stem|{let suffix=format!("{stem}_l_{lang}.yml");name==suffix||name.ends_with(&format!("_{suffix}"))})
+ ["countries","country_names","parties","party_names"].iter().any(|stem|{let suffix=format!("{stem}_l_{lang}.yml");name==suffix||name.ends_with(&format!("_{suffix}"))})
 }
 fn country_loc_value<'a>(raw:&'a str,lang:&str,key:&str)->Result<Option<&'a str>,String>{
  let raw=raw.trim_start_matches('\u{feff}');
@@ -466,8 +466,53 @@ fn ideology_groups(source:&Path)->Result<HashSet<String>,String>{
  }
  Ok(counts.into_iter().filter(|(_,n)|*n==1).map(|(k,_)|k).collect())
 }
+fn election_date_valid(value:&str)->bool{
+ let s=if value.starts_with('"'){match value.strip_prefix('"').and_then(|s|s.strip_suffix('"')){Some(s)=>s,None=>return false}}else{value};
+ let fields:Vec<&str>=s.split('.').collect();
+ if fields.len()!=3||fields[0].len()>4||fields[1].len()>2||fields[2].len()>2||fields.iter().any(|s|s.is_empty()||!s.bytes().all(|b|b.is_ascii_digit())){return false;}
+ let (Ok(y),Ok(m),Ok(d))=(fields[0].parse::<u32>(),fields[1].parse::<usize>(),fields[2].parse::<u32>())else{return false;};
+ let leap=y%4==0&&(y%100!=0||y%400==0);
+ let days=[31,if leap{29}else{28},31,30,31,30,31,31,30,31,30,31];
+ y>0&&(1..=12).contains(&m)&&d>=1&&d<=days[m-1]
+}
+fn popularity_units(v:&str)->Option<u32>{
+ let (whole,fraction)=v.split_once('.').unwrap_or((v,""));
+ if whole.len()>3||fraction.len()>4||(!v.contains('.')&&whole.is_empty())||(v.contains('.')&&fraction.is_empty())||!whole.bytes().all(|b|b.is_ascii_digit())||!fraction.bytes().all(|b|b.is_ascii_digit()){return None;}
+ let w=if whole.is_empty(){0}else{whole.parse::<u32>().ok()?};
+ let f=if fraction.is_empty(){0}else{fraction.parse::<u32>().ok()?*10u32.pow((4-fraction.len()) as u32)};
+ let n=w*10000+f;(n<=1000000).then_some(n)
+}
+fn popularity_values<'a>(value:&'a str,ideologies:&HashSet<String>)->Result<Vec<(&'a str,&'a str)>,String>{
+ if value.is_empty()||value.len()>32000{return Err("Invalid popularity allocation".into());}
+ let mut entries=Vec::new();let mut seen=HashSet::new();let mut total=0u32;
+ for pair in value.split(','){
+  let(k,v)=pair.split_once('=').ok_or("Invalid popularity entry")?;
+  if !political_identifier(k)||!ideologies.contains(k)||!seen.insert(k)||entries.len()>=200{return Err("Unknown or duplicate popularity key".into());}
+  total=total.checked_add(popularity_units(v).ok_or("Invalid popularity value")?).ok_or("Popularity overflow")?;
+  entries.push((k,v));
+ }
+ if total!=1000000{return Err("Popularity must total exactly 100 percent".into());}
+ Ok(entries)
+}
+fn patch_country_popularity(raw:&str,value:&str,ideologies:&HashSet<String>)->Result<String,String>{
+ let desired=popularity_values(value,ideologies)?;
+ let(start,end)=direct_plain_block(raw,"set_popularities")?.ok_or("Existing popularity block required")?;
+ let body=&raw[start..end];let ts=crate::province_create::spans(body)?;
+ if ts.len()!=desired.len()*3{return Err("Popularity keys must remain unchanged".into());}
+ let mut old_total=0u32;let mut patches=Vec::new();
+ for (i,(key,value)) in desired.iter().enumerate(){
+  let(ka,kb)=ts[i*3];let(oa,ob)=ts[i*3+1];let(va,vb)=ts[i*3+2];
+  if &body[ka..kb]!=*key||&body[oa..ob]!="="{return Err("Popularity keys or order changed".into());}
+  let old=&body[va..vb];old_total=old_total.checked_add(popularity_units(old).ok_or("Unsupported original popularity")?).ok_or("Popularity overflow")?;
+  if old!=*value{patches.push((start+va,start+vb,*value));}
+ }
+ if old_total!=1000000||patches.is_empty(){return Err("Original popularity must total 100; changes must be nonempty".into());}
+ let mut next=raw.to_owned();for(a,b,v)in patches.into_iter().rev(){next.replace_range(a..b,v);}Ok(next)
+}
 fn valid_politics(field:&str,v:&str,ideologies:&HashSet<String>)->bool{
  match field{
+  "last_election"=>election_date_valid(v),
+  "set_popularities"=>popularity_values(v,ideologies).is_ok(),
   "ruling_party"=>political_identifier(v)&&ideologies.contains(v),
   "elections_allowed"=>matches!(v,"yes"|"no"),
   "election_frequency"=>!v.is_empty()&&v.len()<=4&&v.bytes().all(|b|b.is_ascii_digit())&&v.parse::<u32>().is_ok_and(|n|(1..=1200).contains(&n)),
@@ -479,9 +524,10 @@ fn valid_politics(field:&str,v:&str,ideologies:&HashSet<String>)->bool{
 }
 fn patch_country_politics(raw:&str,changes:&[CountryPoliticsChange],ideologies:&HashSet<String>)->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
- if changes.is_empty()||changes.len()>5{return Err("Invalid politics change count".into());}
+ if changes.is_empty()||changes.len()>7{return Err("Invalid politics change count".into());}
  for c in changes{
   if !seen.insert(c.field.clone())||!valid_politics(&c.field,&c.value,ideologies){return Err("Invalid politics change".into());}
+  if c.field=="set_popularities"{next=patch_country_popularity(&next,&c.value,ideologies)?;continue;}
   let(a,b)=if matches!(c.field.as_str(),"set_stability"|"set_war_support"){country_scalar_span(&next,&c.field)?.ok_or("Existing direct political field required")?}else{
    let(start,end)=direct_plain_block(&next,"set_politics")?.ok_or("Existing politics block required")?;
    let(a,b)=country_scalar_span(&next[start..end],&c.field)?.ok_or("Existing direct political field required")?;(start+a,start+b)
@@ -745,6 +791,18 @@ mod tests{
   assert_eq!(patch_country_politics(&raw.replace("capital=1","capital=2"),&changes,&ideologies).unwrap(),expected.replace("capital=1","capital=2"));
   assert!(patch_country_politics(&format!("{raw}\nset_stability=0.2"),&changes,&ideologies).is_err());
   assert!(patch_country_politics(raw,&[CountryPoliticsChange{field:"set_stability".into(),value:"1.5".into()}],&ideologies).is_err());
+ }
+ #[test]fn popularity_and_election_dates_preserve_native_source(){
+  let raw="\u{feff}set_politics={last_election=\"1933.3.5\"}\r\nset_popularities={custom=27.5 # keep\r\n other=72.5 third=0}\r\n1939.1.1={set_popularities={custom=100}}\r\n";
+  let ideologies=HashSet::from(["custom".to_owned(),"other".to_owned(),"third".to_owned()]);
+  assert_eq!(popularity_units(".0001"),Some(1));assert_eq!(popularity_units("100.0001"),None);
+  assert!(popularity_values("custom=33.3333,other=33.3333,third=33.3334",&ideologies).is_ok());
+  assert!(popularity_values("custom=33.3333,other=33.3333,third=33.3333",&ideologies).is_err());
+  assert!(election_date_valid("\"2000.2.29\""));assert!(!election_date_valid("1900.2.29"));assert!(!election_date_valid("\"1933.3.5"));
+  let edits=vec![CountryPoliticsChange{field:"set_popularities".into(),value:"custom=40,other=60,third=0".into()},CountryPoliticsChange{field:"last_election".into(),value:"\"1936.1.1\"".into()}];
+  assert_eq!(patch_country_politics(raw,&edits,&ideologies).unwrap(),raw.replace("27.5 #","40 #").replace("72.5","60").replace("1933.3.5","1936.1.1"));
+  assert!(patch_country_popularity(raw,"other=50,custom=50,third=0",&ideologies).is_err());
+  assert!(patch_country_popularity(raw,"custom=100",&ideologies).is_err());
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

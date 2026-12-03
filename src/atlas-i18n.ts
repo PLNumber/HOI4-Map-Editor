@@ -1,5 +1,8 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "last_election":"마지막 선거일",
+ "set_popularities":"정당별 지지도 (%)",
+ "Total popularity":"전체 지지도",
  "Initial politics":"초기 정치 설정",
  "Load ideologies":"이념 불러오기",
  "Political field":"정치 항목",

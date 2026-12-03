@@ -1,3 +1,4 @@
+import {popularityEntries} from './country-popularity';
 import {patchPolitics,politicsDraft,politicsValue,type PoliticsDraft,type PoliticsChange} from './country-politics';
 import {planTerritory,type TerritoryAction} from './country-territory';
 import type {TerritoryRow} from './country-territory-panel';
@@ -404,6 +405,7 @@ function mount(b:Bundle,local:boolean){
   if(capital.original!==politics.original)throw Error('Conflicting country history baselines');
   const old=politicsValue(capital.modified,'ruling_party');
   const known=new Set([...(old?[old]:[]),...politics.changes.filter(c=>c.field==='ruling_party').map(c=>c.value)]);
+  for(const change of politics.changes)if(change.field==='set_popularities')for(const e of popularityEntries(change.value))known.add(e.key);
   return patchPolitics(capital.modified,politics.changes,known);
  }
  function applyCountryPolitics(entries:readonly EditReplacement<PoliticsDraft[]>[]){
