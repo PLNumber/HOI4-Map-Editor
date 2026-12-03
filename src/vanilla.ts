@@ -1,3 +1,4 @@
+import {mountCountryBrowser} from './country-browser';
 import { exactGrid, auditRivers, type RiverAudit, type Grid } from './spatial-audit';
 import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary,type RasterDraft } from './province-raster-edit';
 import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geometry';
@@ -184,6 +185,7 @@ function mount(b:Bundle,local:boolean){
  const buildingDefinitions=()=>buildingCatalogReady?catalog.get('Buildings')??[]:[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
+ mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:path=>invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t});
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);

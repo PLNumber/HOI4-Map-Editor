@@ -1,0 +1,15 @@
+# Country authoring research 07 — 2026-12-04
+
+## Scope and direct evidence
+Read selected text files from the private reference repository, not binaries or a running engine. TFR (3350890356) and TNO (2438003901): common/country_tags/00_countries.txt, common/countries/Germany.txt, common/countries/colors.txt and history/countries/GER - Germany.txt. No original excerpts or assets included here. Earlier vanilla inventory in research 02 counted country-history files and direct capital declarations; it did not establish engine semantics.
+
+- TFR uses quoted definition paths, including names with spaces. TNO has several distinct tags referring to the same definition file. Treat a tag assignment, the definition file, the per-tag history and the per-tag central color as distinct entities. Never assume definition paths are unique per tag. Expose sharing before editing; a per-tag change may require cloning and retargeting rather than modifying all owners.
+- TFR's sampled definition contains a plain three-component color and two culture fields; central colors have separate map and UI RGB assignments. TNO's sampled individual definition has culture fields but no color; its 2D culture identifier is tag-specific. Do not hardcode vanilla cultural groups, require both color sources, or infer precedence without verification.
+- Country histories contain a direct state-ID capital, conditional DLC-specific OOB, variables, repeated effects and character recruitment. TNO also uses custom scenario dates and doctrine effects. Direct fields are not resolved scenario values. Preserve unsupported history and nested blocks; do not execute scripts. History paths must be resolved by observed inventory with ambiguity reported; filename conventions are heuristics, not a complete engine loader.
+- Country name and ideology/cosmetic variants, flag sizes and formats, tags and dynamic tags, ideology definitions, character links, political effects, OOB, references and dependency-specific overrides need additional direct source and game tests before enabling their editors.
+
+## I1 implementation boundary
+Build catalog from inventoried tag files and known local paths, retain duplicate records and malformed-source diagnostics, identify shared definition files and ambiguous history paths. Local atlas gets a read-only country source browser; raw previews bounded. Capital and culture source-span patch functions are tested primitives, not enabled edit/export operations. No country mutations reach the atlas or native exporter in this slice. No dynamic-tag resolution, shared-definition cloning, all-language name resolution, or full custom-mod loading yet.
+
+## Next
+Implement project-aware typed file changes, country color and culture/capital native export with source equality, shared-definition safeguards, journal and map refresh; then country localisation, flags, politics/history and lifecycle. Build and run Windows/HOI4 before asserting compatibility. Full integrated IDE must track every modifiable data domain, with structured tools or a validated native-source/asset fallback and actual game validation.

@@ -93,3 +93,6 @@ Indexed terrain, height, river and tree BMP paint/restore/sample/rectangle (rive
 Existing building model types (including air/rocket/port if present), unit stack and weather marker rows, ambient object vectors and city-group density. Coordinate insertion from selected province; original topology only. Legacy absent files not generated, city raster/mesh and full 3D rendering remain follow-up. Next I country authoring.
 
 - H city raster and clickable local coordinate preview included; no mesh rendering or automatic model placement.
+
+## I1 — country catalog and inspection
+Country tags, shared definition paths, ambiguous history detection, lazy local native text browser, and conservative tested direct capital/culture patch primitives. Read-only UI; no country draft, journal or native export yet. Next I2: safe country file transactions and export for bounded fields, then name/color/flag, politics/history and lifecycle. Full modifiable-domain authoring remains the user acceptance goal; see research/07-country-authoring.md. H build and game validation remain pending.
