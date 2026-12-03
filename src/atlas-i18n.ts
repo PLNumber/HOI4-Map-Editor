@@ -106,7 +106,14 @@ const K:Record<string,string>={
  "Removed state file":"삭제된 주 파일",
  "Complete state folder replacement":"전체 주 폴더 대체",
  "Edit province definition":"프로빈스 정의 편집",
- "Changes land terrain and continent only. RGB, type, coast and map pixels stay unchanged. The terrain raster is not edited.":"육지 지형과 대륙만 변경합니다. RGB, 종류, 해안 여부와 지도 픽셀은 유지됩니다. 지형 래스터는 수정하지 않습니다."
+ "Changes land terrain and continent only. RGB, type, coast and map pixels stay unchanged. The terrain raster is not edited.":"육지 지형과 대륙만 변경합니다. RGB, 종류, 해안 여부와 지도 픽셀은 유지됩니다. 지형 래스터는 수정하지 않습니다.",
+ "Edit province pixels":"프로빈스 픽셀 편집",
+ "Paint inland boundary pixels into the selected province. The main atlas still shows original geometry; export includes the pixel draft. Review connectivity and placements in game.":"선택한 프로빈스에 내륙 경계 픽셀을 칠합니다. 메인 지도는 아직 원본 경계를 표시하며 출력에는 픽셀 수정이 포함됩니다. 연결성과 배치를 게임에서 검토하세요.",
+ "Province pixel preview":"프로빈스 픽셀 미리보기",
+ "Brush radius":"브러시 반경",
+ "Changed pixels":"변경 픽셀",
+ "Main atlas geometry is original until raster regeneration is implemented.":"래스터 재생성 구현 전까지 메인 지도는 원본 경계를 표시합니다.",
+ "Raster draft":"래스터 수정 초안"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

@@ -107,3 +107,6 @@
 
 ## Province definition authoring D1
 - Edit existing land province terrain and continent independently of state membership. Choices are observed native land values (including mod-specific values), optional continent list names; do not change ID/RGB/type/coast or terrain raster until dedicated topology operations. Shared chronological SessionJournal for distinct typed domains. Native export applies validated per-row edits against pinned source, preserves other columns/rows and original files; supports definition-only and combined packages. New terrain/continent definitions, water and topology changes remain future operations.
+
+## D2.1 restricted inland raster draft
+- Read original 24-bit BMP via verified exact grid; sparse per-pixel ID edits, bounded brush and shared session undo. Land-to-land inland changes only, no coast/exterior, no new/disappearing IDs. Native export validates original pixel identity and writes original BMP bytes with only edited BGR triples replaced, preserving headers and padding. The separate raster preview is authoritative for draft geometry; main atlas, area/river/elevation/adjacency overlays remain original until D2.2. Clearly label this limitation. Connectivity, placement, topology and game validation remain mandatory later; no claims of engine-safe geometry yet.

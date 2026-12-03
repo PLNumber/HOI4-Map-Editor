@@ -95,8 +95,8 @@ fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String
  if !pending.is_empty(){return Err("Missing province definition".into());}
  Ok(out)
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty())||changes.len()>5000||definition_changes.len()>50000{return Err("No changes or too many edits".into());}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty())||changes.len()>5000||definition_changes.len()>50000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -140,6 +140,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   if max==0||effective.len()!=max as usize{return Err("State IDs must be consecutive from 1".into());}
  }
  let definitions=if definition_changes.is_empty(){None}else{let p=fs::canonicalize(source.join("map/definition.csv")).map_err(|e|e.to_string())?;if !p.starts_with(&source)||!p.is_file(){return Err("Invalid definition source path".into());}let raw=fs::read_to_string(p).map_err(|e|e.to_string())?;Some(patch_definitions(&raw,&definition_changes)?)};
+ let raster=crate::province_raster::export_bytes(&source,&pixel_changes)?;
  let localisation=localisation_files(&source,&changes)?;
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
@@ -153,6 +154,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
    for (name,bytes) in &originals{create_file(&mod_dir.join("history/states").join(name),bytes)?;}
   }else{for c in &changes{if c.original!=c.modified{create_file(&mod_dir.join("history/states").join(filename(&c.source)?),c.modified.as_bytes())?;}}}
   if let Some(raw)=&definitions{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/definition.csv"),raw.as_bytes())?;}
+  if let Some(bytes)=&raster{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/provinces.bmp"),bytes)?;}
   for (lang,body) in &localisation{let folder=mod_dir.join("localisation").join(lang).join("replace");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;create_file(&folder.join(format!("{slug}_l_{lang}.yml")),body.as_bytes())?;}
   let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
   if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
@@ -164,8 +166,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default())})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default())})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -199,7 +201,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")],vec![]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![]).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![],vec![]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![]).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }

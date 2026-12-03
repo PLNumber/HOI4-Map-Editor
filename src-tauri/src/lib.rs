@@ -1,6 +1,7 @@
 mod environment;
 mod vanilla_sources;
 mod mod_export;
+mod province_raster;
 mod adjacency;
 mod vanilla_loader;
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/

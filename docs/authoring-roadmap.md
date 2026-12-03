@@ -61,3 +61,6 @@ Multi-province split with existing lifecycle journal; highest-ID state merge/rem
 
 ## D1.1 — province definition properties
 Existing land terrain and continent editing with dynamic observed values, mixed-domain undo/redo, map refresh and native definition.csv output. Original ID/RGB/kind/coast and raster unchanged. Next D2 pixel-edit buffer and BMP export with exact geometry regeneration; D3 new province identity and membership, D4 split/merge/delete, then dependent map data. New terrain/continent definitions and water conversions remain backlog. Breadth-first objective retained.
+
+## D2.1 — inland pixel draft
+Separate pixel crop editor and brush, sparse validated changes and shared undo, native provinces.bmp output alongside previous domains. Main atlas deliberately remains original geometry until D2.2 exact vector and interface regeneration; connectivity and placements still require review. Next D2.2 geometry integration, then D3 new province identity/membership and D4 split/merge/delete. No claim of full raster editing completion.
