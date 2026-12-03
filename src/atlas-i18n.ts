@@ -43,7 +43,13 @@ const K:Record<string,string>={
  "Building definitions unavailable. Reopen after source loading completes.":"건물 정의를 사용할 수 없습니다. 원본 로딩 완료 후 편집 창을 다시 여세요.",
  "Declared per-building caps only. Shared slots, technology, conditions and effective game limits are not evaluated. Province facilities are separate.":"건물별 선언 상한만 적용합니다. 공유 슬롯, 기술, 조건, 실제 게임의 건설 한도는 계산하지 않습니다. 프로빈스 시설은 별도입니다.",
  "Declared maximum":"정의상 최대 레벨",
- "Shared construction slots":"공유 건설 슬롯"
+ "Shared construction slots":"공유 건설 슬롯",
+ "Province facilities":"프로빈스 시설",
+ "Edit province facilities":"프로빈스 시설 편집",
+ "Declared state total":"정의상 주 전체 상한",
+ "Coastal province required":"해안 프로빈스 필요",
+ "Select a land province in this state.":"이 주에 속한 육지 프로빈스를 선택하세요.",
+ "Direct facility levels only. Coast and simple aggregate caps are checked. Transport, grouped caps, DLC facilities and model placement require separate editors.":"직접 시설 레벨만 편집합니다. 해안 조건과 단순 주 전체 상한을 검사합니다. 교통망, 그룹 제한, DLC 시설, 모델 배치는 별도 편집 대상입니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

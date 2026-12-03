@@ -28,3 +28,6 @@ Catalog-driven direct state resource quantities are the next bounded authoring o
 
 ## B2.2 — state buildings and complete coverage goal
 Direct scalar state building quantities, dynamic explicit state_max, shared-slot notice, tabbed editor, native state export. Province facilities are next; use province membership/type, declared province_max and relevant aggregate/coastal constraints. Do not treat shared-slot notices as engine simulation. Long term, track every native modifiable data domain with structured editor coverage and a validated raw source fallback, including countries, ideology, characters, national focus, events, decisions, ideas, military, technology, economy, AI, rules, audio, graphics, GUI and localisation. Map first; existing-mod folder import later. Unsupported structured values must be preserved, not hidden from the eventual coverage plan.
+
+## B2.3 — direct province facilities
+Selected land province facility tab, simple definition-driven per-province and aggregate caps, coastal validation, direct native state output. Separate network, grouped cap, DLC/special facilities and placement workflows remain pending. Next: state category/name and remaining state attributes; localisation output requires its own native export operation. Continue full modifiable-domain inventory and map-first implementation.
