@@ -16,3 +16,6 @@ Current increment implements pure in-memory text foundations only; not wired to 
 
 ## B1 — experimental base state editor
 First review branch connects only direct manpower and local_supplies updates and insertion, with explicit local_supplies removal. Manpower removal is blocked conservatively. Existing legacy fixed-catalog resource/infrastructure edit slots are not exposed. Desktop local vanilla only; manual bundles remain read-only. Reuse the existing state journal and native exporter, compare original and modified source, reject ambiguous or stale edits. ProjectFiles integration, persistence, dynamic catalogs, name/politics/history editing and structural edits remain pending. Whole-mod folder import is deferred; shared foundations remain reusable for later integrated IDE modules. Windows and HOI4 review required before promoting this branch.
+
+## B1.1 — connect game installation
+Direct read-only installation reference before expanding the state editor. First Load vanilla prompts for a directory; remember the valid selected path, allow change from startup screen, and store cache/export in OS application-local data. No full-mod import yet. Windows build, native picker and export verification remain required.

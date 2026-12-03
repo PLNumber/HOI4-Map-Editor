@@ -629,21 +629,34 @@ export function registerVanilla(){
  const translateStartup=staticTranslator(document.body);translateStartup(startLanguage);document.documentElement.lang=startLanguage;
  if(startup){startup.value=startLanguage;startup.addEventListener('change',()=>{startLanguage=startup.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',startLanguage);}catch{/* unavailable */}translateStartup(startLanguage);document.documentElement.lang=startLanguage;});}
  const status=document.getElementById('status');
- async function open(read:()=>Promise<string>,message:string,local=false){
-  if(busy)return;busy=true;auto!.disabled=true;input!.disabled=true;
+ const rootButton=document.getElementById('vanilla-root') as HTMLButtonElement|null;
+ const rootLabel=document.getElementById('vanilla-path');
+ let gameRoot:string|null=null;
+ const showRoot=()=>{if(rootLabel){rootLabel.hidden=!isTauri();rootLabel.textContent=gameRoot??tr(startLanguage,'No game folder connected');}if(rootButton)rootButton.hidden=!isTauri();};
+ startup?.addEventListener('change',showRoot);showRoot();
+ if(isTauri())void invoke<string|null>('get_vanilla_root').then(path=>{if(!busy){gameRoot=path;showRoot();}}).catch(()=>{});
+ async function open(read:()=>Promise<string|null>,message:string,local=false){
+  if(busy)return;busy=true;auto!.disabled=true;input!.disabled=true;if(rootButton)rootButton.disabled=true;
   if(status)status.textContent=tr(startLanguage,message);
-  try{const text=await read();const b=validate(JSON.parse(text));if(local&&b.blocked_pairs==null){try{b.blocked_pairs=await invoke<number[][]>('load_vanilla_adjacencies');validate(b);}catch(e){b.blocked_pairs=null;console.warn('Blocked province data not loaded',e);}}mount(b,local);}
+  try{const text=await read();if(text===null){if(status)status.textContent=tr(startLanguage,'Game folder selection cancelled');return;}const b=validate(JSON.parse(text));if(local&&b.blocked_pairs==null){try{b.blocked_pairs=await invoke<number[][]>('load_vanilla_adjacencies');validate(b);}catch(e){b.blocked_pairs=null;console.warn('Blocked province data not loaded',e);}}mount(b,local);}
   catch(e){if(status)status.textContent='Vanilla load failed: '+String(e);}
-  finally{busy=false;auto!.disabled=false;input!.disabled=false;}
+  finally{busy=false;auto!.disabled=false;input!.disabled=false;if(rootButton)rootButton.disabled=false;}
  }
- auto.addEventListener('click',()=>{
-  if(!isTauri()){input.click();return;}
+ function loadGame(choose:boolean){
+  if(!isTauri()){input!.click();return;}
   void open(async()=>{
+   let selected:string|null=null;
+   if(!choose){try{selected=await invoke<string|null>('get_vanilla_root');}catch{/* invalid settings: ask for a folder */}}
+   if(!selected)selected=await invoke<string|null>('select_vanilla_root');
+   if(!selected)return null;
+   gameRoot=selected;showRoot();
    const raw=await invoke<ArrayBuffer|number[]>('load_default_vanilla');
    const bytes=raw instanceof ArrayBuffer?new Uint8Array(raw):Uint8Array.from(raw);
    if(bytes.byteLength>200*1024*1024)throw Error('Bundle exceeds 200 MiB');
    return new TextDecoder().decode(bytes);
   },'Loading local vanilla map; generating cache if missing…',true);
- });
+ }
+ auto.addEventListener('click',()=>loadGame(false));
+ rootButton?.addEventListener('click',()=>loadGame(true));
  input.addEventListener('change',()=>{const file=input.files?.[0];input.value='';if(!file)return;void open(async()=>{if(file.size>200*1024*1024)throw Error('Bundle exceeds 200 MiB');return file.text();},'Loading vanilla bundle…');});
 }

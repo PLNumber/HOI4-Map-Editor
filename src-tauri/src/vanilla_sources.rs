@@ -51,7 +51,7 @@ fn safe_text(root:&Path,path:&str)->Result<String,String>{
  if bytes.len() as u64>MAX_TEXT{return Err("Text exceeds 16 MiB preview limit".into());}
  String::from_utf8(bytes).map_err(|_|"Source is not valid UTF-8; raw bytes preserved locally".into())
 }
-fn root()->Result<PathBuf,String>{Ok(crate::vanilla_loader::locate()?.join("vanilla"))}
+fn root()->Result<PathBuf,String>{crate::vanilla_loader::source_root()}
 #[tauri::command]
 pub async fn list_vanilla_sources()->Result<Inventory,String>{
  tauri::async_runtime::spawn_blocking(||inventory(&root()?)).await.map_err(|e|e.to_string())?

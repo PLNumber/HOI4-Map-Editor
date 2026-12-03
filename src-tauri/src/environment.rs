@@ -12,7 +12,7 @@ fn read_layer(root:&Path,layer:&str)->Result<Vec<u8>,String>{
 }
 #[tauri::command]
 pub async fn read_environment_layer(layer:String)->Result<tauri::ipc::Response,String>{
- tauri::async_runtime::spawn_blocking(move||read_layer(&crate::vanilla_loader::locate()?.join("vanilla"),&layer).map(tauri::ipc::Response::new)).await.map_err(|e|e.to_string())?
+ tauri::async_runtime::spawn_blocking(move||read_layer(&crate::vanilla_loader::source_root()?,&layer).map(tauri::ipc::Response::new)).await.map_err(|e|e.to_string())?
 }
 #[cfg(test)]
 mod tests{

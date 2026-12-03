@@ -12,11 +12,12 @@ fn create_file(path:&Path,bytes:&[u8])->Result<(),String>{
  let mut f=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
  f.write_all(bytes).and_then(|_|f.sync_all()).map_err(|e|e.to_string())
 }
-fn export(data:&Path,changes:Vec<StateChange>)->Result<String,String>{
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>)->Result<String,String>{
  if changes.is_empty()||changes.len()>5000{return Err("No changes or too many changed states".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
- let states=fs::canonicalize(root.join("vanilla/history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
- if !states.starts_with(&root){return Err("Source folder outside local-data".into());}
+ let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
+ let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
+ if !states.starts_with(&source){return Err("State folder outside game source".into());}
  let mut names=HashSet::new();let mut total=0usize;
  for c in &changes{
   let name=filename(&c.source)?;
@@ -28,9 +29,7 @@ fn export(data:&Path,changes:Vec<StateChange>)->Result<String,String>{
   if p.parent()!=Some(states.as_path())||!p.is_file(){return Err("Invalid original state path".into());}
   if fs::read(&p).map_err(|e|e.to_string())?!=c.original.as_bytes(){return Err(format!("Original source differs from loaded bundle: {name}. Reimport before exporting."));}
  }
- let dir=root.join("exports");fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
- let dir=fs::canonicalize(dir).map_err(|e|e.to_string())?;
- if dir.parent()!=Some(root.as_path()){return Err("Export directory outside local-data".into());}
+ let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_map_edit_{}_{stamp}",std::process::id());
  let package=dir.join(&slug);fs::create_dir(&package).map_err(|e|e.to_string())?;
@@ -48,7 +47,7 @@ fn export(data:&Path,changes:Vec<StateChange>)->Result<String,String>{
 }
 #[tauri::command]
 pub async fn export_state_changes(changes:Vec<StateChange>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||export(&crate::vanilla_loader::locate()?,changes))
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -58,9 +57,9 @@ mod tests{
  #[test]fn export_preserves_original_and_rejects_stale(){
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
-  let source=root.join("vanilla/history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10}").unwrap();
+  let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20}".into()};
-  assert!(export(&root,vec![change("stale")]).is_err());let p=PathBuf::from(export(&root,vec![change("state={id=1 manpower=10}")]).unwrap());
+  assert!(export(&data,&game,vec![change("stale")]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10}")]).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }

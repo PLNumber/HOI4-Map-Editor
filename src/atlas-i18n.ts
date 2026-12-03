@@ -22,7 +22,12 @@ const K:Record<string,string>={
  "Full source comparison":"전체 원본 비교",
  "Export changed state files":"변경된 주 파일 출력",
  "Create mod package":"모드 패키지 생성",
- "Exports experimental base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.":"실험적 주 기본값 변경만 출력합니다. 날짜별·조건부 역사는 변경하지 않습니다. 게임 모드 폴더에 복사하기 전 확인하세요."
+ "Exports experimental base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.":"실험적 주 기본값 변경만 출력합니다. 날짜별·조건부 역사는 변경하지 않습니다. 게임 모드 폴더에 복사하기 전 확인하세요.",
+ "Change game folder":"게임 폴더 변경",
+ "No game folder connected":"연결된 게임 폴더 없음",
+ "Game folder selection cancelled":"게임 폴더 선택 취소",
+ "Load vanilla to connect your Hearts of Iron IV installation, or open an existing JSON/SVG file.":"바닐라 불러오기로 HOI4 설치 폴더를 연결하거나 기존 JSON/SVG 파일을 여세요.",
+ "Game files are read-only. Edited files are exported separately.":"게임 원본은 읽기 전용이며 변경된 파일은 별도로 출력됩니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

@@ -60,3 +60,6 @@
 ## Integrated IDE direction (2026-12-03)
 - Long-term product: native HOI4 modding IDE for map, countries, ideology, characters, focus, events, decisions, military, economy, audio, assets, GUI, localisation and scripts. Current implementation remains map-only. Existing external whole-mod folder import and complex dependency UI are deferred until editor functionality exists. Keep shared models extensible and validate native outputs per bounded operation.
 - Experimental feature branches may connect individually unit-tested edit operations for Windows review; do not merge to main or claim game compatibility until the relevant build, GUI and native-output checks pass. Legacy fixed-catalog editor remains disabled.
+
+## B1.1 game source connection
+- First desktop Load vanilla opens a native folder picker when no valid saved installation exists. Store the selected path in application-local settings, never copy original game files into Git or require local-data/vanilla. Use a pinned loaded source session for inventory, environment and export. Cache by actual builder input content and explicit builder version; separate application data, source and output paths; do not delete prior user caches or projects. Manual JSON/SVG remains read-only. Never write to the selected game installation.
