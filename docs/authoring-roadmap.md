@@ -123,3 +123,6 @@ Edit existing unique direct popularity allocations with exact 100% total, four f
 
 ## I7a — initial country history numeric effects
 Existing direct research slots, convoys, set/add political power, manpower delta and three military experience deltas. Reuse politics draft/journal and combined native country history export, with separate initial-history field group. Conservative bounds; no engine-value simulation, no missing/repeated/scripted effects. Next I7b technology and idea references, I7c OOB/characters and I7d dated country history. Full Windows/game verification pending.
+
+## I7b — initial technology/idea grants
+Unique native flat technology and idea definitions, per-category IDs, existing direct grant block add/remove, safe spans, session journal, combined country history output. Law replacement semantics, prerequisite validation, repeated/conditional grants and new blocks remain pending. Next I7c OOB and character references, I7d dated history; full build and engine verification pending.

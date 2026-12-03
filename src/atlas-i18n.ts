@@ -1,5 +1,18 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Initial technologies and ideas":"초기 기술 및 아이디어",
+ "Reference type":"참조 종류",
+ "Technologies":"기술",
+ "Ideas and laws":"국가 정신·법률",
+ "Load definitions":"정의 불러오기",
+ "Search reference ID":"참조 ID 검색",
+ "Available references":"사용 가능한 참조",
+ "Add initial reference":"초기 항목 추가",
+ "Remove initial reference":"초기 항목 제거",
+ "Direct grants only. Review prerequisites, law conflicts and later effects separately.":"초기 직접 부여 명령만 변경합니다. 선행 기술, 법률 충돌 및 후속 효과는 별도로 검토하세요.",
+ "direct references":"개 직접 참조",
+ "known definitions":"개 확인된 정의",
+ "Loading definitions…":"정의 불러오는 중…",
  "Initial politics and history":"초기 정치 및 국가 역사",
  "Initial history values":"초기 국가 수치",
  "set_research_slots":"연구 슬롯 (설정)",
