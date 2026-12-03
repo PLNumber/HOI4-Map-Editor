@@ -14,6 +14,7 @@ import { distribution, distributionColor, MISSING_COLOR, UNRESOLVED_COLOR, ZERO_
 import { factoryCounts, factoryLabel, capitalDefinition, countryNames, parsePlacements, capitalMarkers, type Capital, type Placement, type Label } from './map-details';
 import { representative, transportModel, type Point, type Marker } from './transport-model';
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
+import { TRANSPORT_PATHS,patchTransportRow,patchTransportRule,transportRules,validateTransportRow,validateRuleRemoval,type TransportPath,type TransportChange,type TransportContext } from './transport-edit';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { directFields } from './state-edit';
 import { SessionJournal,prepareReplacements,type EditReplacement } from './edit-transaction';
@@ -158,6 +159,7 @@ function mount(b:Bundle,local:boolean){
  const originalDefinitions=new Map(b.provinces.map(p=>[p.id,{terrain:p.terrain,continent:p.continent}]));
  const currentDefinitions=new Map(originalDefinitions),definitionCatalog=provincePropertyCatalog(b.provinces);
  let continentLabels=new Map<string,string>();
+ const originalTransport=new Map<TransportPath,string>(),currentTransport=new Map<TransportPath,string>();let railSelection:number[]=[];let transportParseIssues=false;
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
  let special:Adjacency[]|null=null;const specialByProvince=new Map<number,Adjacency[]>();
  const capitals:Capital[]=[],countryLabels=new Map<string,string>(),placementsByState=new Map<number,Placement[]>();let capitalLoaded=false,placementLoaded=false;
@@ -219,7 +221,7 @@ function mount(b:Bundle,local:boolean){
     const request=++sourceRequest;
     sourcePreview.textContent=file.path+'\n'+file.bytes.toLocaleString()+' bytes\n'+(file.text?'Reading…':'Binary asset indexed; vector decoding/inspection not yet implemented.');
     if(!file.text)return;
-    try{const raw=await invoke<string>('read_vanilla_source',{path:file.path});if(request!==sourceRequest)return;sourcePreview.textContent=raw.slice(0,120000)+(raw.length>120000?'\n\n[Preview truncated; original file unchanged]':'');}
+    try{const draft=currentTransport.get(file.path as TransportPath);const raw=draft??await invoke<string>('read_vanilla_source',{path:file.path});if(request!==sourceRequest)return;sourcePreview.textContent=(draft!==undefined&&draft!==originalTransport.get(file.path as TransportPath)?'[Session draft]\n':'')+raw.slice(0,120000)+(raw.length>120000?'\n\n[Preview truncated; original file unchanged]':'');}
     catch(err){if(request===sourceRequest)sourcePreview.textContent=String(err);}
    });sourceList.append(button);
   }
@@ -251,9 +253,10 @@ function mount(b:Bundle,local:boolean){
    for(const file of chosen){
     try{
      const raw=await invoke<string>('read_vanilla_source',{path:file.path});
-     if(file.path===required[0]){const parsed=parseRailways(raw,ids);rails=parsed.records;railByProvince=railIndex(rails);sourceIssues.push(...parsed.issues);}
-     else if(file.path===required[1]){const parsed=parseSupply(raw,ids);supply=parsed.records;for(const r of supply){const list=supplyByProvince.get(r.province)||[];list.push(r);supplyByProvince.set(r.province,list);}sourceIssues.push(...parsed.issues);}
-     else if(file.path===required[2]){const parsed=parseAdjacencies(raw,ids);special=parsed.records;for(const r of special)for(const id of new Set([r.from,r.to,...(r.through===null?[]:[r.through])])){const list=specialByProvince.get(id)||[];list.push(r);specialByProvince.set(id,list);}sourceIssues.push(...parsed.issues);}
+     if(TRANSPORT_PATHS.includes(file.path as TransportPath)){const path=file.path as TransportPath;originalTransport.set(path,raw);currentTransport.set(path,raw);}
+     if(file.path===required[0]){const parsed=parseRailways(raw,ids);rails=parsed.records;railByProvince=railIndex(rails);transportParseIssues ||= parsed.issues.length>0;sourceIssues.push(...parsed.issues);}
+     else if(file.path===required[1]){const parsed=parseSupply(raw,ids);supply=parsed.records;transportParseIssues ||= parsed.issues.length>0;for(const r of supply){const list=supplyByProvince.get(r.province)||[];list.push(r);supplyByProvince.set(r.province,list);}sourceIssues.push(...parsed.issues);}
+     else if(file.path===required[2]){const parsed=parseAdjacencies(raw,ids);special=parsed.records;transportParseIssues ||= parsed.issues.length>0;for(const r of special)for(const id of new Set([r.from,r.to,...(r.through===null?[]:[r.through])])){const list=specialByProvince.get(id)||[];list.push(r);specialByProvince.set(id,list);}sourceIssues.push(...parsed.issues);}
      else if(file.path===required[3]){catalog.set('Adjacency rules',definitions(raw,file.path));}
      else if(file.path===required[4]){const parsed=parsePlacements(raw,new Set(Object.values(b.states).map(s=>s.id)));for(const r of parsed.records){const list=placementsByState.get(r.state)||[];list.push(r);placementsByState.set(r.state,list);}placementLoaded=true;sourceIssues.push(...parsed.issues);}
      else if(file.path===required[5])continentLabels=continentNames(raw);
@@ -293,7 +296,8 @@ function mount(b:Bundle,local:boolean){
   return [...current,...[...originalRegions.values()].filter(e=>!b.regions[String(e.id)]).map(e=>({source:e.source,region_id:e.id,original:e.raw,modified:'',new_file:false,deleted:true,names:[]}))];
  }
  function regionStructureChanged(){return Object.values(b.regions).some(e=>{const o=originalRegions.get(e.id);return !o||o.members.length!==e.members.length||o.members.some((p,i)=>p!==e.members[i]);})||[...originalRegions.keys()].some(id=>!b.regions[String(id)]);}
- function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
+ function transportChanges():TransportChange[]{return TRANSPORT_PATHS.flatMap(path=>{const original=originalTransport.get(path),modified=currentTransport.get(path);return original!==undefined&&modified!==undefined&&original!==modified?[{path,original,modified}]:[];});}
+ function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
@@ -786,7 +790,7 @@ function mount(b:Bundle,local:boolean){
  }
  async function openRasterEditor(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land')return;
-  if(newProvince||mergedProvince){status.textContent=t('Undo province identity changes before using the pixel brush.');return;}
+  if(newProvince||mergedProvince||transportChanges().length){status.textContent=t('Undo province identity or transport changes before using the pixel brush.');return;}
   rasterBusy=true;
   try{
    if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
@@ -831,14 +835,14 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
- function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
-  if(newProvince||rasterDraft.size||regionStructureChanged()){status.textContent=t('One new province per session; undo pixel brush or region membership edits first.');return;}
+  if(newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length){status.textContent=t('One new province per session; undo pixel, region membership or transport edits first.');return;}
   rasterBusy=true;
   try{
    if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
-   if(exporting||newProvince||rasterDraft.size||regionStructureChanged()){rasterBusy=false;return;}
+   if(exporting||newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length){rasterBusy=false;return;}
    const grid=rasterGrid,size=128,box=provinceBounds.get(p.id)!;
    let ox=Math.max(0,Math.min(Math.max(0,grid.width-size),Math.floor((box[0]+box[2]-size)/2))),oy=Math.max(0,Math.min(Math.max(0,grid.height-size),Math.floor((box[1]+box[3]-size)/2)));
    let selection:SplitRect|null=null,start:{x:number;y:number}|null=null,busy=false;
@@ -876,7 +880,7 @@ function mount(b:Bundle,local:boolean){
    canvas.addEventListener('pointerup',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));start=null;render();}});canvas.addEventListener('pointercancel',()=>{start=null;});
    actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);
    dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
-   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||newProvince||rasterDraft.size||regionStructureChanged()||p.state===null)return;
+   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length||p.state===null)return;
     try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);busy=true;cancel.disabled=apply.disabled=true;
      const nativeState=[...originalStates.values()].find(e=>e.members.includes(p.id)),beforeState=state(p),beforeRegion=b.regions[String(p.region)];
      if(!nativeState||!beforeState||!beforeRegion||beforeState.lossy_utf8||beforeRegion.lossy_utf8)throw Error('Original and current memberships required');
@@ -1055,6 +1059,78 @@ function mount(b:Bundle,local:boolean){
   }catch(err){error.textContent=String(err);}});
   dialog.showModal();
  }
+ function transportContext():TransportContext{
+  return {ids:new Set(byId.keys()),land:new Set(b.provinces.filter(p=>p.kind==='land').map(p=>p.id)),water:new Set(b.provinces.filter(p=>p.kind!=='land').map(p=>p.id)),neighbors:(a,b)=>neighbors.get(a)?.has(b)??false,width:b.width,height:b.height};
+ }
+ function transportReady(){return canEdit&&!exporting&&!rasterBusy&&!rasterDraft.size&&!newProvince&&!mergedProvince&&!transportParseIssues&&TRANSPORT_PATHS.every(path=>currentTransport.has(path));}
+ function applyTransport(entries:readonly EditReplacement<string>[]){
+  const ready=prepareReplacements(entries,id=>currentTransport.get(TRANSPORT_PATHS[id-1]),e=>{
+   const path=TRANSPORT_PATHS[e.id-1];if(!path||!originalTransport.has(path)||rasterDraft.size||e.after.length>16*1024*1024)throw Error('Invalid transport transaction');return {path,raw:e.after};
+  });
+  const next=new Map(currentTransport);for(const e of ready)next.set(e.path,e.raw);
+  const ids=new Set(byId.keys()),rr=parseRailways(next.get(TRANSPORT_PATHS[0])!,ids),ss=parseSupply(next.get(TRANSPORT_PATHS[1])!,ids),aa=parseAdjacencies(next.get(TRANSPORT_PATHS[2])!,ids);
+  if(rr.issues.length||ss.issues.length||aa.issues.length)throw Error('Transport draft contains unsupported records');
+  const rules=definitions(next.get(TRANSPORT_PATHS[3])!,TRANSPORT_PATHS[3]);
+  for(const e of ready)currentTransport.set(e.path,e.raw);
+  rails=rr.records;railByProvince=railIndex(rails);supply=ss.records;supplyByProvince.clear();for(const n of supply){const a=supplyByProvince.get(n.province)??[];a.push(n);supplyByProvince.set(n.province,a);}
+  special=aa.records;specialByProvince.clear();for(const a of special)for(const id of new Set([a.from,a.to,...(a.through===null?[]:[a.through])])){const list=specialByProvince.get(id)??[];list.push(a);specialByProvince.set(id,list);}
+  catalog.set('Adjacency rules',rules);
+  const pairs=new Map<string,[number,number]>();for(const a of special)if(a.type==='impassable'&&a.from!==a.to)pairs.set(keyOf(a.from,a.to),[Math.min(a.from,a.to),Math.max(a.from,a.to)]);
+  b.blocked_pairs=[...pairs.values()];blocked.clear();blockedByProvince.clear();for(const [a,c] of b.blocked_pairs){blocked.add(keyOf(a,c));for(const [from,to] of [[a,c],[c,a]]){const list=blockedByProvince.get(from)??[];list.push(to);blockedByProvince.set(from,list);}}
+  overlayDirty=true;bordersDirty=true;syncOverlayControls();sourceSummary();renderSources();
+ }
+ function openTransportEditor(path:TransportPath,p:Province,route?:number[]){
+  if(!transportReady()){status.textContent=t('Transport requires all four original source files and unchanged province geometry.');return;}
+  const before=currentTransport.get(path)!;const ctx=transportContext(),ruleMode=path===TRANSPORT_PATHS[3],rail=path===TRANSPORT_PATHS[0],node=path===TRANSPORT_PATHS[1];
+  const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog v-raster-dialog';
+  const form=document.createElement('form');form.className='v-transfer-form';
+  const heading=document.createElement('h2');heading.textContent=t(ruleMode?'Edit passage rules':rail?'Edit railways':node?'Edit supply nodes':'Edit special adjacencies');form.append(heading);
+  const picker=document.createElement('select'),newOpt=document.createElement('option');newOpt.value='';newOpt.textContent=t('Add record');picker.append(newOpt);
+  const records=new Map<string,string>();
+  const add=(id:string,caption:string,value:string)=>{records.set(id,value);const o=document.createElement('option');o.value=id;o.textContent=caption;picker.append(o);};
+  try{
+   if(ruleMode)for(const r of transportRules(before,ctx.ids))add(r.name,r.name,r.raw);
+   else if(rail)for(const r of railByProvince.get(p.id)??[])add(String(r.line),'#'+r.line+' · L'+r.level+' · '+r.provinces.join(' → '),[r.level,r.provinces.length,...r.provinces].join(' '));
+   else if(node)for(const r of supplyByProvince.get(p.id)??[])add(String(r.line),'#'+r.line+' · '+r.province,[r.level,r.province].join(' '));
+   else for(const r of specialByProvince.get(p.id)??[])add(String(r.line),'#'+r.line+' · '+r.from+' ↔ '+r.to,[r.from,r.to,r.type,r.through??-1,...r.coordinates,r.rule,r.comment].join(';'));
+  }catch(err){status.textContent=String(err);return;}
+  form.append(picker);
+  const input=document.createElement('textarea');input.rows=ruleMode?18:4;input.spellcheck=false;input.setAttribute('aria-label',t('Native record'));
+  const note=document.createElement('p');note.className='v-state-note';note.textContent=t(ruleMode?'One adjacency_rule block. Preserve name on edit; triggers and other fields remain script text.':rail?'Railway: level count province IDs. Level 1–5; every consecutive pair must share a passable land edge.':node?'Supply: 1 province ID. One node per land province.':'Adjacency: From;To;Type;Through;start_x;start_y;stop_x;stop_y;rule;Comment. Use -1 for unspecified coordinates.');
+  const defaults=ruleMode?'adjacency_rule = {\n name = "NEW_RULE"\n contested = { army = no navy = no submarine = no trade = no }\n enemy = { army = no navy = no submarine = no trade = no }\n friend = { army = yes navy = yes submarine = yes trade = yes }\n neutral = { army = yes navy = yes submarine = yes trade = yes }\n}':rail?['1',String(route?.length??2),...(route??[p.id,''])].join(' '):node?'1 '+p.id:[p.id,'','sea',-1,-1,-1,-1,-1,'',''].join(';');
+  const remove=document.createElement('input');remove.type='checkbox';const removeLabel=document.createElement('label');removeLabel.append(remove,document.createTextNode(t('Remove record')));
+  const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+  const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
+  const refresh=()=>{input.value=records.get(picker.value)??defaults;remove.checked=false;remove.disabled=!picker.value;input.disabled=false;};
+  picker.addEventListener('change',refresh);remove.addEventListener('change',()=>{input.disabled=remove.checked;});refresh();
+  actions.append(cancel,apply);form.append(note,input,removeLabel,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.addEventListener('submit',ev=>{ev.preventDefault();try{
+   if(!transportReady()||currentTransport.get(path)!==before)throw Error('Stale transport source');
+   const value=remove.checked?null:input.value.trim();let next:string;
+   if(ruleMode){next=patchTransportRule(before,picker.value||null,value,ctx.ids);validateRuleRemoval(currentTransport,next,ctx.ids);}
+   else{const line=picker.value?Number(picker.value):null;if(value!==null)validateTransportRow(path,value,ctx,currentTransport,line);next=patchTransportRow(before,path,line,value);}
+   if(next===before){dialog.close();return;}
+   if(edits.commit([{id:TRANSPORT_PATHS.indexOf(path)+1,before,after:next}],applyTransport)){railSelection=[];dialog.close();refreshAfterTransaction();}
+  }catch(err){error.textContent=String(err);}});dialog.showModal();
+ }
+ function transportActions(p:Province){
+  if(!canEdit||!TRANSPORT_PATHS.every(path=>currentTransport.has(path)))return;
+  if(transportParseIssues){field('Transport editing',t('Unsupported original transport records; editor disabled.'));return;}
+  const bar=document.createElement('div');bar.className='v-inspector-edit-actions';
+  const action=(key:string,fn:()=>void,disabled=false)=>{const button=document.createElement('button');button.type='button';button.textContent=t(key);button.disabled=disabled||!transportReady();button.addEventListener('click',fn);bar.append(button);};
+  if(p.kind==='land'){
+   action('Edit railways',()=>openTransportEditor(TRANSPORT_PATHS[0],p));action('Edit supply nodes',()=>openTransportEditor(TRANSPORT_PATHS[1],p));
+   action('Start railway route',()=>{railSelection=[p.id];select(p.id);});
+   if(railSelection.length){const last=railSelection[railSelection.length-1];action('Append selected province',()=>{railSelection.push(p.id);select(p.id);},railSelection.includes(p.id)||!neighbors.get(last)?.has(p.id)||blocked.has(keyOf(last,p.id))||railSelection.length>=1000);
+    action('Apply selected route',()=>openTransportEditor(TRANSPORT_PATHS[0],p,[...railSelection]),railSelection.length<2);
+    action('Clear selected route',()=>{railSelection=[];select(p.id);});}
+  }
+  action('Edit special adjacencies',()=>openTransportEditor(TRANSPORT_PATHS[2],p));action('Edit passage rules',()=>openTransportEditor(TRANSPORT_PATHS[3],p));
+  if(railSelection.length){const info=document.createElement('p');info.textContent=t('Selected route')+': '+railSelection.join(' → ');bar.append(info);}
+  inspector.append(bar);
+ }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
@@ -1067,6 +1143,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  for(const c of transportChanges())lines.push(c.path+'\n--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);
   for(const c of regionChanges()){lines.push(c.source+(c.deleted?' · '+t('Removed region'):c.new_file?' · '+t('New region'):''));if(c.modified!==c.original)lines.push('--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);for(const n of c.names)lines.push('  '+LANGUAGE_NAMES[n.language]+': '+(regionNameCatalogs.get(n.language)?.get(c.region_id)??t('Not defined'))+' → '+n.value);}
   if(mergedProvince)lines.push('map/definition.csv · '+t('Merge and remove province')+' '+mergedProvince.plan.source+' → '+mergedProvince.plan.target+'\n'+mergedProvince.afterRegion.source);
   if(newProvince)lines.push('map/definition.csv · '+t('Created province')+' '+newProvince.plan.id+' · '+newProvince.plan.rgb+'\n'+newProvince.afterRegion.source);
@@ -1112,7 +1189,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });
@@ -1329,6 +1406,7 @@ function mount(b:Bundle,local:boolean){
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');return;}
   if(rasterDraft.size)field('Raster draft',rasterDraft.size+' · '+t('Atlas geometry reflects the current raster draft; external references require review.'));
   const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspector.append(button);}
+  transportActions(p);
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
@@ -1336,7 +1414,7 @@ function mount(b:Bundle,local:boolean){
   if(riverAudit){const r=riverAudit.byProvince.get(p.id);field('River cells',r?.cells??0);field('Interior river cells',r?.interior??0);field('Boundary-contact river cells',r?.boundary??0);field('Cross-province river links',r?.transitions??0);field('Boundary-following river links',r?.following??0);field('River interpretation','Geometric observations only; not game crossing rules.');}
   if(localized.has('VICTORY_POINTS_'+p.id))field('Victory point name',localized.get('VICTORY_POINTS_'+p.id));
   if(rails!==null){const links=railByProvince.get(p.id)||[];field('Railway paths',links.length);for(const r of links)field('Railway line '+r.line,'Level '+r.level+' · '+r.provinces.join(' → '));}
-  if(supply!==null)field('Supply node levels',(supplyByProvince.get(p.id)||[]).map(r=>r.level).join(', ')||'Not specified');
+  if(supply!==null){const nodes=supplyByProvince.get(p.id)||[];field('Supply node levels',nodes.map(r=>r.level).join(', ')||'Not specified');if(nodes.length&&rails!==null&&!railByProvince.has(p.id))field('Supply connectivity',t('No declared railway at this province; port and other supply routes require review.'));}
   if(special!==null){const records=specialByProvince.get(p.id)||[];field('Special adjacency references',records.length);for(const r of records)field('Adjacency line '+r.line,r.from+' ↔ '+r.to+' · '+(r.type||'unspecified type')+(r.through===null?'':' via '+r.through)+(r.rule?' · '+r.rule:'')+(r.comment?' · '+r.comment:''));}
   if(mode==='metric'&&p.kind==='land'){const v=value(p);field(metric.label,v===undefined?'Not specified':v===null?'Unresolved / unsupported':v);}
   const pd=p.state===null?undefined:data.get(p.state);if(pd){if(pd.vp.has(p.id))field('Direct victory points',pd.vp.get(p.id)??'Unresolved');for(const [k,v] of pd.provinceBuildings.get(p.id)||[])field(displayKey(k)+' (province)',v??'Unresolved');}

@@ -137,6 +137,7 @@ fn fingerprint(source:&Path)->Result<String,String>{
     let continent=source.join("map/continent.txt");if continent.exists(){files.push(continent);}
     let adjacency=source.join("map/adjacencies.csv");
     if adjacency.exists(){files.push(adjacency);}
+    for name in ["railways.txt","supply_nodes.txt","adjacency_rules.txt"]{let p=source.join("map").join(name);if p.exists(){files.push(p);}}
     for (dir,recursive) in [("history/states",false),("map/strategicregions",false),("common/country_tags",false),("common/countries",true)]{
         collect_txt(source,&source.join(dir),recursive,&mut files)?;
     }

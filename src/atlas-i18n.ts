@@ -146,7 +146,30 @@ const K:Record<string,string>={
  "Mixed land and water region is read-only for topology.":"육지·해양 혼합 지역의 구조는 읽기 전용입니다.",
  "Removed region":"삭제된 전략지역",
  "New region":"신규 전략지역",
- "One new province per session; undo pixel brush or region membership edits first.":"세션당 신규 프로빈스 하나만 생성할 수 있습니다. 픽셀 또는 전략지역 소속 변경을 먼저 취소하세요."
+ "One new province per session; undo pixel brush or region membership edits first.":"세션당 신규 프로빈스 하나만 생성할 수 있습니다. 픽셀 또는 전략지역 소속 변경을 먼저 취소하세요.",
+ "Edit railways":"철도 편집",
+ "Edit supply nodes":"보급 거점 편집",
+ "Edit special adjacencies":"특수 인접 관계 편집",
+ "Edit passage rules":"통과 규칙 편집",
+ "Add record":"레코드 추가",
+ "Remove record":"레코드 삭제",
+ "Native record":"게임 원본 형식 레코드",
+ "Start railway route":"철도 경로 시작",
+ "Append selected province":"선택 프로빈스 경로 추가",
+ "Apply selected route":"선택 경로 적용",
+ "Clear selected route":"선택 경로 초기화",
+ "Selected route":"선택 경로",
+ "Transport requires all four original source files and unchanged province geometry.":"교통망 편집에는 원본 파일 4개와 변경되지 않은 프로빈스 형상이 필요합니다.",
+ "Undo province identity or transport changes before using the pixel brush.":"픽셀 브러시 사용 전 프로빈스 구조 또는 교통망 변경을 취소하세요.",
+ "Railway: level count province IDs. Level 1–5; every consecutive pair must share a passable land edge.":"철도: 레벨 개수 프로빈스 ID 목록. 레벨 1~5, 연속된 두 프로빈스는 통행 가능한 육지 경계를 공유해야 합니다.",
+ "Supply: 1 province ID. One node per land province.":"보급 거점: 1 프로빈스 ID. 육지 프로빈스당 하나만 허용합니다.",
+ "Adjacency: From;To;Type;Through;start_x;start_y;stop_x;stop_y;rule;Comment. Use -1 for unspecified coordinates.":"인접 관계: 시작;끝;종류;경유;시작 X;시작 Y;끝 X;끝 Y;규칙;설명. 미지정 좌표는 -1.",
+ "One adjacency_rule block. Preserve name on edit; triggers and other fields remain script text.":"adjacency_rule 블록 하나를 편집합니다. 기존 이름은 유지하며 트리거와 기타 필드는 스크립트로 편집합니다.",
+ "Unsupported original transport records; editor disabled.":"원본 교통망에 해석할 수 없는 레코드가 있어 편집할 수 없습니다.",
+ "No declared railway at this province; port and other supply routes require review.":"이 프로빈스에 지정된 철도가 없습니다. 항구 등 다른 보급 경로를 확인하세요.",
+ "Supply connectivity":"보급 연결성",
+ "Transport editing":"교통망 편집",
+ "One new province per session; undo pixel, region membership or transport edits first.":"세션당 신규 프로빈스는 하나만 생성할 수 있습니다. 픽셀·전략지역 소속·교통망 변경을 먼저 취소하세요."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

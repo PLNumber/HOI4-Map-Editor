@@ -82,3 +82,6 @@ Edit canonical multilingual names and existing direct naval terrain; journal and
 
 ## E2–E5 — region foundation
 Whole-state/water-member transfer, new/split/merge/remove highest-ID region, direct existing weather period field editing, sea naval terrain presence and static modifier block. Unified journal/export, baseline source verification, membership conservation; detailed climate coverage, modifier semantics and arbitrary removal/remapping deferred. Next F transport networks. Full build and engine validation pending.
+
+## F1–F6 — transport foundation
+Rail/supply/adjacency records and passage rules add/edit/remove, route creation by selecting map provinces, live committed overlays, original byte verification, graph/reference checks, shared undo and mod export. Original geometry only; advanced routing, map coordinate tools, script semantics and engine testing remain pending. Next G terrain/rivers/heightmap.
