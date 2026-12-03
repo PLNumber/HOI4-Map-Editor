@@ -51,7 +51,7 @@ export class GpuMap {
  private uniforms=new Map<WebGLProgram,Map<string,WebGLUniformLocation|null>>();
  readonly rendererInfo:string;submittedRects=0;submittedEdges=0;
  private selectedCount=0;private checkedDraw=false;private paletteHeight:number;
- readonly buildMs:number;readonly rectangles:number;edges:number;
+ readonly buildMs:number;rectangles:number;edges:number;
  constructor(readonly canvas:HTMLCanvasElement,provinces:Province[],edges:Float32Array){
   const start=performance.now(),gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false,failIfMajorPerformanceCaveat:true,powerPreference:'high-performance'});if(!gl)throw Error('Hardware WebGL 2 unavailable or blocked');this.gl=gl;
   const debug=gl.getExtension('WEBGL_debug_renderer_info');this.rendererInfo=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
@@ -68,6 +68,18 @@ export class GpuMap {
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.067,.106,.137,1);if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL buffer initialization failed');this.buildMs=performance.now()-start;
  }
  private buffer(data:Float32Array,stride:number,extra:number){const gl=this.gl,vao=gl.createVertexArray()!,buffer=gl.createBuffer()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,extra,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}const corners=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,corners);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,0);gl.bindVertexArray(null);return {vao,buffer,corners};}
+ replaceGeometry(provinces:Province[],edges:Float32Array){
+  if(provinces.length!==this.ids.length||provinces.some((p,i)=>p.id!==this.ids[i]))throw Error('Province identity changed');
+  const gl=this.gl,data:number[]=[],next:DrawBatch[]=[];
+  const release=(b:DrawBatch)=>{gl.deleteVertexArray(b.vao);gl.deleteBuffer(b.buffer);gl.deleteBuffer(b.corners);};
+  for(const [i,p] of provinces.entries())for(const [x,y,w,h] of rectangles(p.path,p.area))data.push(x,y,w,h,i);
+  try{
+   for(const b of batchInstances(new Float32Array(data),'fill'))next.push({...b,...this.buffer(b.data,5,1)});
+   if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL geometry upload failed');
+   this.replaceEdges(edges);
+  }catch(err){for(const b of next)release(b);throw err;}
+  for(const b of this.fills)release(b);this.fills=next;this.rectangles=data.length/5;this.checkedDraw=false;
+ }
  replaceEdges(edges:Float32Array){
   const gl=this.gl,next:DrawBatch[]=[];
   const release=(b:DrawBatch)=>{gl.deleteVertexArray(b.vao);gl.deleteBuffer(b.buffer);gl.deleteBuffer(b.corners);};

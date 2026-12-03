@@ -64,3 +64,6 @@ Existing land terrain and continent editing with dynamic observed values, mixed-
 
 ## D2.1 — inland pixel draft
 Separate pixel crop editor and brush, sparse validated changes and shared undo, native provinces.bmp output alongside previous domains. Main atlas deliberately remains original geometry until D2.2 exact vector and interface regeneration; connectivity and placements still require review. Next D2.2 geometry integration, then D3 new province identity/membership and D4 split/merge/delete. No claim of full raster editing completion.
+
+## D2.2 — live raster geometry integration
+Exact run-rectangle shape/area and interface rebuild for affected provinces, shared journal restores baseline or draft, refresh both renderers and spatial caches. Environment analysis invalidated and reloadable. Still existing inland IDs only; no external dependency or connectivity guarantee. Next D3 new province identity, RGB allocation, membership and export lifecycle, D4 split/merge/delete. Detail polish deferred.
