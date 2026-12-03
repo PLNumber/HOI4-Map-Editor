@@ -59,3 +59,10 @@ button.v-primary:disabled{cursor:default}
 .v-state-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .v-state-dialog-actions button{min-width:100px}
 @media(max-width:540px){#v-state-fields{grid-template-columns:1fr}.v-state-dialog-head,.v-state-dialog-body,.v-state-dialog-foot{padding:14px}}
+
+.v-state-dialog-body .v-resource-section{margin-top:20px}
+#v-resource-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+#v-resource-status{margin:0 0 16px}
+#v-resource-status:empty{display:none}
+.v-state-dialog-foot{position:sticky;bottom:0;background:#202d38;z-index:1}
+@media(max-width:540px){#v-resource-fields{grid-template-columns:1fr}}

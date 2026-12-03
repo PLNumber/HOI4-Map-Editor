@@ -22,3 +22,6 @@ Direct read-only installation reference before expanding the state editor. First
 
 ## B1.2 — separate inspection and editing
 Move the existing two base fields from the narrow inspector into a dedicated state dialog, opened by a sticky selected-state action. Batch Apply, explicit supply removal and Cancel; one undo entry per successful Apply. Future resource, facility, ownership and history sections belong in dedicated editors rather than inline inspector forms.
+
+## B2.1 — resources
+Catalog-driven direct state resource quantities are the next bounded authoring operation; add/update/remove, preview, batch undo/redo and native state export. Building editing follows separately because state and province caps and shared construction slots need distinct validation. No engine gameplay simulation or external whole-mod import.

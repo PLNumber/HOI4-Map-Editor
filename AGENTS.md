@@ -66,3 +66,6 @@
 
 ## Editor workspace UX
 - Inspector is read-only; provide an easily accessible selected-entity Edit action. Use a dedicated, spacious editor dialog or workspace with labeled fields, grouped sections, explicit Apply/Cancel and errors. One Apply commits all accepted field edits as one undoable transaction; cancellation never changes data. Do not add unsupported editing controls. Keep map selection and camera on return.
+
+## Catalog-driven resource editing
+- Edit only direct state resource quantities with unique loaded game definitions. Distinguish absent from explicit zero; require explicit removal. Preserve unknown/ambiguous keys, repeated effects, dates and comments. Resource quantities may be decimal; editor input bounds are conservative and not a claim about effective game output. Do not assign resources to provinces. Include resource definition files in the loaded-source fingerprint used for export.

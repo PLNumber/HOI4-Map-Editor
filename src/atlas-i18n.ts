@@ -34,7 +34,9 @@ const K:Record<string,string>={
  "Apply changes":"변경사항 적용",
  "Edit state":"주 편집",
  "No supported editable fields":"편집 가능한 속성이 없습니다.",
- "Cancel":"취소"
+ "Cancel":"취소",
+ "Resource definitions unavailable. Reopen after source loading completes.":"자원 정의를 사용할 수 없습니다. 원본 로딩 완료 후 편집 창을 다시 여세요.",
+ "Blank means not defined; zero is an explicit value. Unknown and ambiguous resource definitions are not editable.":"빈칸은 미정의, 0은 명시적인 값입니다. 알 수 없거나 중복된 자원 정의는 편집할 수 없습니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;
