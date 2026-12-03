@@ -37,3 +37,18 @@ export function prepareReplacements<T,U>(entries:readonly EditReplacement<T>[],c
  }
  return entries.map(project);
 }
+
+// Mixed-domain session chronology: each operation retains its own typed adapter.
+export class SessionJournal{
+ private past:{undo:()=>boolean;redo:()=>boolean}[]=[];
+ private future:{undo:()=>boolean;redo:()=>boolean}[]=[];
+ get canUndo(){return this.past.length>0;}
+ get canRedo(){return this.future.length>0;}
+ commit<T>(entries:readonly EditReplacement<T>[],apply:ApplyReplacements<T>):boolean{
+  const operation=new TransactionJournal<T>();
+  if(!operation.commit(entries,apply))return false;
+  this.past.push({undo:()=>operation.undo(apply),redo:()=>operation.redo(apply)});this.future=[];return true;
+ }
+ undo():boolean{const op=this.past[this.past.length-1];if(!op||!op.undo())return false;this.past.pop();this.future.push(op);return true;}
+ redo():boolean{const op=this.future[this.future.length-1];if(!op||!op.redo())return false;this.future.pop();this.past.push(op);return true;}
+}

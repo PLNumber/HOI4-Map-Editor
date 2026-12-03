@@ -9,7 +9,8 @@ import { representative, transportModel, type Point, type Marker } from './trans
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { directFields } from './state-edit';
-import { TransactionJournal,prepareReplacements,type EditReplacement } from './edit-transaction';
+import { SessionJournal,prepareReplacements,type EditReplacement } from './edit-transaction';
+import { provincePropertyCatalog,continentNames,validateProvinceProperties,changedDefinitions,type ProvinceProperties } from './province-definition-edit';
 import { transferProvince,splitState,mergeStates,requireHighestState,topologyChanges } from './state-transfer';
 import { historyDate,historySlots,patchStateHistory,type HistoryChange } from './state-history-edit';
 import { victoryPointSlot,patchVictoryPoint } from './victory-point-edit';
@@ -145,6 +146,9 @@ function mount(b:Bundle,local:boolean){
  const weatherCache=new Map<number,Weather>();
  function regionWeather(e:Entity){let result=weatherCache.get(e.id);if(!result){result=weather(e.raw);weatherCache.set(e.id,result);}return result;}
  const originalStates=new Map(Object.values(b.states).map(e=>[e.id,e]));
+ const originalDefinitions=new Map(b.provinces.map(p=>[p.id,{terrain:p.terrain,continent:p.continent}]));
+ const currentDefinitions=new Map(originalDefinitions),definitionCatalog=provincePropertyCatalog(b.provinces);
+ let continentLabels=new Map<string,string>();
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
  let special:Adjacency[]|null=null;const specialByProvince=new Map<number,Adjacency[]>();
  const capitals:Capital[]=[],countryLabels=new Map<string,string>(),placementsByState=new Map<number,Placement[]>();let capitalLoaded=false,placementLoaded=false;
@@ -230,7 +234,7 @@ function mount(b:Bundle,local:boolean){
    for(const category of categories){const o=document.createElement('option');o.value=category;o.textContent=t(category||'All sources');sourceCategory.append(o);}
    sourceSummary();renderSources();
    const ids=new Set(b.provinces.map(p=>p.id));
-   const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt','map/buildings.txt'];
+   const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt','map/buildings.txt','map/continent.txt'];
    for(const p of required)if(!inventory.files.some(f=>f.path===p))sourceIssues.push('Missing '+p);
    const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||stateNameLanguage(f.path)!==undefined||victoryNameLanguage(f.path)!==undefined||(f.path.startsWith('common/country_tags/')&&f.path.endsWith('.txt'))||(/^localisation\/(?:english|korean)\/(?:state_names|strategic_region_names|victory_points|countries)_l_(?:english|korean)\.yml$/i.test(f.path)));
    let resourceCatalogFailed=false,buildingCatalogFailed=false,categoryCatalogFailed=false,tagCatalogFailed=false;
@@ -243,6 +247,7 @@ function mount(b:Bundle,local:boolean){
      else if(file.path===required[2]){const parsed=parseAdjacencies(raw,ids);special=parsed.records;for(const r of special)for(const id of new Set([r.from,r.to,...(r.through===null?[]:[r.through])])){const list=specialByProvince.get(id)||[];list.push(r);specialByProvince.set(id,list);}sourceIssues.push(...parsed.issues);}
      else if(file.path===required[3]){catalog.set('Adjacency rules',definitions(raw,file.path));}
      else if(file.path===required[4]){const parsed=parsePlacements(raw,new Set(Object.values(b.states).map(s=>s.id)));for(const r of parsed.records){const list=placementsByState.get(r.state)||[];list.push(r);placementsByState.set(r.state,list);}placementLoaded=true;sourceIssues.push(...parsed.issues);}
+     else if(file.path===required[5])continentLabels=continentNames(raw);
      else if(file.path.startsWith('common/country_tags/'))tagSources.push({path:file.path,raw});
      else if(file.path.startsWith('localisation/')){const lang=stateNameLanguage(file.path);if(lang)stateNameCatalogs.set(lang,parseStateNames(raw,lang));const vpLang=victoryNameLanguage(file.path);if(vpLang)vpNameCatalogs.set(vpLang,parseStateNames(raw,vpLang,'VICTORY_POINTS'));if(!file.path.startsWith('localisation/korean/')&&!file.path.startsWith('localisation/english/'))continue;const ko=file.path.startsWith('localisation/korean/');const target=ko?korean:english;for(const [k,v] of names(raw))target.set(k,v);if(/\/countries_l_(english|korean)\.yml$/.test(file.path))for(const [k,v] of countryNames(raw))(ko?koreanCountries:englishCountries).set(k,v);}
      else{const wrapper=catalogSpec(file.path);if(wrapper!==undefined){const records=definitions(raw,file.path,wrapper??undefined),list=catalog.get(file.category)||[];list.push(...records);catalog.set(file.category,list);}}
@@ -260,13 +265,13 @@ function mount(b:Bundle,local:boolean){
    capitalLoaded=countryFiles.length>0;overlayDirty=true;syncOverlayControls();sourceSummary();select(selected);
   }catch(err){sourceStatus.textContent='Source inventory failed: '+String(err);}
  }
- const edits=new TransactionJournal<Entity|undefined>();
+ const edits=new SessionJournal();
  const undoBtn=el<HTMLButtonElement>('v-undo'),redoBtn=el<HTMLButtonElement>('v-redo'),exportBtn=el<HTMLButtonElement>('v-export');
  const exportDialog=el<HTMLDialogElement>('v-export-dialog'),exportPreview=el('v-export-preview'),exportStatus=el('v-export-status'),exportConfirm=el<HTMLButtonElement>('v-export-confirm'),exportClose=el<HTMLButtonElement>('v-export-close');
  let exporting=false;
  function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw||nameEntries(e.nameOverrides).length>0||Object.values(e.vpNameOverrides??{}).some(n=>nameEntries(n).length>0));}
  function deletedStates(){return [...originalStates.values()].filter(e=>!b.states[String(e.id)]);}
- function refreshEditButtons(){const count=changedStates().length+deletedStates().length;undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
+ function refreshEditButtons(){const count=changedStates().length+deletedStates().length+changedDefinitions(originalDefinitions,currentDefinitions).length;undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
@@ -647,18 +652,58 @@ function mount(b:Bundle,local:boolean){
   }catch(err){error.textContent=String(err);}});
   dialog.showModal();
  }
+ function applyDefinitionReplacements(entries:readonly EditReplacement<ProvinceProperties>[]){
+  const ready=prepareReplacements(entries,id=>currentDefinitions.get(id),entry=>{
+   const p=byId.get(entry.id);if(!p)throw Error('Unknown province');
+   if(p.kind!=='land')throw Error('Select a land province');
+   if(entry.after!==originalDefinitions.get(entry.id))validateProvinceProperties(p,entry.after,definitionCatalog);
+   return {p,entry};
+  });
+  for(const {p,entry} of ready){p.terrain=entry.after.terrain;p.continent=entry.after.continent;currentDefinitions.set(p.id,entry.after);}
+ }
+ function openProvinceDefinition(p:Province){
+  if(!canEdit||exporting||p.kind!=='land')return;
+  const before=currentDefinitions.get(p.id);if(!before)return;
+  const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog';
+  const form=document.createElement('form');form.className='v-transfer-form';
+  const title=document.createElement('h2');title.textContent=t('Edit province definition');
+  const info=document.createElement('p');info.textContent=t('Province ID')+' '+p.id+' · '+p.rgb;
+  form.append(title,info);
+  function picker(labelText:string,values:string[],initial:string,display:(value:string)=>string){
+   const label=document.createElement('label');label.textContent=t(labelText);
+   const select=document.createElement('select');
+   for(const value of [...new Set([initial,...values])]){const option=document.createElement('option');option.value=value;option.textContent=display(value);select.append(option);}
+   select.value=initial;label.append(select);form.append(label);return select;
+  }
+  const terrain=picker('Terrain',definitionCatalog.terrains,before.terrain,value=>value);
+  const continent=picker('Continent ID',definitionCatalog.continents,before.continent,value=>value+(continentLabels.has(value)?' · '+continentLabels.get(value):''));
+  const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Changes land terrain and continent only. RGB, type, coast and map pixels stay unchanged. The terrain raster is not edited.');
+  const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+  const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
+  const refresh=()=>{apply.disabled=terrain.value===before.terrain&&continent.value===before.continent;};terrain.addEventListener('change',refresh);continent.addEventListener('change',refresh);refresh();
+  actions.append(cancel,apply);form.append(note,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.addEventListener('submit',ev=>{ev.preventDefault();try{
+   if(exporting||currentDefinitions.get(p.id)!==before)throw Error('Stale province definition');
+   const after=validateProvinceProperties(p,{terrain:terrain.value,continent:continent.value},definitionCatalog);
+   if(edits.commit([{id:p.id,before,after}],applyDefinitionReplacements)){dialog.close();refreshAfterTransaction();}
+  }catch(err){error.textContent=String(err);}});
+  dialog.showModal();
+ }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
   const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e,p));
   const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);
-  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);}
+  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);}
   bar.append(title,actions);inspector.append(bar);
  }
- undoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.undo(applyReplacements))refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
- redoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.redo(applyReplacements))refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
+ undoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.undo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
+ redoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  for(const c of changedDefinitions(originalDefinitions,currentDefinitions))lines.push('map/definition.csv · '+t('Province '+c.id)+'\n  '+t('Terrain')+': '+c.original.terrain+' → '+c.modified.terrain+'\n  '+t('Continent ID')+': '+c.original.continent+' → '+c.modified.continent);
   for(const e of deletedStates())lines.push(t('Removed state file')+': '+e.source+'\n'+t('Complete state folder replacement')+'\n--- Original ---\n'+e.raw);
   for(const e of changedStates()){
    const before=originalStates.get(e.id);
@@ -699,7 +744,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions)});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });
@@ -913,7 +958,7 @@ function mount(b:Bundle,local:boolean){
   selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');inspector.replaceChildren();
   const p=id===null?undefined:byId.get(id);
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');return;}
-  const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable,p);
+  const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspector.append(button);}
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}

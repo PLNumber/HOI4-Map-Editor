@@ -50,8 +50,53 @@ fn create_file(path:&Path,bytes:&[u8])->Result<(),String>{
  let mut f=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
  f.write_all(bytes).and_then(|_|f.sync_all()).map_err(|e|e.to_string())
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>)->Result<String,String>{
- if changes.is_empty()||changes.len()>5000{return Err("No changes or too many changed states".into());}
+#[derive(Clone,Deserialize,PartialEq)]
+struct ProvinceProperties {terrain:String,continent:String}
+#[derive(Deserialize)]
+pub struct DefinitionChange {id:u32,original:ProvinceProperties,modified:ProvinceProperties}
+fn valid_terrain(s:&str)->bool{
+ let mut chars=s.chars();chars.next().is_some_and(|c|c.is_ascii_alphabetic()||c=='_')&&chars.all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'.'|'-'))
+}
+fn valid_continent(s:&str)->bool{s.parse::<u32>().is_ok_and(|n|n>0&&n<=2147483647&&n.to_string()==s)}
+fn replace_field(old:&str,value:&str)->String{
+ let trimmed=old.trim();let start=old.len()-old.trim_start().len();
+ format!("{}{}{}",&old[..start],value,&old[start+trimmed.len()..])
+}
+fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String>{
+ if changes.is_empty(){return Ok(raw.into());}
+ let mut pending=BTreeMap::new();
+ for c in changes{if c.id==0||c.original==c.modified||pending.insert(c.id,c).is_some(){return Err("Invalid or duplicate province definition edit".into());}}
+ let mut ids=HashSet::new();let mut terrains=HashSet::new();let mut continents=HashSet::new();
+ for line in raw.split_inclusive('\n'){
+  let row=line.trim_end_matches(['\r','\n']).trim_start_matches('\u{feff}');
+  let f=row.split(';').map(str::trim).collect::<Vec<_>>();
+  if f.len()<8{continue;}
+  let Ok(id)=f[0].parse::<u32>()else{continue;};
+  if !ids.insert(id){return Err("Duplicate province definition ID".into());}
+  if id>0&&f[4]=="land"{if valid_terrain(f[6]){terrains.insert(f[6]);}if valid_continent(f[7]){continents.insert(f[7]);}}
+ }
+ let mut out=String::with_capacity(raw.len());
+ for line in raw.split_inclusive('\n'){
+  let row=line.trim_end_matches(['\r','\n']);let suffix=&line[row.len()..];
+  let mut f=row.split(';').map(str::to_owned).collect::<Vec<_>>();
+  let id=f.first().and_then(|s|s.trim_start_matches('\u{feff}').trim().parse::<u32>().ok());
+  let Some(c)=id.and_then(|id|pending.remove(&id))else{out.push_str(line);continue;};
+  if f.len()<8||f[4].trim()!="land"||f[6].trim()!=c.original.terrain||f[7].trim()!=c.original.continent{return Err("Stale or unsupported province definition".into());}
+  if c.original.terrain!=c.modified.terrain{
+   if !terrains.contains(c.modified.terrain.as_str()){return Err("Unknown land terrain".into());}
+   f[6]=replace_field(&f[6],&c.modified.terrain);
+  }
+  if c.original.continent!=c.modified.continent{
+   if !continents.contains(c.modified.continent.as_str()){return Err("Unknown land continent".into());}
+   f[7]=replace_field(&f[7],&c.modified.continent);
+  }
+  out.push_str(&f.join(";"));out.push_str(suffix);
+ }
+ if !pending.is_empty(){return Err("Missing province definition".into());}
+ Ok(out)
+}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty())||changes.len()>5000||definition_changes.len()>50000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -94,6 +139,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>)->Result<String,Strin
   let max=effective.iter().copied().max().unwrap_or(0);
   if max==0||effective.len()!=max as usize{return Err("State IDs must be consecutive from 1".into());}
  }
+ let definitions=if definition_changes.is_empty(){None}else{let p=fs::canonicalize(source.join("map/definition.csv")).map_err(|e|e.to_string())?;if !p.starts_with(&source)||!p.is_file(){return Err("Invalid definition source path".into());}let raw=fs::read_to_string(p).map_err(|e|e.to_string())?;Some(patch_definitions(&raw,&definition_changes)?)};
  let localisation=localisation_files(&source,&changes)?;
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
@@ -106,6 +152,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>)->Result<String,Strin
    for c in &changes{let name=filename(&c.source)?;if c.deleted{if originals.remove(name).is_none(){return Err("Deleted state file missing".into());}}else if c.original!=c.modified{originals.insert(name.to_owned(),c.modified.as_bytes().to_vec());}}
    for (name,bytes) in &originals{create_file(&mod_dir.join("history/states").join(name),bytes)?;}
   }else{for c in &changes{if c.original!=c.modified{create_file(&mod_dir.join("history/states").join(filename(&c.source)?),c.modified.as_bytes())?;}}}
+  if let Some(raw)=&definitions{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/definition.csv"),raw.as_bytes())?;}
   for (lang,body) in &localisation{let folder=mod_dir.join("localisation").join(lang).join("replace");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;create_file(&folder.join(format!("{slug}_l_{lang}.yml")),body.as_bytes())?;}
   let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
   if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
@@ -117,8 +164,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>)->Result<String,Strin
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default())})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -139,13 +186,20 @@ mod tests{
   let b=StateChange{source:"history/states/2.txt".into(),original:"state={id=2 provinces={20}}".into(),modified:String::new(),state_id:2,new_file:false,deleted:true,names:vec![]};
   assert!(validate_membership(&[a,b]).is_ok());
  }
+ #[test]fn definition_patch_preserves_other_columns_and_bytes(){
+  let raw="\u{feff}0;0;0;0;land;false;unknown;0\r\n1;1;2;3;land;true; plains ;1;tail\r\n2;4;5;6;land;false;forest;2\r\n3;7;8;9;sea;false;ocean;0\r\n";
+  let edit=DefinitionChange{id:1,original:ProvinceProperties{terrain:"plains".into(),continent:"1".into()},modified:ProvinceProperties{terrain:"forest".into(),continent:"2".into()}};
+  assert_eq!(patch_definitions(raw,&[edit]).unwrap(),raw.replace(" plains ;1;tail"," forest ;2;tail"));
+  let bad=DefinitionChange{id:1,original:ProvinceProperties{terrain:"plains".into(),continent:"1".into()},modified:ProvinceProperties{terrain:"ocean".into(),continent:"2".into()}};
+  assert!(patch_definitions(raw,&[bad]).is_err());
+ }
  #[test]fn paths(){assert_eq!(filename("history/states/1-Test.txt").unwrap(),"1-Test.txt");for p in ["../x.txt","history/states/../x.txt","history/states/a\\b.txt","history/states/C:x.txt"]{assert!(filename(p).is_err());}}
  #[test]fn export_preserves_original_and_rejects_stale(){
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")]).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![]).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }

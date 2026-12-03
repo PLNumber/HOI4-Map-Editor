@@ -58,3 +58,6 @@ Split one selected land province into a newly assigned state ID, initial English
 
 ## C3.1 — split, merge and restricted deletion
 Multi-province split with existing lifecycle journal; highest-ID state merge/removal, explicit source-data discard, same-region target, known capital check. Existing-state deletion emits complete native state replacement with descriptor replace_path and consecutive effective IDs. Arbitrary ID deletion and remapping all external references are deferred; do not claim full deletion support. Next D1 province definition/raster editing foundation. UI detail backlog remains deferred.
+
+## D1.1 — province definition properties
+Existing land terrain and continent editing with dynamic observed values, mixed-domain undo/redo, map refresh and native definition.csv output. Original ID/RGB/kind/coast and raster unchanged. Next D2 pixel-edit buffer and BMP export with exact geometry regeneration; D3 new province identity and membership, D4 split/merge/delete, then dependent map data. New terrain/continent definitions and water conversions remain backlog. Breadth-first objective retained.

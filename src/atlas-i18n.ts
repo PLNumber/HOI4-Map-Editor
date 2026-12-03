@@ -104,7 +104,9 @@ const K:Record<string,string>={
  "All provinces and direct facilities/VPs move. Source state-wide data and name overrides are discarded; destination totals, owner and history remain. External references and model placement require manual review. Original-state deletion exports a complete replacement state folder.":"모든 프로빈스와 기본 시설·승점이 이동합니다. 원본 주 전체 데이터와 이름 수정은 폐기하며 대상 주의 수치·소유국·역사는 유지합니다. 외부 참조와 모델 배치는 별도 검토가 필요합니다. 원본 주 삭제 시 전체 주 폴더를 대체 출력합니다.",
  "I accept discarding source state-wide data":"삭제되는 주의 전체 데이터 폐기에 동의합니다.",
  "Removed state file":"삭제된 주 파일",
- "Complete state folder replacement":"전체 주 폴더 대체"
+ "Complete state folder replacement":"전체 주 폴더 대체",
+ "Edit province definition":"프로빈스 정의 편집",
+ "Changes land terrain and continent only. RGB, type, coast and map pixels stay unchanged. The terrain raster is not edited.":"육지 지형과 대륙만 변경합니다. RGB, 종류, 해안 여부와 지도 픽셀은 유지됩니다. 지형 래스터는 수정하지 않습니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

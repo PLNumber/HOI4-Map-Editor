@@ -133,6 +133,7 @@ fn collect_txt(root:&Path,dir:&Path,recursive:bool,out:&mut Vec<PathBuf>)->Resul
 }
 fn fingerprint(source:&Path)->Result<String,String>{
     let mut files=vec![source.join("map/provinces.bmp"),source.join("map/definition.csv")];
+    let continent=source.join("map/continent.txt");if continent.exists(){files.push(continent);}
     let adjacency=source.join("map/adjacencies.csv");
     if adjacency.exists(){files.push(adjacency);}
     for (dir,recursive) in [("history/states",false),("map/strategicregions",false),("common/country_tags",false),("common/countries",true)]{
