@@ -108,3 +108,6 @@ Native language/key selector, base name/definite/adjective and existing tag-pref
 
 ## I3b-2 — existing graphical culture fields
 Observed original 3D/2D graphical culture identifiers, separate selectors, unique individual definition requirement, session journal and native scalar reconstruction/export. Shared definition cloning/retargeting, missing fields, nested definition paths, culture assets and game validation remain pending. Next I4 flags and graphical asset management.
+
+## I4a — existing three-size flag sets
+On-demand existing base/tag-prefixed variant inventory, raw/RLE TGA previews, PNG/JPEG/TGA replacement, three-size uncompressed 32-bit TGA conversion, session journal, native original-byte validation and combined export. Standard sizes and complete existing sets only; new/absent flags, cosmetic-tag mapping, custom dimensions and other graphics await lifecycle/asset work. Next I5 country territory/core/claim authoring and later full asset support. Full Windows and engine verification pending.
