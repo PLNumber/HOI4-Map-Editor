@@ -1,7 +1,8 @@
+import {CULTURE_FIELDS,cultureCatalog,type CultureCatalog,type CultureField,type CultureChange} from './country-culture-edit.ts';
 import {countryNameLanguage,countryNameSlots,NAME_LANGUAGES,type CountryNameEdit} from './country-name-edit.ts';
 import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -27,9 +28,15 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const nameValue=document.createElement('input');nameValue.type='text';nameValue.required=true;nameValue.maxLength=320;nameValue.setAttribute('aria-label',options.label('Country name'));
  const applyName=document.createElement('button');applyName.type='submit';applyName.textContent=options.label('Apply name');
  const nameMessage=document.createElement('p');nameMessage.setAttribute('role','status');nameForm.append(nameLanguage,nameKey,nameValue,applyName,nameMessage);
+ const cultureForm=document.createElement('form');cultureForm.hidden=true;
+ const loadCulture=document.createElement('button');loadCulture.type='button';loadCulture.textContent=options.label('Load observed graphical cultures');
+ const cultureField=document.createElement('select');cultureField.setAttribute('aria-label',options.label('Culture field'));cultureField.disabled=true;
+ const cultureValue=document.createElement('select');cultureValue.setAttribute('aria-label',options.label('Graphical culture'));cultureValue.disabled=true;
+ const applyCulture=document.createElement('button');applyCulture.type='submit';applyCulture.textContent=options.label('Apply culture');applyCulture.disabled=true;
+ const cultureMessage=document.createElement('p');cultureMessage.setAttribute('role','status');cultureForm.append(loadCulture,cultureField,cultureValue,applyCulture,cultureMessage);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
- dialog.append(heading,status,search,list,info,edit,colorForm,nameForm,source,close);document.body.append(dialog);
+ dialog.append(heading,status,search,list,info,edit,colorForm,nameForm,cultureForm,source,close);document.body.append(dialog);
  let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
  let selected:{entry:CountryEntry;raw:string}|undefined;
  let selectedColor:{entry:CountryEntry;raw:string}|undefined;
@@ -54,7 +61,27 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  }
  nameLanguage.addEventListener('change',()=>{void loadNames();});nameKey.addEventListener('change',selectName);
  nameForm.addEventListener('submit',ev=>{ev.preventDefault();const slot=nameSlots[Number(nameKey.value)];if(!nameEntry||!slot||!options.editable()||!catalogComplete)return;try{options.applyName(nameEntry,{...slot,value:nameValue.value});selectName();nameMessage.textContent='Applied to session draft.';}catch(err){nameMessage.textContent=String(err);}});
- function resetEdit(){resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
+ let selectedCulture:{entry:CountryEntry;raw:string}|undefined,cultures:CultureCatalog|undefined,cultureRequest=0;
+ function resetCulture(){cultureRequest++;selectedCulture=undefined;cultureForm.hidden=true;loadCulture.disabled=false;cultureField.replaceChildren();cultureValue.replaceChildren();cultureField.disabled=true;cultureValue.disabled=true;applyCulture.disabled=true;cultureMessage.textContent='';}
+ function selectCulture(){cultureValue.replaceChildren();const selected=selectedCulture,field=cultureField.value as CultureField;if(!selected||!cultures||!CULTURE_FIELDS.includes(field)){applyCulture.disabled=true;return;}
+  const current=countryScalar(selected.raw,field).value;
+  for(const value of [...cultures[field]].sort()){const o=document.createElement('option');o.value=value;o.textContent=value;cultureValue.append(o);}
+  if(current!==null)cultureValue.value=current;cultureValue.disabled=!cultureValue.options.length;applyCulture.disabled=!cultureValue.value;
+ }
+ function configureCultures(){cultureField.replaceChildren();if(!cultures||!selectedCulture)return;
+  for(const field of CULTURE_FIELDS){const slot=countryScalar(selectedCulture.raw,field);if(slot.issue||slot.value===null||!cultures[field].has(slot.value))continue;const o=document.createElement('option');o.value=field;o.textContent=options.label(field==='graphical_culture'?'3D graphical culture':'2D graphical culture');cultureField.append(o);}
+  cultureField.disabled=!cultureField.options.length;selectCulture();cultureMessage.textContent='Observed identifiers only; asset compatibility requires game validation.';
+ }
+ loadCulture.addEventListener('click',async()=>{if(!selectedCulture||!options.editable())return;const request=++cultureRequest;loadCulture.disabled=true;cultureMessage.textContent='Loading original country definitions…';
+  const paths=options.paths().filter(p=>/^common\/countries\/[^/\\:\u0000]+\.txt$/.test(p)&&p.toLowerCase()!==COLOR_PATH.toLowerCase());
+  if(paths.length>2000||new Set(paths.map(p=>p.toLowerCase())).size!==paths.length){cultureMessage.textContent='Ambiguous or oversized definition inventory.';loadCulture.disabled=false;return;}
+  const raws:string[]=[];let failed=false;
+  for(let i=0;i<paths.length;i+=12){const batch=await Promise.all(paths.slice(i,i+12).map(p=>options.readOriginal(p).catch(()=>null)));if(request!==cultureRequest||!dialog.open)return;for(const raw of batch){if(raw===null)failed=true;else raws.push(raw);}}
+  loadCulture.disabled=false;if(failed){cultureMessage.textContent='Original definitions could not be read safely.';return;}cultures=cultureCatalog(raws);configureCultures();
+ });
+ cultureField.addEventListener('change',selectCulture);cultureValue.addEventListener('change',()=>{applyCulture.disabled=!cultureValue.value;});
+ cultureForm.addEventListener('submit',ev=>{ev.preventDefault();if(!selectedCulture||!cultures||!options.editable()||!catalogComplete)return;try{options.applyCulture(selectedCulture.entry,selectedCulture.raw,{field:cultureField.value as CultureField,value:cultureValue.value},cultures);void show();}catch(err){cultureMessage.textContent=String(err);}});
+ function resetEdit(){resetCulture();resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
  function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();}
  async function show(){resetEdit();const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
   const colorPromise=options.paths().includes(COLOR_PATH)?options.read(COLOR_PATH).catch(()=>null):Promise.resolve(null);
@@ -65,15 +92,21 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
   info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
   if(catalogComplete&&options.editable()&&!e.issues.length){const available=NAME_LANGUAGES.filter(l=>options.paths().some(p=>countryNameLanguage(p)===l));if(available.length){nameEntry=e;nameLanguage.replaceChildren();for(const l of available){const o=document.createElement('option');o.value=l;o.textContent=l;nameLanguage.append(o);}nameForm.hidden=false;void loadNames();}}
+  const definition=sections.find(s=>s.path===e.definition)?.raw;
+  if(catalogComplete&&options.editable()&&!e.issues.length&&e.definition&&typeof definition==='string'&&/^common\/countries\/[^/\\:\u0000]+\.txt$/.test(e.definition)&&e.definition.toLowerCase()!==COLOR_PATH.toLowerCase()){
+   cultureForm.hidden=false;
+   if(e.sharedWith.length){loadCulture.disabled=true;cultureMessage.textContent='Shared definition: clone and retarget before editing.';}
+   else{selectedCulture={entry:e,raw:definition};if(cultures)configureCultures();}
+  }
   const raw=sections.find(s=>s.path===e.history)?.raw;if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){const field=countryScalar(raw,'capital');if(!field.issue&&field.value!==null&&/^\d+$/.test(field.value)){selected={entry:e,raw};capital.value=field.value;edit.hidden=false;}}
  }
  edit.addEventListener('submit',ev=>{ev.preventDefault();if(!selected||!catalogComplete||!options.editable())return;try{options.applyCapital(selected.entry,selected.raw,Number(capital.value));void show();}catch(err){message.textContent=String(err);}});
  colorField.addEventListener('change',()=>{if(selectedColor){const value=countryColor(selectedColor.raw,selectedColor.entry.tag,colorField.value as ColorField);if(value)picker.value=value;}});
  colorForm.addEventListener('submit',ev=>{ev.preventDefault();if(!selectedColor||!catalogComplete||!options.editable())return;try{options.applyColor(selectedColor.entry,selectedColor.raw,colorField.value as ColorField,picker.value);void show();}catch(err){colorMessage.textContent=String(err);}});
  search.addEventListener('input',render);list.addEventListener('change',()=>{void show();});close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{generation++;selection++;resetEdit();});
- button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];catalogComplete=false;search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
+ button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];catalogComplete=false;cultures=undefined;search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
   const tagPaths=paths.filter(p=>/^common\/country_tags\/.+\.txt$/i.test(p));const issues:string[]=[];const sources=[];
   for(const path of tagPaths){try{sources.push({path,raw:await options.read(path)});}catch(err){issues.push(path+': '+String(err));}if(request!==generation||!dialog.open)return;}
-  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital, RGB and plain name editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
+  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital, RGB, plain name and culture editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
  });
 }

@@ -105,3 +105,6 @@ Independent per-tag map/UI integer RGB editing in central colors.txt, combined s
 
 ## I3b-1 — existing plain country names
 Native language/key selector, base name/definite/adjective and existing tag-prefixed localisation keys in named country files, session journal, map label refresh and generated localisation/replace output. Ambiguous/dynamic values rejected; native current-value and duplicate candidate-source check. Arbitrary file names and engine precedence remain pending. Next I3b-2 shared-safe graphical culture editing, then flags. Full build and game validation pending.
+
+## I3b-2 — existing graphical culture fields
+Observed original 3D/2D graphical culture identifiers, separate selectors, unique individual definition requirement, session journal and native scalar reconstruction/export. Shared definition cloning/retargeting, missing fields, nested definition paths, culture assets and game validation remain pending. Next I4 flags and graphical asset management.
