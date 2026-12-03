@@ -16,7 +16,7 @@ export function railwayLabels(links:Link[]):Label[]{
  return links.filter(l=>!l.crossesSeam).map<Label>(l=>({id:l.a+':'+l.b,point:[(l.from[0]+l.to[0])/2,(l.from[1]+l.to[1])/2],text:l.levels.join('/'),priority:Math.hypot(l.to[0]-l.from[0],l.to[1]-l.from[1])})).sort((a,b)=>b.priority-a.priority||a.id.localeCompare(b.id));
 }
 export function capitalDefinition(raw:string,source:string,states:ReadonlySet<number>):Capital{
- const tag=source.split('/').pop()?.match(/^([A-Z0-9]{3})(?:\s|-)/)?.[1]||'';
+ const tag=source.split('/').pop()?.match(/^([A-Z0-9]{3})(?:\s|-|\.txt$)/i)?.[1]?.toUpperCase()||'';
  const t=[...raw.matchAll(/#[^\r\n]*|"(?:\\.|[^"\\])*"|[{}=]|[^\s#{}="]+/g)].map(m=>m[0]).filter(x=>!x.startsWith('#'));
  let depth=0;const values:string[]=[];
  for(let i=0;i<t.length;i++){if(t[i]==='{')depth++;else if(t[i]==='}')depth--;else if(depth===0&&t[i]==='capital'&&t[i+1]==='=')values.push(t[i+2]||'');if(depth<0)return {tag,state:null,source,issue:'Unbalanced country history'};}

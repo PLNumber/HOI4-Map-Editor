@@ -1,3 +1,5 @@
+import {capitalDraft,type CountryCapitalChange} from './country-capital-draft';
+import type {CountryEntry} from './country-catalog';
 import {mountCountryBrowser} from './country-browser';
 import { exactGrid, auditRivers, type RiverAudit, type Grid } from './spatial-audit';
 import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary,type RasterDraft } from './province-raster-edit';
@@ -170,6 +172,7 @@ function mount(b:Bundle,local:boolean){
  const originalDefinitions=new Map(b.provinces.map(p=>[p.id,{terrain:p.terrain,continent:p.continent}]));
  const currentDefinitions=new Map(originalDefinitions),definitionCatalog=provincePropertyCatalog(b.provinces);
  let continentLabels=new Map<string,string>();
+ const countryDrafts=new Map<string,CountryCapitalChange>();
  const originalPlacement=new Map<PlacementPath,string>(),currentPlacement=new Map<PlacementPath,string>();
  const originalTransport=new Map<TransportPath,string>(),currentTransport=new Map<TransportPath,string>();let railSelection:number[]=[];let transportParseIssues=false;
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
@@ -185,7 +188,7 @@ function mount(b:Bundle,local:boolean){
  const buildingDefinitions=()=>buildingCatalogReady?catalog.get('Buildings')??[]:[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
- mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:path=>invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t});
+ mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>countryDrafts.get(path)?.modified??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital});
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
@@ -302,6 +305,28 @@ function mount(b:Bundle,local:boolean){
  const undoBtn=el<HTMLButtonElement>('v-undo'),redoBtn=el<HTMLButtonElement>('v-redo'),exportBtn=el<HTMLButtonElement>('v-export');
  const exportDialog=el<HTMLDialogElement>('v-export-dialog'),exportPreview=el('v-export-preview'),exportStatus=el('v-export-status'),exportConfirm=el<HTMLButtonElement>('v-export-confirm'),exportClose=el<HTMLButtonElement>('v-export-close');
  let exporting=false;
+ function countryChanges(){return [...countryDrafts.values()];}
+ function stateLifecycleChanged(){return Object.keys(b.states).length!==originalStates.size||Object.values(b.states).some(e=>!originalStates.has(e.id));}
+ function applyCountryCapital(entries:readonly EditReplacement<CountryCapitalChange|undefined>[]){
+  const ready=prepareReplacements(entries,id=>{const c=capitals[id-1];return c?countryDrafts.get(c.source):undefined;},entry=>{
+   const c=capitals[entry.id-1],d=entry.after??entry.before;
+   if(!c||!d||d.path!==c.source||d.tag!==c.tag)throw Error('Invalid country history transaction');
+   const projection=capitalDefinition(entry.after?.modified??d.original,c.source,new Set(Object.values(b.states).map(s=>s.id)));
+   if(projection.tag!==c.tag||projection.state===null)throw Error('Unresolved capital state');
+   return {id:entry.id,projection,after:entry.after};
+  });
+  for(const {id,projection,after} of ready){if(after)countryDrafts.set(projection.source,after);else countryDrafts.delete(projection.source);capitals[id-1]=projection;}
+  overlayDirty=true;
+ }
+ function editCountryCapital(entry:CountryEntry,raw:string,state:number){
+  if(!canEdit||!capitalLoaded||exporting||stateLifecycleChanged()||!entry.history)throw Error('Capital editing requires original state identities');
+  const index=capitals.findIndex(c=>c.source===entry.history&&c.tag===entry.tag);
+  if(index<0||capitals[index].state===null||capitals.filter(c=>c.tag===entry.tag).length!==1)throw Error('Existing unique resolved capital required');
+  const before=countryDrafts.get(entry.history);
+  if(before?.state===state)return;
+  const after=capitalDraft(entry,raw,before,state,new Set(Object.values(b.states).map(s=>s.id)));
+  if(edits.commit([{id:index+1,before,after}],applyCountryCapital))refreshAfterTransaction();
+ }
  function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw||nameEntries(e.nameOverrides).length>0||Object.values(e.vpNameOverrides??{}).some(n=>nameEntries(n).length>0));}
  function deletedStates(){return [...originalStates.values()].filter(e=>!b.states[String(e.id)]);}
  function regionChanges(){
@@ -312,7 +337,7 @@ function mount(b:Bundle,local:boolean){
  function transportChanges():TransportChange[]{return TRANSPORT_PATHS.flatMap(path=>{const original=originalTransport.get(path),modified=currentTransport.get(path);return original!==undefined&&modified!==undefined&&original!==modified?[{path,original,modified}]:[];});}
  function placementChanges():PlacementChange[]{return PLACEMENT_PATHS.flatMap(path=>{const original=originalPlacement.get(path),modified=currentPlacement.get(path);return original!==undefined&&modified!==undefined&&original!==modified?[{path,original,modified}]:[];});}
  function stateStructureChanged(){return Object.values(b.states).some(e=>{const o=originalStates.get(e.id);return !o||o.members.length!==e.members.length||o.members.some((p,i)=>p!==e.members[i]);})||[...originalStates.keys()].some(id=>!b.states[String(id)]);}
- function refreshEditButtons(){const count=placementChanges().length+changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
+ function refreshEditButtons(){const count=countryChanges().length+placementChanges().length+changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
@@ -322,6 +347,7 @@ function mount(b:Bundle,local:boolean){
    if(!before&&after&&(after.source!==(originalStates.get(id)?.source??'history/states/'+id+'-Editor.txt')||Object.values(b.states).some(s=>s.source.toLowerCase()===after.source.toLowerCase())))throw Error('State identity collision');
    return {entry,projection:after?stateData(after):undefined};
   });
+  if(countryDrafts.size&&entries.some(e=>!e.before||!e.after))throw Error('Undo country capital changes before creating or deleting states');
   const membershipChanged=entries.some(({before,after})=>!before||!after||before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]));
   if(membershipChanged&&placementChanges().length)throw Error('Undo placement edits before changing state membership');
   const moves=membershipChanged?topologyChanges(entries,id=>byId.get(id)):new Map<number,number>();
@@ -992,7 +1018,7 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
- function hasSessionChanges(){return placementChanges().length+changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ function hasSessionChanges(){return countryChanges().length+placementChanges().length+changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
   if(newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length||placementChanges().length){status.textContent=t('One new province per session; undo pixel, region membership or transport edits first.');return;}
@@ -1301,6 +1327,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  for(const c of countryChanges())lines.push(c.path+' · '+c.tag+' · '+t('Capital state ID')+' → '+c.state+'\n--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);
   for(const c of placementChanges())lines.push(c.path+' · '+t('Map placement draft'));
   for(const c of environmentEdits())lines.push('map/'+c.layer+'.bmp · '+t('Changed pixels')+': '+c.pixels.length);
   for(const c of transportChanges())lines.push(c.path+'\n--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);
@@ -1349,11 +1376,11 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges(),environmentChanges:environmentEdits(),placementChanges:placementChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges(),environmentChanges:environmentEdits(),placementChanges:placementChanges(),countryChanges:countryChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });
- window.addEventListener('beforeunload',ev=>{if(changedStates().length){ev.preventDefault();ev.returnValue='';}});
+ window.addEventListener('beforeunload',ev=>{if(hasSessionChanges()){ev.preventDefault();ev.returnValue='';}});
  refreshEditButtons();
  type Metric={kind:MetricKind;key:string;label:string};
  const metrics:Metric[]=[{kind:'general',key:'manpower',label:'Manpower'},{kind:'general',key:'local_supplies',label:'Local supplies'},{kind:'general',key:'buildings_max_level_factor',label:'Building cap factor'},{kind:'vp',key:'',label:'Victory points (province)'}];

@@ -1,5 +1,5 @@
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -8,19 +8,28 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const search=document.createElement('input');search.placeholder=options.label('Find country tag or name');search.setAttribute('aria-label',search.placeholder);
  const list=document.createElement('select');list.size=12;list.style.width='100%';list.setAttribute('aria-label',options.label('Countries'));
  const info=document.createElement('pre');info.style.whiteSpace='pre-wrap';
+ const edit=document.createElement('form');edit.hidden=true;
+ const label=document.createElement('label');label.textContent=options.label('Capital state ID')+' ';
+ const capital=document.createElement('input');capital.type='number';capital.min='1';capital.step='1';capital.required=true;label.append(capital);
+ const apply=document.createElement('button');apply.type='submit';apply.textContent=options.label('Apply capital');
+ const message=document.createElement('p');message.setAttribute('role','alert');edit.append(label,apply,message);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
- dialog.append(heading,status,search,list,info,source,close);document.body.append(dialog);
- let entries:CountryEntry[]=[],generation=0,selection=0;
- function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;}
- async function show(){const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
-  const sections=await Promise.all([e.definition,e.history].filter((p):p is string=>p!==null).map(async path=>{try{const raw=await options.read(path);const keys=path===e.history?['capital']:['graphical_culture','graphical_culture_2d'];const summary=keys.map(k=>{const field=countryScalar(raw,k);return k+': '+(field.issue??field.value??'—');});return {summary,raw:path+'\n'+raw.slice(0,120000)+(raw.length>120000?'\n[Preview truncated]':'')};}catch(err){return {summary:[],raw:path+'\n'+String(err)};}}));
-  if(request!==selection||!dialog.open)return;info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.raw).join('\n\n');
+ dialog.append(heading,status,search,list,info,edit,source,close);document.body.append(dialog);
+ let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
+ let selected:{entry:CountryEntry;raw:string}|undefined;
+ function resetEdit(){edit.hidden=true;selected=undefined;message.textContent='';}
+ function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();}
+ async function show(){resetEdit();const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
+  const sections=await Promise.all([e.definition,e.history].filter((p):p is string=>p!==null).map(async path=>{try{const raw=await options.read(path);const keys=path===e.history?['capital']:['graphical_culture','graphical_culture_2d'];const summary=keys.map(k=>{const field=countryScalar(raw,k);return k+': '+(field.issue??field.value??'—');});return {path,summary,raw,preview:path+'\n'+raw.slice(0,120000)+(raw.length>120000?'\n[Preview truncated]':'')};}catch(err){return {path,summary:[],raw:null,preview:path+'\n'+String(err)};}}));
+  if(request!==selection||!dialog.open)return;info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
+  const raw=sections.find(s=>s.path===e.history)?.raw;if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){const field=countryScalar(raw,'capital');if(!field.issue&&field.value!==null&&/^\d+$/.test(field.value)){selected={entry:e,raw};capital.value=field.value;edit.hidden=false;}}
  }
- search.addEventListener('input',render);list.addEventListener('change',()=>{void show();});close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{generation++;selection++;});
- button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
+ edit.addEventListener('submit',ev=>{ev.preventDefault();if(!selected||!catalogComplete||!options.editable())return;try{options.applyCapital(selected.entry,selected.raw,Number(capital.value));void show();}catch(err){message.textContent=String(err);}});
+ search.addEventListener('input',render);list.addEventListener('change',()=>{void show();});close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{generation++;selection++;resetEdit();});
+ button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];catalogComplete=false;search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
   const tagPaths=paths.filter(p=>/^common\/country_tags\/.+\.txt$/i.test(p));const issues:string[]=[];const sources=[];
   for(const path of tagPaths){try{sources.push({path,raw:await options.read(path)});}catch(err){issues.push(path+': '+String(err));}if(request!==generation||!dialog.open)return;}
-  const result=countryCatalog(sources,paths);entries=result.entries;status.textContent=entries.length+' tag records · read-only · '+[...issues,...result.issues].join('\n');render();
+  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
  });
 }
