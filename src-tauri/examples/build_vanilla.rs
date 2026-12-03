@@ -40,6 +40,7 @@ fn files(dir:&Path)->Result<Vec<PathBuf>>{
     p.sort();Ok(p)
 }
 pub(crate) fn export_state_membership(raw:&str)->std::result::Result<(u32,Vec<u32>),String>{maps::parse_membership(raw,"state").map_err(|e|e.to_string())}
+pub(crate) fn export_membership(raw:&str,block:&str)->std::result::Result<(u32,Vec<u32>),String>{maps::parse_membership(raw,block).map_err(|e|e.to_string())}
 fn metadata(root:&Path,dir:&str,block:&str)->Result<(BTreeMap<u32,Value>,Vec<(u32,Vec<u32>)>)>{
     let mut info=BTreeMap::new();let mut definitions=Vec::new();
     for path in files(&root.join(dir))? {

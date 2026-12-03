@@ -1,6 +1,7 @@
 import { exactGrid, auditRivers, type RiverAudit, type Grid } from './spatial-audit';
 import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary,type RasterDraft } from './province-raster-edit';
 import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geometry';
+import {rectangleFromPoints,validateSplitRectangle,type SplitRect} from './province-create';
 import { decodeIndexedBmp, riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
 import { weather, WEATHER_KEYS, type Weather } from './weather-data';
@@ -763,12 +764,66 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
+ function hasSessionChanges(){return changedStates().length+deletedStates().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ async function openNewProvince(p:Province){
+  if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
+  if(hasSessionChanges()){status.textContent=t('Return to the original draft before splitting a province. Export existing edits first if needed.');return;}
+  rasterBusy=true;
+  try{
+   if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
+   if(exporting||hasSessionChanges()){rasterBusy=false;return;}
+   const grid=rasterGrid,size=128,box=provinceBounds.get(p.id)!;
+   let ox=Math.max(0,Math.min(Math.max(0,grid.width-size),Math.floor((box[0]+box[2]-size)/2))),oy=Math.max(0,Math.min(Math.max(0,grid.height-size),Math.floor((box[1]+box[3]-size)/2)));
+   let selection:SplitRect|null=null,start:{x:number;y:number}|null=null,busy=false;
+   const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog v-raster-dialog';
+   const form=document.createElement('form');form.className='v-transfer-form';
+   const title=document.createElement('h2');title.textContent=t('Create province (standalone export)');
+   const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Drag a rectangle within the source province. The new province inherits its state, region, terrain and continent. This creates a separate test mod, not an atlas draft. Review positions, railways and buildings before use.');
+   const info=document.createElement('p'),error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+   const controls=document.createElement('div');controls.className='v-raster-controls';
+   const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;canvas.className='v-raster-canvas';canvas.setAttribute('aria-label',t('Select new province area'));
+   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
+   const colors=new Map(b.provinces.map(q=>[q.id,parseInt(q.rgb.slice(1),16)]));
+   const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Create separate test mod');
+   function render(){
+    const image=ctx!.createImageData(size,size);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+     const wx=ox+x,wy=oy+y,j=(y*size+x)*4;if(wx>=grid.width||wy>=grid.height)continue;
+     const id=grid.ids[wy*grid.width+wx],rgb=colors.get(id)??0;
+     const chosen=selection&&wx>=selection.x&&wx<selection.x+selection.width&&wy>=selection.y&&wy<selection.y+selection.height;
+     image.data[j]=chosen?255:id===p.id?90:rgb>>>16;image.data[j+1]=chosen?190:id===p.id?180:(rgb>>>8)&255;image.data[j+2]=chosen?45:id===p.id?240:rgb&255;image.data[j+3]=255;
+    }
+    ctx!.putImageData(image,0,0);
+    apply.disabled=true;error.textContent='';
+    info.textContent=t('Province ID')+' '+p.id+' · '+ox+', '+oy;
+    if(selection){info.textContent+=' · '+selection.width+' × '+selection.height;try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);apply.disabled=busy;}catch(err){error.textContent=String(err);}}
+   }
+   for(const [label,dx,dy] of [['←',-64,0],['↑',0,-64],['↓',0,64],['→',64,0]] as const){
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>{if(busy)return;ox=Math.max(0,Math.min(Math.max(0,grid.width-size),ox+dx));oy=Math.max(0,Math.min(Math.max(0,grid.height-size),oy+dy));render();});controls.append(button);
+   }
+   function point(ev:PointerEvent){const r=canvas.getBoundingClientRect();return {x:ox+Math.max(0,Math.min(size-1,Math.floor((ev.clientX-r.left)*size/r.width))),y:oy+Math.max(0,Math.min(size-1,Math.floor((ev.clientY-r.top)*size/r.height)))};}
+   canvas.addEventListener('pointerdown',ev=>{if(busy||ev.button!==0)return;canvas.setPointerCapture(ev.pointerId);start=point(ev);selection=rectangleFromPoints(start,start);render();});
+   canvas.addEventListener('pointermove',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));render();}});
+   canvas.addEventListener('pointerup',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));start=null;render();}});canvas.addEventListener('pointercancel',()=>{start=null;});
+   actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);
+   dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
+   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||hasSessionChanges()||p.state===null)return;
+    try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);busy=true;cancel.disabled=apply.disabled=true;
+     const result=await invoke<{id:number;rgb:string;pixels:number;path:string}>('export_new_province',{source:p.id,state:p.state,region:p.region,rect:selection});
+     info.textContent=t('Created province')+' '+result.id+' · '+result.rgb+' · '+result.pixels+' px';error.textContent=result.path;selection=null;
+    }catch(err){error.textContent=String(err);}finally{busy=false;cancel.disabled=false;apply.disabled=!selection;}
+   });
+   render();dialog.showModal();return;
+  }catch(err){status.textContent=String(err);}rasterBusy=false;
+ }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
   const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e,p));
   const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);
-  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);}
+  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province (standalone export)');newProvince.addEventListener('click',()=>void openNewProvince(p));actions.append(newProvince);}
   bar.append(title,actions);inspector.append(bar);
  }
  undoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.undo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});

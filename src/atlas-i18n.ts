@@ -113,7 +113,13 @@ const K:Record<string,string>={
  "Brush radius":"브러시 반경",
  "Changed pixels":"변경 픽셀",
  "Atlas geometry reflects the current raster draft; external references require review.":"메인 지도에 현재 래스터 초안이 반영됩니다. 외부 참조는 별도로 검토해야 합니다.",
- "Raster draft":"래스터 수정 초안"
+ "Raster draft":"래스터 수정 초안",
+ "Create province (standalone export)":"신규 프로빈스 생성 (별도 출력)",
+ "Return to the original draft before splitting a province. Export existing edits first if needed.":"별도 프로빈스 분할 전 현재 편집을 취소해 원본 상태로 돌아가세요. 필요하면 먼저 출력하세요.",
+ "Drag a rectangle within the source province. The new province inherits its state, region, terrain and continent. This creates a separate test mod, not an atlas draft. Review positions, railways and buildings before use.":"기존 프로빈스 안에서 사각형을 드래그하세요. 신규 프로빈스는 소속 주·전략지역·지형·대륙을 상속합니다. 메인 지도 편집이 아닌 별도 테스트 모드를 생성합니다. 위치·철도·건물 배치는 별도로 검토하세요.",
+ "Select new province area":"신규 프로빈스 영역 선택",
+ "Create separate test mod":"별도 테스트 모드 생성",
+ "Created province":"생성된 프로빈스"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

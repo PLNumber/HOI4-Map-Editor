@@ -67,3 +67,6 @@ Separate pixel crop editor and brush, sparse validated changes and shared undo, 
 
 ## D2.2 — live raster geometry integration
 Exact run-rectangle shape/area and interface rebuild for affected provinces, shared journal restores baseline or draft, refresh both renderers and spatial caches. Environment analysis invalidated and reloadable. Still existing inland IDs only; no external dependency or connectivity guarantee. Next D3 new province identity, RGB allocation, membership and export lifecycle, D4 split/merge/delete. Detail polish deferred.
+
+## D3.1 — standalone new province package
+Experimental rectangular inland split, source-connectedness check, automatic native ID/RGB allocation, same state/strategic region and inherited terrain/continent, four-file package output. Clean original session only; no live new ID or mixed draft support. D3.2 integrate new province identities, renderer lifecycle and mixed-domain journal/export. Then D4 arbitrary split/merge/deletion; external positions and references remain backlog. Breadth-first approach retained.

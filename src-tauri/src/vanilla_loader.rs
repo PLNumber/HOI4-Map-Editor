@@ -133,6 +133,7 @@ fn collect_txt(root:&Path,dir:&Path,recursive:bool,out:&mut Vec<PathBuf>)->Resul
 }
 fn fingerprint(source:&Path)->Result<String,String>{
     let mut files=vec![source.join("map/provinces.bmp"),source.join("map/definition.csv")];
+    let default=source.join("map/default.map");if default.exists(){files.push(default);}
     let continent=source.join("map/continent.txt");if continent.exists(){files.push(continent);}
     let adjacency=source.join("map/adjacencies.csv");
     if adjacency.exists(){files.push(adjacency);}
@@ -252,3 +253,5 @@ mod tests{
 }
 
 pub(crate) fn export_state_membership(raw:&str)->Result<(u32,Vec<u32>),String>{builder::export_state_membership(raw)}
+
+pub(crate) fn export_membership(raw:&str,block:&str)->Result<(u32,Vec<u32>),String>{builder::export_membership(raw,block)}
