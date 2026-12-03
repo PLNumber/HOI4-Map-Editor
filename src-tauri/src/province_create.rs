@@ -172,9 +172,95 @@ fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)
 pub async fn export_new_province(source:u32,state:u32,region:u32,rect:SplitRect)->Result<CreatedProvince,String>{
  tauri::async_runtime::spawn_blocking(move||{let (data,root)=crate::vanilla_loader::export_roots()?;export(&data,&root,source,state,region,&rect)}).await.map_err(|e|e.to_string())?
 }
+
+#[derive(Clone,Deserialize,Serialize,PartialEq,Eq)]
+pub struct MergePlan{pub source:u32,pub target:u32,pub state:u32,pub region:u32,pub pixels:usize}
+pub(crate) struct PreparedMerge{pub plan:MergePlan,pub csv:String,pub bmp:Vec<u8>,pub region_file:(String,String)}
+pub(crate) fn numeric_ref(raw:&str,id:u32)->bool{raw.split(|c:char|!c.is_ascii_digit()).any(|t|t.parse::<u32>().ok()==Some(id))}
+fn remove_member(raw:&str,block:&str,source:u32,target:u32)->Result<String,String>{
+ let (id,members)=crate::vanilla_loader::export_membership(raw,block)?;
+ if source==target||!members.contains(&source)||!members.contains(&target)||members.iter().copied().collect::<HashSet<_>>().len()!=members.len(){return Err("Invalid merge membership".into());}
+ let ts=spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0;let mut remove=None;
+ for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
+  "{"=>depth+=1,"}"=>depth-=1,
+  "provinces" if depth==1=>{
+   if token(i+1)!=Some("=")||token(i+2)!=Some("{"){return Err("Invalid membership list".into());}
+   let mut j=i+3;while let Some(t)=token(j){if t=="}"{break;}let n=t.parse::<u32>().map_err(|_|"Invalid member")?;if n==source&&remove.replace(ts[j]).is_some(){return Err("Duplicate member".into());}j+=1;}
+  },_=>{}
+ }}
+ let(a,b)=remove.ok_or("Missing member")?;let result=format!("{}{}",&raw[..a],&raw[b..]);let expected:Vec<_>=members.into_iter().filter(|&p|p!=source).collect();
+ if crate::vanilla_loader::export_membership(&result,block)?!=(id,expected){return Err("Membership round-trip failed".into());}Ok(result)
+}
+fn merge_membership(root:&Path,dir:&str,block:&str,plan:&MergePlan,expected:u32)->Result<(String,String),String>{
+ let folder=fs::canonicalize(root.join(dir)).map_err(|e|e.to_string())?;
+ if !folder.starts_with(root){return Err("Invalid membership folder".into());}let mut found=None;
+ for e in fs::read_dir(&folder).map_err(|e|e.to_string())?{
+  let p=e.map_err(|e|e.to_string())?.path();if !p.extension().and_then(|v|v.to_str()).is_some_and(|v|v.eq_ignore_ascii_case("txt")){continue;}
+  if fs::canonicalize(&p).map_err(|e|e.to_string())?.parent()!=Some(folder.as_path()){return Err("Invalid membership path".into());}
+  let raw=String::from_utf8(read_native(root,&p,16*1024*1024)?).map_err(|e|e.to_string())?;
+  let(id,ids)=crate::vanilla_loader::export_membership(&raw,block)?;
+  let candidate=if ids.contains(&plan.source){
+   if found.is_some()||id!=expected{return Err("Ambiguous source membership".into());}
+   let text=remove_member(&raw,block,plan.source,plan.target)?;let name=p.file_name().and_then(|v|v.to_str()).ok_or("Invalid filename")?;
+   found=Some((format!("{dir}/{name}"),text.clone()));text
+  }else{raw};
+  if numeric_ref(&candidate,plan.source){return Err(format!("Possible remaining reference: {}",p.display()));}
+ }
+ found.ok_or("Missing merge membership".into())
+}
+fn merge_pixels(map:&loader::Map,defs:&loader::Definitions,source:u32,target:u32)->Result<Vec<usize>,String>{
+ let land:HashSet<_>=defs.values().filter(|p|p.id!=0&&p.kind=="land").map(|p|p.id).collect();
+ if source==target||!land.contains(&source)||!land.contains(&target)||defs.values().map(|p|p.id).max()!=Some(source){return Err("Only highest defined land ID can be removed".into());}
+ let(w,h)=(map.width,map.height);let mut pixels=Vec::new();let mut adjacent=false;let mut total=0;let mut start=None;
+ for(i,&id)in map.ids.iter().enumerate(){
+  if id==source||id==target{total+=1;start=Some(i);}if id!=source{continue;}
+  let x=i%w;let y=i/w;if x==0||x+1==w||y==0||y+1==h{return Err("Exterior merge unsupported".into());}
+  let ns=[i-1,i+1,i-w,i+w];if ns.iter().any(|&j|!land.contains(&map.ids[j])){return Err("Coastal merge unsupported".into());}
+  adjacent|=ns.iter().any(|&j|map.ids[j]==target);pixels.push(i);if pixels.len()>50000{return Err("Merge exceeds pixel limit".into());}
+ }
+ if !adjacent||pixels.is_empty(){return Err("Provinces must share inland edge".into());}
+ let start=start.ok_or("No merged pixels")?;let mut seen=HashSet::from([start]);let mut q=VecDeque::from([start]);
+ while let Some(i)=q.pop_front(){let x=i%w;let y=i/w;let mut ns=[None;4];if x>0{ns[0]=Some(i-1);}if x+1<w{ns[1]=Some(i+1);}if y>0{ns[2]=Some(i-w);}if y+1<h{ns[3]=Some(i+w);}
+  for j in ns.into_iter().flatten(){if (map.ids[j]==source||map.ids[j]==target)&&seen.insert(j){q.push_back(j);}}
+ }
+ if seen.len()!=total{return Err("Merged province disconnected".into());}Ok(pixels)
+}
+pub(crate) fn prepare_merge(root:&Path,source:u32,target:u32,state:u32,region:u32)->Result<PreparedMerge,String>{
+ let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
+ let csv=String::from_utf8(read_native(&root,&root.join("map/definition.csv"),16*1024*1024)?).map_err(|e|e.to_string())?;
+ let bytes=read_native(&root,&root.join("map/provinces.bmp"),64*1024*1024)?;
+ let defs=loader::parse_definitions(&csv)?;let map=loader::decode_bmp(&bytes,&defs)?;
+ if map.ids.len()>32000000{return Err("Map exceeds pixel limit".into());}
+ let pixels=merge_pixels(&map,&defs,source,target)?;let plan=MergePlan{source,target,state,region,pixels:pixels.len()};
+ let _state=merge_membership(&root,"history/states","state",&plan,state)?;
+ let region_file=merge_membership(&root,"map/strategicregions","strategic_region",&plan,region)?;
+ for name in ["map/default.map","map/positions.txt","map/buildings.txt","map/railways.txt","map/supply_nodes.txt","map/adjacencies.csv","map/adjacency_rules.txt","map/airports.txt","map/rocketsites.txt","map/unitstacks.txt","map/ambient_object.txt"]{
+  let p=root.join(name);if !p.exists(){continue;}
+  let raw=String::from_utf8(read_native(&root,&p,32*1024*1024)?).map_err(|e|e.to_string())?;
+  if numeric_ref(&raw,source)||name=="map/default.map"&&spans(&raw)?.iter().any(|&(a,b)|&raw[a..b]=="max_provinces"){return Err(format!("Possible dependency in {name}; remapping required"));}
+ }
+ let mut modified=String::with_capacity(csv.len());let mut removed=false;
+ for line in csv.split_inclusive('\n'){let id=line.trim_start_matches('\u{feff}').split(';').next().and_then(|v|v.trim().parse::<u32>().ok());if id==Some(source){removed=true;}else{modified.push_str(line);}}
+ if !removed{return Err("Missing source definition".into());}
+ if csv.starts_with('\u{feff}')&&!modified.starts_with('\u{feff}'){modified.insert(0,'\u{feff}');}
+ let rgb=defs.iter().find(|(_,p)|p.id==target).map(|(&rgb,_)|rgb).ok_or("Missing target definition")?;
+ let bmp=patch_bmp(&bytes,&map,&pixels,rgb);let new_defs=loader::parse_definitions(&modified)?;let check=loader::decode_bmp(&bmp,&new_defs)?;
+ if check.ids.len()!=map.ids.len()||check.ids.iter().zip(&map.ids).any(|(&a,&b)|a!=if b==source{target}else{b}){return Err("Merge BMP round-trip failed".into());}
+ Ok(PreparedMerge{plan,csv:modified,bmp,region_file})
+}
+#[tauri::command]
+pub async fn plan_merge_province(source:u32,target:u32,state:u32,region:u32)->Result<MergePlan,String>{
+ tauri::async_runtime::spawn_blocking(move||{let(_,root)=crate::vanilla_loader::export_roots()?;Ok(prepare_merge(&root,source,target,state,region)?.plan)}).await.map_err(|e|e.to_string())?
+}
+
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn inland_merge_pixels(){
+ let defs=loader::parse_definitions("1;1;2;3;land;false;plains;1\n2;3;4;5;land;false;plains;1").unwrap();
+ let map=loader::Map{width:5,height:5,ids:(0..25).map(|i|if i==12{2}else{1}).collect()};
+ assert_eq!(merge_pixels(&map,&defs,2,1).unwrap(),vec![12]);assert!(merge_pixels(&map,&defs,1,2).is_err());
+ }
  #[test]fn allocation_and_selection(){
   let defs=loader::parse_definitions("0;0;0;0;land;false;unknown;0\n1;1;2;3;land;false;plains;1\n2;3;4;5;land;false;plains;1").unwrap();
   let (id,rgb)=allocate(&defs).unwrap();assert_eq!(id,3);assert!(!defs.contains_key(&rgb));

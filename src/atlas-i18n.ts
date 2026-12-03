@@ -121,7 +121,15 @@ const K:Record<string,string>={
  "Create separate test mod":"별도 테스트 모드 생성",
  "Created province":"생성된 프로빈스",
  "One new province per session; undo pixel brush edits first.":"세션당 신규 프로빈스 하나만 생성할 수 있습니다. 먼저 픽셀 브러시 변경을 취소하세요.",
- "Undo province creation before using the pixel brush.":"픽셀 브러시를 사용하려면 먼저 프로빈스 생성을 취소하세요."
+ "Undo province creation before using the pixel brush.":"픽셀 브러시를 사용하려면 먼저 프로빈스 생성을 취소하세요.",
+ "Merge and remove province":"프로빈스 병합 및 삭제",
+ "Destination province":"대상 프로빈스",
+ "Merge requires an unchanged session.":"병합은 원본 상태의 편집 세션에서만 시작할 수 있습니다.",
+ "Only the highest defined land province ID can be removed.":"가장 높은 정의 ID를 가진 육지 프로빈스만 삭제할 수 있습니다.",
+ "No adjacent province in the same state and region.":"동일한 주 및 전략지역의 인접 프로빈스가 없습니다.",
+ "All source pixels move to the destination; the source ID is removed. Possible external references block the merge. Unscanned references still require manual review.":"원본 픽셀이 대상에 통합되고 원본 ID가 제거됩니다. 확인된 잠재 참조가 있으면 병합을 차단합니다. 검사 범위 밖 참조는 별도 검토가 필요합니다.",
+ "I accept removing the source province definition":"원본 프로빈스 정의 삭제에 동의합니다.",
+ "Undo province identity changes before using the pixel brush.":"픽셀 브러시 사용 전 프로빈스 생성·삭제를 취소하세요."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

@@ -2,6 +2,7 @@ import { exactGrid, auditRivers, type RiverAudit, type Grid } from './spatial-au
 import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary,type RasterDraft } from './province-raster-edit';
 import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geometry';
 import {rectangleFromPoints,validateSplitRectangle,appendProvinceMember,splitDraft,type SplitPlan,type SplitRect} from './province-create';
+import {mergeDraft,removeProvinceMember,type MergePlan} from './province-merge';
 import { decodeIndexedBmp, riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
 import { weather, WEATHER_KEYS, type Weather } from './weather-data';
@@ -274,6 +275,8 @@ function mount(b:Bundle,local:boolean){
  let changedGeometryIds=new Set<number>(),identityDirty=false;
  type NewProvinceSession={plan:SplitPlan;province:Province;source:Province;beforeState:Entity;afterState:Entity;beforeRegion:Entity;afterRegion:Entity;draft:RasterDraft;geometry:ReturnType<typeof rebuildRasterGeometry>};
  let newProvince:NewProvinceSession|undefined;
+ type MergeSession={plan:MergePlan;source:Province;target:Province;beforeState:Entity;afterState:Entity;beforeRegion:Entity;afterRegion:Entity;draft:RasterDraft;geometry:ReturnType<typeof rebuildRasterGeometry>;index:number;definition:ProvinceProperties};
+ let mergedProvince:MergeSession|undefined;
  const rasterLand=new Set(b.provinces.filter(p=>p.kind==='land').map(p=>p.id)),rasterAreas=new Map(b.provinces.map(p=>[p.id,p.area]));
  const undoBtn=el<HTMLButtonElement>('v-undo'),redoBtn=el<HTMLButtonElement>('v-redo'),exportBtn=el<HTMLButtonElement>('v-export');
  const exportDialog=el<HTMLDialogElement>('v-export-dialog'),exportPreview=el('v-export-preview'),exportStatus=el('v-export-status'),exportConfirm=el<HTMLButtonElement>('v-export-confirm'),exportClose=el<HTMLButtonElement>('v-export-close');
@@ -732,6 +735,28 @@ function mount(b:Bundle,local:boolean){
   anchors.clear();overlayDirty=true;bordersDirty=true;geometryDirty=true;identityDirty=true;fillMode=null;
   invalidateGeometryAnalysis();
  }
+ function applyMergedProvince(entries:readonly EditReplacement<MergeSession|undefined>[]){
+  const ready=prepareReplacements(entries,()=>mergedProvince,e=>e);
+  if(ready.length!==1||envBusy)throw Error('Invalid merge transaction');
+  const {before,after}=ready[0],m=after??before;if(!m||before&&after)throw Error('Invalid merge lifecycle');
+  const {source,target,plan}=m,expectedState=after?m.beforeState:m.afterState,expectedRegion=after?m.beforeRegion:m.afterRegion;
+  const nextState=after?m.afterState:m.beforeState,nextRegion=after?m.afterRegion:m.beforeRegion;
+  if(b.states[String(expectedState.id)]!==expectedState||b.regions[String(expectedRegion.id)]!==expectedRegion||byId.get(target.id)!==target||(after?byId.get(source.id)!==source:byId.has(source.id)))throw Error('Stale merge lifecycle');
+  const projection=stateData(nextState),shape=after?m.geometry.geometry.get(target.id):originalGeometry.get(target.id);
+  if(!shape)throw Error('Missing merge geometry');
+  const targetBox=bounds(shape.path),sourceBox=bounds(source.path);
+  if(after){
+   b.provinces=b.provinces.filter(p=>p.id!==source.id);byId.delete(source.id);provinceBounds.delete(source.id);currentDefinitions.delete(source.id);
+   if(selected===source.id)selected=target.id;
+  }else{
+   b.provinces.splice(m.index,0,source);byId.set(source.id,source);provinceBounds.set(source.id,sourceBox);currentDefinitions.set(source.id,m.definition);
+  }
+  target.path=shape.path;target.area=shape.area;provinceBounds.set(target.id,targetBox);
+  b.states[String(nextState.id)]=nextState;data.set(nextState.id,projection);b.regions[String(nextRegion.id)]=nextRegion;weatherCache.delete(nextRegion.id);
+  b.boundaries=after?m.geometry.boundaries:originalInterfaces.slice();rasterDraft=after?m.draft:new Map();mergedProvince=after;
+  changedGeometryIds=after?new Set([plan.target]):new Set();
+  anchors.clear();overlayDirty=true;bordersDirty=true;geometryDirty=true;identityDirty=true;fillMode=null;invalidateGeometryAnalysis();
+ }
  function applyRasterReplacement(entries:readonly EditReplacement<RasterDraft>[]){
   if(!rasterGrid)throw Error('Raster source unavailable');
   const ready=prepareReplacements(entries,()=>rasterDraft,e=>{validateRasterDraft(rasterGrid!,e.after,rasterLand,rasterAreas);return e.after;});
@@ -751,7 +776,7 @@ function mount(b:Bundle,local:boolean){
  }
  async function openRasterEditor(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land')return;
-  if(newProvince){status.textContent=t('Undo province creation before using the pixel brush.');return;}
+  if(newProvince||mergedProvince){status.textContent=t('Undo province identity changes before using the pixel brush.');return;}
   rasterBusy=true;
   try{
    if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
@@ -859,18 +884,59 @@ function mount(b:Bundle,local:boolean){
    render();dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
+ async function openProvinceMerge(p:Province){
+  if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
+  if(hasSessionChanges()){status.textContent=t('Merge requires an unchanged session.');return;}
+  if(b.provinces.some(q=>q.id>p.id)){status.textContent=t('Only the highest defined land province ID can be removed.');return;}
+  const e=state(p),r=b.regions[String(p.region)],definition=currentDefinitions.get(p.id);
+  if(!e||!r||!definition||e.lossy_utf8||r.lossy_utf8)return;
+  const candidates=[...(neighbors.get(p.id)??[])].map(id=>byId.get(id)).filter((q):q is Province=>!!q&&q.kind==='land'&&q.state===p.state&&q.region===p.region);
+  if(!candidates.length){status.textContent=t('No adjacent province in the same state and region.');return;}
+  rasterBusy=true;
+  try{
+   if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
+   if(exporting||hasSessionChanges()){rasterBusy=false;return;}
+   const grid=rasterGrid;
+   const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog';
+   const form=document.createElement('form');form.className='v-transfer-form';
+   const title=document.createElement('h2');title.textContent=t('Merge and remove province')+' '+p.id;
+   const target=document.createElement('select');target.setAttribute('aria-label',t('Destination province'));
+   for(const q of candidates){const o=document.createElement('option');o.value=String(q.id);o.textContent=String(q.id)+' · '+q.terrain;target.append(o);}
+   const note=document.createElement('p');note.className='v-state-note';note.textContent=t('All source pixels move to the destination; the source ID is removed. Possible external references block the merge. Unscanned references still require manual review.');
+   const ack=document.createElement('input');ack.type='checkbox';const ackLabel=document.createElement('label');ackLabel.append(ack,document.createTextNode(t('I accept removing the source province definition')));
+   const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Merge and remove province');apply.disabled=true;
+   ack.addEventListener('change',()=>{apply.disabled=!ack.checked;});
+   const actions=document.createElement('div');actions.className='v-state-dialog-actions';actions.append(cancel,apply);form.append(title,target,note,ackLabel,error,actions);dialog.append(form);document.body.append(dialog);
+   let busy=false;dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
+   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!ack.checked||hasSessionChanges())return;
+    try{
+     const q=candidates.find(q=>q.id===Number(target.value));if(!q||p.state===null)throw Error('Invalid destination');
+     busy=true;cancel.disabled=apply.disabled=true;target.disabled=ack.disabled=true;
+     const plan=await invoke<MergePlan>('plan_merge_province',{source:p.id,target:q.id,state:p.state,region:p.region});
+     if(hasSessionChanges()||exporting||state(p)!==e||b.regions[String(p.region)]!==r||plan.source!==p.id||plan.target!==q.id||plan.state!==p.state||plan.region!==p.region)throw Error('Stale merge plan');
+     const draft=mergeDraft(grid,plan,rasterLand),geometry=rebuildRasterGeometry(grid,draft,originalGeometry,originalInterfaces,new Set(),new Set([p.id]));
+     const a=removeProvinceMember(e.raw,'state',e.id,e.members,p.id,q.id),z=removeProvinceMember(r.raw,'strategic_region',r.id,r.members,p.id,q.id);
+     const next:MergeSession={plan,source:p,target:q,beforeState:e,afterState:{...e,...a,...directFields(a.raw,e.id)},beforeRegion:r,afterRegion:{...r,...z},draft,geometry,index:b.provinces.indexOf(p),definition};
+     if(edits.commit<MergeSession|undefined>([{id:p.id,before:undefined,after:next}],applyMergedProvince)){dialog.close();selected=q.id;refreshAfterTransaction();}
+    }catch(err){error.textContent=String(err);}finally{busy=false;cancel.disabled=false;target.disabled=ack.disabled=false;apply.disabled=!ack.checked;}
+   });dialog.showModal();return;
+  }catch(err){status.textContent=String(err);}rasterBusy=false;
+ }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
   const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e,p));
   const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);
-  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province');newProvince.addEventListener('click',()=>void openNewProvince(p));actions.append(newProvince);}
+  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province');newProvince.addEventListener('click',()=>void openNewProvince(p));actions.append(newProvince);const mergeProvince=document.createElement('button');mergeProvince.type='button';mergeProvince.textContent=t('Merge and remove province');mergeProvince.disabled=b.provinces.some(q=>q.id>p.id)||hasSessionChanges();mergeProvince.addEventListener('click',()=>void openProvinceMerge(p));actions.append(mergeProvince);}
   bar.append(title,actions);inspector.append(bar);
  }
  undoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.undo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  if(mergedProvince)lines.push('map/definition.csv · '+t('Merge and remove province')+' '+mergedProvince.plan.source+' → '+mergedProvince.plan.target+'\n'+mergedProvince.afterRegion.source);
   if(newProvince)lines.push('map/definition.csv · '+t('Created province')+' '+newProvince.plan.id+' · '+newProvince.plan.rgb+'\n'+newProvince.afterRegion.source);
   if(rasterDraft.size)lines.push('map/provinces.bmp · '+t('Changed pixels')+': '+rasterDraft.size+'\n'+t('Atlas geometry reflects the current raster draft; external references require review.'));
   for(const c of changedDefinitions(originalDefinitions,currentDefinitions))lines.push('map/definition.csv · '+t('Province '+c.id)+'\n  '+t('Terrain')+': '+c.original.terrain+' → '+c.modified.terrain+'\n  '+t('Continent ID')+': '+c.original.continent+' → '+c.modified.continent);
@@ -914,7 +980,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });

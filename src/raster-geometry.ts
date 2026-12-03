@@ -11,10 +11,10 @@ export function effectiveGrid(grid:Grid,draft:RasterDraft):Grid{
 }
 // Exact disjoint rectangles of identical horizontal runs; no simplification.
 type Rect=[number,number,number,number];
-export function rebuildRasterGeometry(grid:Grid,draft:RasterDraft,original:ReadonlyMap<number,Geometry>,interfaces:readonly Interface[],newIds:ReadonlySet<number>=new Set()){
+export function rebuildRasterGeometry(grid:Grid,draft:RasterDraft,original:ReadonlyMap<number,Geometry>,interfaces:readonly Interface[],newIds:ReadonlySet<number>=new Set(),deletedIds:ReadonlySet<number>=new Set()){
  const affected=new Set<number>();
  for(const [i,id] of draft){if(!original.has(grid.ids[i])||(!original.has(id)&&!newIds.has(id)))throw Error('Unknown province ID');affected.add(grid.ids[i]);affected.add(id);}
- if(!affected.size)return {geometry:new Map<number,Geometry>(),boundaries:[...interfaces]};
+ if(!affected.size){if(deletedIds.size)throw Error('Missing deletion pixels');return {geometry:new Map<number,Geometry>(),boundaries:[...interfaces]};}
  const {width:w,height:h,ids}=effectiveGrid(grid,draft);
  const shapes=new Map<number,Rect[]>(),areas=new Map<number,number>();
  let previous=new Map<string,Rect>();
@@ -29,8 +29,10 @@ export function rebuildRasterGeometry(grid:Grid,draft:RasterDraft,original:Reado
   }
   previous=next;
  }
+ for(const id of deletedIds)if(!affected.has(id)||areas.has(id)||!original.has(id)||newIds.has(id))throw Error('Invalid deleted province: '+id);
  const geometry=new Map<number,Geometry>();
  for(const id of affected){
+  if(deletedIds.has(id))continue;
   const rs=shapes.get(id),area=areas.get(id)??0;if(!rs?.length||!area)throw Error('Province disappeared: '+id);
   const path=rs.map(([x,y,w,h])=>'M'+x+' '+y+'L'+(x+w)+' '+y+'L'+(x+w)+' '+(y+h)+'L'+x+' '+(y+h)+'Z').join('');
   // Round-trip through the same exact mesh implementation used by WebGL.

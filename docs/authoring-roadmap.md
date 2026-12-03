@@ -73,3 +73,6 @@ Experimental rectangular inland split, source-connectedness check, automatic nat
 
 ## D3.2 — integrated new province lifecycle
 One new province per session, native plan, live identity and geometry, state/region membership, unified undo and combined output. Allows state/definition edits, but not simultaneous brush drafts. Next D4 multiple identity operations and merge/deletion; then strategic region authoring. External reference and placement work deferred. Full build/game testing pending.
+
+## D4.1 — restricted original-province merge/delete
+Highest native definition land ID, clean-session same-state/region inland adjacent merge, explicit removal, potential-reference blocking, shared lifecycle journal and combined export. Restriction can make the feature unavailable on maps whose highest ID is water or referenced. Next E strategic-region and weather authoring; repeated identity changes, general ID deletion/remapping, comprehensive reference migration and full validation remain D4 backlog.

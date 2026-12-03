@@ -25,7 +25,7 @@ fn localisation_files(source:&Path,changes:&[StateChange])->Result<BTreeMap<Stri
  }}
  Ok(files)
 }
-fn validate_membership(changes:&[StateChange],new_province:Option<u32>)->Result<(),String>{
+fn validate_membership(changes:&[StateChange],new_province:Option<u32>,removed_province:Option<u32>)->Result<(),String>{
  let mut before=HashSet::new();let mut after=HashSet::new();let mut ids=HashSet::new();
  for c in changes{
   if c.state_id==0||!ids.insert(c.state_id)||c.deleted&&(c.new_file||!c.modified.is_empty()||!c.names.is_empty()){return Err("Invalid state lifecycle transaction".into());}
@@ -39,6 +39,7 @@ fn validate_membership(changes:&[StateChange],new_province:Option<u32>)->Result<
   for p in b{if p==0||!after.insert(p){return Err("Duplicate modified province membership".into());}}
  }
  if let Some(id)=new_province{if id==0||!before.insert(id){return Err("New province already in original membership".into());}}
+ if let Some(id)=removed_province{if !before.remove(&id){return Err("Removed province missing from original membership".into());}}
  if before!=after{return Err("Province membership must be conserved across changed states".into());}
  Ok(())
 }
@@ -96,8 +97,8 @@ fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String
  if !pending.is_empty(){return Err("Missing province definition".into());}
  Ok(out)
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none())||changes.len()>5000||definition_changes.len()>50000{return Err("No changes or too many edits".into());}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none())||changes.len()>5000||definition_changes.len()>50000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -133,13 +134,27 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   if p.parent()!=Some(states.as_path())||!p.is_file(){return Err("Invalid original state path".into());}
   if fs::read(&p).map_err(|e|e.to_string())?!=c.original.as_bytes(){return Err(format!("Original source differs from loaded bundle: {name}. Reimport before exporting."));}
  }
+ let merge=if let Some(plan)=merged_province{
+ if new_province.is_some()||!pixel_changes.is_empty(){return Err("Merge cannot coexist with creation or brush edits".into());}
+ let prepared=crate::province_create::prepare_merge(&source,plan.source,plan.target,plan.state,plan.region)?;
+ if prepared.plan!=plan{return Err("Stale merge plan".into());}Some(prepared)
+ }else{None};
  let split=if let Some(plan)=new_province{
   if !pixel_changes.is_empty(){return Err("New province and brush edits cannot be combined yet".into());}
   let prepared=crate::province_create::prepare(&source,plan.source,plan.state,plan.region,&plan.rect)?;
   if prepared.plan.id!=plan.id||prepared.plan.rgb!=plan.rgb||prepared.plan.terrain!=plan.terrain||prepared.plan.continent!=plan.continent{return Err("Stale province split plan".into());}
   Some(prepared)
  }else{None};
- validate_membership(&changes,split.as_ref().map(|s|s.plan.id))?;
+ validate_membership(&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
+ if let Some(m)=&merge{
+  let (_,members)=crate::vanilla_loader::export_membership(&m.region_file.1,"strategic_region")?;
+  let region:HashSet<_>=members.into_iter().collect();
+  for c in changes.iter().filter(|c|!c.deleted){
+   if crate::province_create::numeric_ref(&c.modified,m.plan.source){return Err("Possible reference to removed province in modified state".into());}
+   let (_,members)=crate::vanilla_loader::export_state_membership(&c.modified)?;
+   if members.contains(&m.plan.target)&&members.iter().any(|id|!region.contains(id)){return Err("Merged province state crosses strategic region".into());}
+  }
+ }
  if let Some(s)=&split{
   let (_,members)=crate::vanilla_loader::export_membership(&s.region_file.1,"strategic_region")?;
   let region:HashSet<_>=members.into_iter().collect();
@@ -156,8 +171,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   let max=effective.iter().copied().max().unwrap_or(0);
   if max==0||effective.len()!=max as usize{return Err("State IDs must be consecutive from 1".into());}
  }
- let definitions=if let Some(s)=&split{Some(patch_definitions(&s.csv,&definition_changes)?)}else if definition_changes.is_empty(){None}else{let p=fs::canonicalize(source.join("map/definition.csv")).map_err(|e|e.to_string())?;if !p.starts_with(&source)||!p.is_file(){return Err("Invalid definition source path".into());}let raw=fs::read_to_string(p).map_err(|e|e.to_string())?;Some(patch_definitions(&raw,&definition_changes)?)};
- let raster=if let Some(s)=&split{Some(s.bmp.clone())}else{crate::province_raster::export_bytes(&source,&pixel_changes)?};
+ let definitions=if let Some(m)=&merge{Some(patch_definitions(&m.csv,&definition_changes)?)}else if let Some(s)=&split{Some(patch_definitions(&s.csv,&definition_changes)?)}else if definition_changes.is_empty(){None}else{let p=fs::canonicalize(source.join("map/definition.csv")).map_err(|e|e.to_string())?;if !p.starts_with(&source)||!p.is_file(){return Err("Invalid definition source path".into());}let raw=fs::read_to_string(p).map_err(|e|e.to_string())?;Some(patch_definitions(&raw,&definition_changes)?)};
+ let raster=if let Some(m)=&merge{Some(m.bmp.clone())}else if let Some(s)=&split{Some(s.bmp.clone())}else{crate::province_raster::export_bytes(&source,&pixel_changes)?};
  let localisation=localisation_files(&source,&changes)?;
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
@@ -173,6 +188,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   if let Some(raw)=&definitions{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/definition.csv"),raw.as_bytes())?;}
   if let Some(bytes)=&raster{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/provinces.bmp"),bytes)?;}
   if let Some(s)=&split{let path=mod_dir.join(&s.region_file.0);fs::create_dir_all(path.parent().ok_or("Missing region directory")?).map_err(|e|e.to_string())?;create_file(&path,s.region_file.1.as_bytes())?;}
+  if let Some(m)=&merge{let path=mod_dir.join(&m.region_file.0);fs::create_dir_all(path.parent().ok_or("Missing region directory")?).map_err(|e|e.to_string())?;create_file(&path,m.region_file.1.as_bytes())?;}
   for (lang,body) in &localisation{let folder=mod_dir.join("localisation").join(lang).join("replace");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;create_file(&folder.join(format!("{slug}_l_{lang}.yml")),body.as_bytes())?;}
   let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
   if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
@@ -184,8 +200,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -197,14 +213,14 @@ mod tests{
  #[test]fn creation_conserves_membership(){
   let a=StateChange{source:"history/states/1.txt".into(),original:"state={id=1 provinces={10 11}}".into(),modified:"state={id=1 provinces={11}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
   let b=StateChange{source:"history/states/2-Editor.txt".into(),original:String::new(),modified:"state={id=2 provinces={10}}".into(),state_id:2,new_file:true,deleted:false,names:vec![]};
-  assert!(validate_membership(&[a,b],None).is_ok());
+  assert!(validate_membership(&[a,b],None,None).is_ok());
   let invalid=StateChange{source:"history/states/3-Editor.txt".into(),original:String::new(),modified:"state={id=3 provinces={99}}".into(),state_id:3,new_file:true,deleted:false,names:vec![]};
-  assert!(validate_membership(&[invalid],None).is_err());
+  assert!(validate_membership(&[invalid],None,None).is_err());
  }
  #[test]fn deletion_conserves_membership(){
   let a=StateChange{source:"history/states/1.txt".into(),original:"state={id=1 provinces={10}}".into(),modified:"state={id=1 provinces={10 20}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
   let b=StateChange{source:"history/states/2.txt".into(),original:"state={id=2 provinces={20}}".into(),modified:String::new(),state_id:2,new_file:false,deleted:true,names:vec![]};
-  assert!(validate_membership(&[a,b],None).is_ok());
+  assert!(validate_membership(&[a,b],None,None).is_ok());
  }
  #[test]fn definition_patch_preserves_other_columns_and_bytes(){
   let raw="\u{feff}0;0;0;0;land;false;unknown;0\r\n1;1;2;3;land;true; plains ;1;tail\r\n2;4;5;6;land;false;forest;2\r\n3;7;8;9;sea;false;ocean;0\r\n";
@@ -215,9 +231,15 @@ mod tests{
  }
  #[test]fn new_province_membership_is_explicit(){
   let a=StateChange{source:"history/states/1.txt".into(),original:"state={id=1 provinces={10}}".into(),modified:"state={id=1 provinces={10 11}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(validate_membership(std::slice::from_ref(&a),None).is_err());
-  assert!(validate_membership(std::slice::from_ref(&a),Some(11)).is_ok());
-  assert!(validate_membership(std::slice::from_ref(&a),Some(10)).is_err());
+  assert!(validate_membership(std::slice::from_ref(&a),None,None).is_err());
+  assert!(validate_membership(std::slice::from_ref(&a),Some(11),None).is_ok());
+  assert!(validate_membership(std::slice::from_ref(&a),Some(10),None).is_err());
+ }
+ #[test]fn removed_province_membership_is_explicit(){
+  let a=StateChange{source:"history/states/1.txt".into(),original:"state={id=1 provinces={10 11}}".into(),modified:"state={id=1 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
+  assert!(validate_membership(std::slice::from_ref(&a),None,None).is_err());
+  assert!(validate_membership(std::slice::from_ref(&a),None,Some(11)).is_ok());
+  assert!(validate_membership(std::slice::from_ref(&a),None,Some(12)).is_err());
  }
  #[test]fn paths(){assert_eq!(filename("history/states/1-Test.txt").unwrap(),"1-Test.txt");for p in ["../x.txt","history/states/../x.txt","history/states/a\\b.txt","history/states/C:x.txt"]{assert!(filename(p).is_err());}}
  #[test]fn export_preserves_original_and_rejects_stale(){
@@ -225,7 +247,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }
