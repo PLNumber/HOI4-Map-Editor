@@ -67,14 +67,34 @@ export function transferProvince(source:TransferState,target:TransferState,pid:n
  provinceRecords(from,pid);provinceRecords(to,pid);
  return {source:{raw:from,members:fromMembers},target:{raw:to,members:toMembers}};
 }
-// Verify all existing-state replacement memberships together before publishing.
-export function topologyChanges<T extends TransferState>(entries:readonly {id:number;before:T;after:T}[],current:(pid:number)=>{kind:string;state:number|null}|undefined):Map<number,number>{
+export type NewStateOptions={id:number;owner:string;category:string;manpower:string};
+export function createStateFromProvince(source:TransferState,pid:number,options:NewStateOptions){
+ const {id,owner,category,manpower}=options;
+ verify(source);
+ if(!Number.isSafeInteger(id)||id<=0||id>2147483647||id===source.id||!Number.isSafeInteger(pid)||pid<=0||!source.members.includes(pid)||source.members.length<=1)throw Error('Invalid new state or source would be emptied');
+ if(!/^[A-Z0-9]{3}$/.test(owner)||!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(category)||!/^\d{1,10}$/.test(manpower)||Number(manpower)>2147483647)throw Error('Invalid initial state properties');
+ const a=provinceRecords(source.raw,pid);
+ const list=directNode(source.raw,membership)!,token=list.children!.find(n=>source.raw.slice(n.valueStart,n.valueEnd)===String(pid))!;
+ const moving=[...a.vp,...(a.facility?[a.facility]:[])];
+ let from=source.raw;
+ for(const n of [...moving,token].sort((x,y)=>y.start-x.start))from=from.slice(0,n.start)+from.slice(n.end);
+ const nl=source.raw.includes('\r\n')?'\r\n':'\n';
+ let to=['state = {','\tid = '+id,'\tname = "STATE_'+id+'"','\tmanpower = '+manpower,'\tstate_category = '+category,'\tprovinces = { '+pid+' }','\thistory = {','\t\towner = '+owner,'\t}','}', ''].join(nl);
+ for(const n of a.vp)to=insertRecord(to,history,source.raw.slice(n.start,n.end));
+ if(a.facility){to=editDirect(to,buildings,'{}');to=insertRecord(to,buildings,source.raw.slice(a.facility.start,a.facility.end));}
+ const fromMembers=readMembers(from,source.id),toMembers=readMembers(to,id);
+ if(fromMembers.includes(pid)||toMembers.length!==1||toMembers[0]!==pid||fromMembers.length+1!==source.members.length)throw Error('Creation did not round-trip');
+ provinceRecords(from,pid);provinceRecords(to,pid);
+ return {source:{raw:from,members:fromMembers},target:{raw:to,members:toMembers}};
+}
+// Verify existing-state and created-state replacements together; undefined means absent.
+export function topologyChanges<T extends TransferState>(entries:readonly {id:number;before:T|undefined;after:T|undefined}[],current:(pid:number)=>{kind:string;state:number|null}|undefined):Map<number,number>{
  const old=new Map<number,number>(),next=new Map<number,number>();
  for(const {id,before,after} of entries){
-  if(id!==before.id||id!==after.id)throw Error('State ID mismatch');
-  verify(before);verify(after);
-  for(const pid of before.members){const p=current(pid);if(!p||p.kind!=='land'||p.state!==id||old.has(pid))throw Error('Inconsistent current membership');old.set(pid,id);}
-  for(const pid of after.members){if(next.has(pid))throw Error('Duplicate destination membership');next.set(pid,id);}
+  if(!before&&!after||before&&id!==before.id||after&&id!==after.id)throw Error('State ID mismatch');
+  if(before)verify(before);if(after)verify(after);
+  for(const pid of before?.members??[]){const p=current(pid);if(!p||p.kind!=='land'||p.state!==id||old.has(pid))throw Error('Inconsistent current membership');old.set(pid,id);}
+  for(const pid of after?.members??[]){if(next.has(pid))throw Error('Duplicate destination membership');next.set(pid,id);}
  }
  if(old.size!==next.size||[...old.keys()].some(pid=>!next.has(pid)))throw Error('Transaction must conserve province membership');
  return new Map([...next].filter(([pid,id])=>old.get(pid)!==id));

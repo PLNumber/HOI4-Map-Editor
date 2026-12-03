@@ -1,8 +1,8 @@
-//! Export only modified existing state files to a fresh local mod package.
+//! Export modified and newly created state files to a fresh local mod package.
 use serde::Deserialize;
 use std::{collections::{HashSet,BTreeMap},fs,io::Write,path::{Path,PathBuf},time::{SystemTime,UNIX_EPOCH}};
 #[derive(Deserialize)]
-pub struct StateChange { source:String, original:String, modified:String, #[serde(default)] state_id:u32, #[serde(default)] names:Vec<NameOverride> }
+pub struct StateChange { source:String, original:String, modified:String, #[serde(default)] new_file:bool, #[serde(default)] state_id:u32, #[serde(default)] names:Vec<NameOverride> }
 #[derive(Deserialize)]
 struct NameOverride { language:String, value:String, #[serde(default)] province_id:Option<u32> }
 const LANGUAGES:&[&str]=&["english","korean","japanese","simp_chinese","german","french","spanish","russian","polish","braz_por"];
@@ -28,17 +28,21 @@ fn localisation_files(source:&Path,changes:&[StateChange])->Result<BTreeMap<Stri
 fn validate_membership(changes:&[StateChange])->Result<(),String>{
  let mut before=HashSet::new();let mut after=HashSet::new();let mut ids=HashSet::new();
  for c in changes{
-  let (id,a)=crate::vanilla_loader::export_state_membership(&c.original)?;
   let (new_id,b)=crate::vanilla_loader::export_state_membership(&c.modified)?;
-  if id!=new_id||id!=c.state_id||!ids.insert(id)||a.is_empty()||b.is_empty(){return Err("Invalid state membership transaction".into());}
-  for p in a{if p==0||!before.insert(p){return Err("Duplicate original province membership".into());}}
+  if new_id==0||new_id!=c.state_id||!ids.insert(new_id)||b.is_empty(){return Err("Invalid state membership transaction".into());}
+  if c.new_file{if !c.original.is_empty(){return Err("New state must not have original bytes".into());}}
+  else{
+   let (id,a)=crate::vanilla_loader::export_state_membership(&c.original)?;
+   if id!=new_id||a.is_empty(){return Err("Invalid original state membership".into());}
+   for p in a{if p==0||!before.insert(p){return Err("Duplicate original province membership".into());}}
+  }
   for p in b{if p==0||!after.insert(p){return Err("Duplicate modified province membership".into());}}
  }
  if before!=after{return Err("Province membership must be conserved across changed states".into());}
  Ok(())
 }
 fn filename(source:&str)->Result<&str,String>{
- let name=source.strip_prefix("history/states/").ok_or("Only existing state files may be exported")?;
+ let name=source.strip_prefix("history/states/").ok_or("Only state files may be exported")?;
  if name.is_empty()||!name.ends_with(".txt")||name.contains(['/', '\\', ':','\0'])||name.chars().any(char::is_control)||name=="."||name==".." {return Err("Invalid state filename".into());}
  Ok(name)
 }
@@ -53,12 +57,29 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>)->Result<String,Strin
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
  if !states.starts_with(&source){return Err("State folder outside game source".into());}
  let mut names=HashSet::new();let mut total=0usize;
+ let mut native_ids=HashSet::new();let mut native_names=HashSet::new();
+ if changes.iter().any(|c|c.new_file){
+  for entry in fs::read_dir(&states).map_err(|e|e.to_string())?{
+   let path=entry.map_err(|e|e.to_string())?.path();
+   if let Some(name)=path.file_name().and_then(|s|s.to_str()){native_names.insert(name.to_lowercase());}
+   if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("txt")){continue;}
+   let path=fs::canonicalize(path).map_err(|e|e.to_string())?;
+   if path.parent()!=Some(states.as_path())||!path.is_file(){return Err("Invalid native state path".into());}
+   let raw=fs::read_to_string(path).map_err(|e|e.to_string())?;
+   let (id,_)=crate::vanilla_loader::export_state_membership(&raw)?;
+   if !native_ids.insert(id){return Err("Duplicate native state ID".into());}
+  }
+ }
  for c in &changes{
   let name=filename(&c.source)?;
   if !names.insert(name.to_lowercase()){return Err("Duplicate export file".into());}
   total=total.saturating_add(c.original.len()).saturating_add(c.modified.len());
   if total>40*1024*1024{return Err("Export request too large".into());}
   if (c.original==c.modified&&c.names.is_empty())||c.modified.is_empty(){return Err("Unchanged or empty state file".into());}
+  if c.new_file{
+   if c.state_id==0||!c.original.is_empty()||name!=format!("{}-Editor.txt",c.state_id)||native_ids.contains(&c.state_id)||native_names.contains(&name.to_lowercase())||fs::symlink_metadata(states.join(name)).is_ok(){return Err("New state ID or filename collision".into());}
+   continue;
+  }
   let p=fs::canonicalize(states.join(name)).map_err(|e|format!("Missing original {name}: {e}"))?;
   if p.parent()!=Some(states.as_path())||!p.is_file(){return Err("Invalid original state path".into());}
   if fs::read(&p).map_err(|e|e.to_string())?!=c.original.as_bytes(){return Err(format!("Original source differs from loaded bundle: {name}. Reimport before exporting."));}
@@ -93,12 +114,19 @@ mod tests{
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));
  }
+ #[test]fn creation_conserves_membership(){
+  let a=StateChange{source:"history/states/1.txt".into(),original:"state={id=1 provinces={10 11}}".into(),modified:"state={id=1 provinces={11}}".into(),state_id:1,new_file:false,names:vec![]};
+  let b=StateChange{source:"history/states/2-Editor.txt".into(),original:String::new(),modified:"state={id=2 provinces={10}}".into(),state_id:2,new_file:true,names:vec![]};
+  assert!(validate_membership(&[a,b]).is_ok());
+  let invalid=StateChange{source:"history/states/3-Editor.txt".into(),original:String::new(),modified:"state={id=3 provinces={99}}".into(),state_id:3,new_file:true,names:vec![]};
+  assert!(validate_membership(&[invalid]).is_err());
+ }
  #[test]fn paths(){assert_eq!(filename("history/states/1-Test.txt").unwrap(),"1-Test.txt");for p in ["../x.txt","history/states/../x.txt","history/states/a\\b.txt","history/states/C:x.txt"]{assert!(filename(p).is_err());}}
  #[test]fn export_preserves_original_and_rejects_stale(){
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
-  let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,names:vec![]};
+  let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,names:vec![]};
   assert!(export(&data,&game,vec![change("stale")]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")]).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();

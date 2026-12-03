@@ -52,3 +52,6 @@ Optional state impassable flag and border projection refresh; shared multi-entit
 
 ## C1.1 — existing-state province transfer
 Selected land province moves between existing nonempty states with direct VP/facility records, transaction, current membership and native export conservation. Source and target totals remain unchanged. External/conditional references, placements and connectivity require further review; no raster geometry changes. Next C2 new state creation and native file creation lifecycle, then C3 split/merge/delete. Breadth-first approach retained.
+
+## C2.1 — new state creation
+Split one selected land province into a newly assigned state ID, initial English name, owner, category and manpower, native new file creation and existing source replacement in a conserved transaction. Undo/redo includes creation lifecycle; transfer tool can extend new state. Next C3 original state merge/deletion and split operations with explicit file removal strategy. Multi-select, automatic allocation, placements and comprehensive external reference validation remain detail backlog. All-domain objective retained.

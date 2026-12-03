@@ -90,7 +90,12 @@ const K:Record<string,string>={
  "Adjacent":"인접",
  "Moves direct victory points and province facilities. State totals stay unchanged. Review model placements, connectivity and external references manually.":"기본 승점과 프로빈스 시설도 이동합니다. 주 전체 수치는 유지됩니다. 모델 배치, 연결성 및 외부 참조는 별도로 검토해야 합니다.",
  "Removed provinces":"제거된 프로빈스",
- "Added provinces":"추가된 프로빈스"
+ "Added provinces":"추가된 프로빈스",
+ "Create state":"신규 주 생성",
+ "State creation requires loaded country, category and English name definitions.":"국가·주 유형·영어 이름 정의의 로딩이 완료되어야 신규 주를 생성할 수 있습니다.",
+ "English name":"영어 이름",
+ "Creates a new state from this province. Direct facilities and victory points move; other state totals, cores, history and external references are not copied. Review placements and connectivity manually.":"선택한 프로빈스를 새 주로 분리합니다. 기본 시설과 승점은 이동하며 다른 주 전체 수치, 핵심주, 역사 및 외부 참조는 복사하지 않습니다. 모델 배치와 연결성은 별도로 검토하세요.",
+ "New state file":"신규 주 파일"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;
