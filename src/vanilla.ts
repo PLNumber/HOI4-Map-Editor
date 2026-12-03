@@ -8,7 +8,8 @@ import { factoryCounts, factoryLabel, capitalDefinition, countryNames, parsePlac
 import { representative, transportModel, type Point, type Marker } from './transport-model';
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
-import { directFields, EditJournal } from './state-edit';
+import { directFields } from './state-edit';
+import { TransactionJournal,prepareReplacements,type EditReplacement } from './edit-transaction';
 import { historyDate,historySlots,patchStateHistory,type HistoryChange } from './state-history-edit';
 import { victoryPointSlot,patchVictoryPoint } from './victory-point-edit';
 import { countryTags, politicalSlots, patchStatePolitics, type TagSource, type PoliticalChange } from './state-politics-edit';
@@ -258,16 +259,28 @@ function mount(b:Bundle,local:boolean){
    capitalLoaded=countryFiles.length>0;overlayDirty=true;syncOverlayControls();sourceSummary();select(selected);
   }catch(err){sourceStatus.textContent='Source inventory failed: '+String(err);}
  }
- const edits=new EditJournal<Entity>();
+ const edits=new TransactionJournal<Entity>();
  const undoBtn=el<HTMLButtonElement>('v-undo'),redoBtn=el<HTMLButtonElement>('v-redo'),exportBtn=el<HTMLButtonElement>('v-export');
  const exportDialog=el<HTMLDialogElement>('v-export-dialog'),exportPreview=el('v-export-preview'),exportStatus=el('v-export-status'),exportConfirm=el<HTMLButtonElement>('v-export-confirm'),exportClose=el<HTMLButtonElement>('v-export-close');
  let exporting=false;
  function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw||nameEntries(e.nameOverrides).length>0||Object.values(e.vpNameOverrides??{}).some(n=>nameEntries(n).length>0));}
  function refreshEditButtons(){const count=changedStates().length;undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
- function replaceState(e:Entity){
-  const ownerChanged=b.states[String(e.id)]?.base_owner!==e.base_owner;
-  overlayDirty=true;b.states[String(e.id)]=e;data.set(e.id,stateData(e));
-  if(ownerChanged){
+ let bordersDirty=false;
+ function applyReplacements(entries:readonly EditReplacement<Entity>[]){
+  const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
+   const {id,before,after}=entry;
+   if(before.id!==id||after.id!==id||before.source!==after.source||before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]))throw Error('Structural state changes require the map topology transaction');
+   return {entry,projection:stateData(after)};
+  });
+  for(const {entry:{id,before,after},projection} of prepared){
+   bordersDirty ||= before.base_owner!==after.base_owner||before.impassable!==after.impassable;
+   b.states[String(id)]=after;data.set(id,projection);
+  }
+  overlayDirty=true;
+ }
+ function refreshAfterTransaction(){
+  if(bordersDirty){
+   bordersDirty=false;
    lines.replaceChildren();tiles.clear();drawnBlocked.clear();neighbors.clear();lastBox='';lastMask=-1;borders();
    if(gpu)try{gpu.replaceEdges(gpuEdges());}catch(err){gpu=null;renderer.querySelector<HTMLOptionElement>('option[value="gpu"]')!.disabled=true;fallback('WebGL border update failed: '+String(err));}
   }
@@ -308,7 +321,8 @@ function mount(b:Bundle,local:boolean){
   next.local_supplies=parsed.fields.find(f=>f.key==='local_supplies')?.value??null;
   if(changes.properties.some(c=>c.key==='state_category'))next.category=parsed.fields.find(f=>f.key==='state_category')?.value??null;
   if(changes.politics.some(c=>c.key==='owner'))next.base_owner=parsed.history.find(f=>f.key==='owner')?.value??null;
-  edits.push(e.id,e,next);replaceState(next);
+  if(changes.properties.some(c=>c.key==='impassable'))next.impassable=parsed.fields.find(f=>f.key==='impassable')?.value??null;
+  if(edits.commit([{id:e.id,before:e,after:next}],applyReplacements))refreshAfterTransaction();
  }
  function openStateEditor(e:Entity,p:Province,page:typeof editorPages[number]='base'){
   if(!canEdit||exporting||stateDialog.open||b.states[String(e.id)]!==e)return;
@@ -361,6 +375,15 @@ function mount(b:Bundle,local:boolean){
    categoryRow.append(categoryLabel,categorySelect,categoryNote);stateFields.append(categoryRow);
    if(!categorySelect.disabled)propertyGetters.push(()=>categorySelect.value===initial?null:{key:'state_category',value:categorySelect.value});
    numericField(stateFields,factorSlot,t('Building cap factor'),false,true,'v-state-property-',propertyGetters);
+   const impassable=properties.find(s=>s.key==='impassable')!;
+   const impassableRow=document.createElement('div');impassableRow.className='v-state-field';
+   const impassableLabel=document.createElement('label');impassableLabel.htmlFor='v-state-impassable';impassableLabel.textContent=t('Impassable');
+   const impassableSelect=document.createElement('select');impassableSelect.id=impassableLabel.htmlFor;
+   for(const [value,label] of [['','Not defined'],['yes','Yes'],['no','No']]){const option=document.createElement('option');option.value=value;option.textContent=t(label);impassableSelect.append(option);}
+   impassableSelect.value=impassable.value??'';impassableSelect.disabled=!!impassable.issue;
+   const impassableNote=document.createElement('small');impassableNote.textContent=impassable.issue??t('Changes the native state flag, not province adjacency rules.');
+   impassableRow.append(impassableLabel,impassableSelect,impassableNote);stateFields.append(impassableRow);
+   if(!impassable.issue){impassableSelect.addEventListener('change',refreshDraft);propertyGetters.push(()=>impassableSelect.value===(impassable.value??'')?null:{key:'impassable',value:impassableSelect.value||null});}
    const defs=resourceDefinitions();
    if(!defs.length)resourceStatus.textContent=t('Resource definitions unavailable. Reopen after source loading completes.');
    else{
@@ -506,8 +529,8 @@ function mount(b:Bundle,local:boolean){
   if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);}
   bar.append(title,actions);inspector.append(bar);
  }
- undoBtn.addEventListener('click',()=>{const e=edits.undo();if(e)replaceState(e.value);});
- redoBtn.addEventListener('click',()=>{const e=edits.redo();if(e)replaceState(e.value);});
+ undoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.undo(applyReplacements))refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
+ redoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.redo(applyReplacements))refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
   for(const e of changedStates()){
@@ -524,7 +547,7 @@ function mount(b:Bundle,local:boolean){
      const defs=buildingDefinitions(),oldBuildings=new Map(stateBuildingSlots(before.raw,e.id,defs).map(s=>[s.key,s]));
      for(const slot of stateBuildingSlots(e.raw,e.id,defs)){const prev=oldBuildings.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.value!==slot.value)lines.push('  '+t('State: '+displayKey(slot.key))+': '+(prev.value??t('Not defined'))+' → '+(slot.value??t('Not defined')));}
     }catch{/* full raw source remains visible */}
-    try{const oldProps=new Map(propertySlots(before.raw,e.id).map(s=>[s.key,s]));for(const slot of propertySlots(e.raw,e.id)){const prev=oldProps.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.value!==slot.value)lines.push('  '+t(slot.key==='state_category'?'Category':'Building cap factor')+': '+(prev.value??t('Not defined'))+' → '+(slot.value??t('Not defined')));}}catch{/* full raw source remains visible */}
+    try{const oldProps=new Map(propertySlots(before.raw,e.id).map(s=>[s.key,s]));for(const slot of propertySlots(e.raw,e.id)){const prev=oldProps.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.value!==slot.value)lines.push('  '+t(slot.key==='state_category'?'Category':slot.key==='impassable'?'Impassable':'Building cap factor')+': '+(prev.value??t('Not defined'))+' → '+(slot.value??t('Not defined')));}}catch{/* full raw source remains visible */}
     try{const oldPolitics=new Map(politicalSlots(before.raw,e.id).map(s=>[s.key,s]));for(const slot of politicalSlots(e.raw,e.id)){const prev=oldPolitics.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.values.join(',')!==slot.values.join(','))lines.push('  '+t(({owner:'Owner',controller:'Controller',add_core_of:'Cores',add_claim_by:'Claims'} as const)[slot.key])+': '+(prev.values.join(', ')||t('Not defined'))+' → '+(slot.values.join(', ')||t('Not defined')));}}catch{/* full raw source remains visible */}
     try{const oldDates=new Map(historySlots(before.raw,e.id).map(s=>[s.date,s.value])),newDates=new Map(historySlots(e.raw,e.id).map(s=>[s.date,s.value]));for(const date of new Set([...oldDates.keys(),...newDates.keys()]))if(oldDates.get(date)!==newDates.get(date))lines.push('  '+t('History')+' '+date+': '+(!oldDates.has(date)?t('Added'):!newDates.has(date)?t('Removed'):t('Modified')));}catch{/* full source comparison remains visible */}
     const oldVp=stateData(before).vp,newVp=stateData(e).vp;

@@ -82,7 +82,8 @@ const K:Record<string,string>={
  "Invalid or existing history date":"잘못되었거나 이미 존재하는 날짜",
  "Added":"추가",
  "Removed":"삭제",
- "Modified":"수정"
+ "Modified":"수정",
+ "Changes the native state flag, not province adjacency rules.":"주 통행 불가 속성만 변경하며 프로빈스 인접 관계 규칙은 변경하지 않습니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

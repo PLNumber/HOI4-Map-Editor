@@ -91,3 +91,7 @@
 
 ## Dated history authoring
 - Use direct date blocks under state/history only. Keep undated map projection independent of dated/conditional effects; never claim scenario simulation. A date-block editor supports native script with structural validation, calendar checking, explicit removal, duplicate-date protection and preservation of all unrelated source spans. Unknown effect semantics require later validation; do not silently normalize/reorder existing history. The date editor is not a full arbitrary file editor.
+
+## Breadth-first implementation and structural transactions (2026-12-03)
+- User prioritizes core functionality across modifiable domains before detailed UX and exceptional-rule polish. Maintain a deferred-detail backlog; never bypass source integrity, atomicity, or basic validation. Finish map-first core coverage, then expand other native modding domains.
+- Use TransactionJournal for one or multiple entity changes; preflight identities and projections before publishing any entry; one commit/undo/redo per batch; refresh derived views after the transaction. Current atlas adapter accepts existing entities with unchanged membership only. Structural transactions must later include province membership, all dependent references, creation/deletion and native output validation. State impassable is a direct optional yes/no flag; refresh both renderers, never infer adjacency changes.

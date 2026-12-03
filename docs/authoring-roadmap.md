@@ -46,3 +46,6 @@ Selected land province direct undated integer score add/update/remove and indepe
 
 ## B5.2 — dated history
 Chronological date list with bounded native date-block script editing, calendar and structural validation, add/update/remove, shared journal/export. Rich structured per-date field controls, semantic effect validation, top-level conditional editor and resolved scenario maps remain separate follow-up work. Next: remaining state attributes and structural transaction foundation before new state/province transfer. Full modifiable-domain coverage remains the objective.
+
+## B5.3 / C0.1 — impassable and transaction foundation
+Optional state impassable flag and border projection refresh; shared multi-entity journal and preflight, integrated for current single-state changes. Existing-state-only adapter is intentional until province membership and native file lifecycle validation are implemented. Breadth-first next: C1 existing-state province transfer, C2 new state, C3 split/merge/delete; defer elaborate UX and edge-case semantic coverage while protecting original data and requiring atomic operations. Advanced arbitrary source editing remains backlog. All modifiable domains remain the target.
