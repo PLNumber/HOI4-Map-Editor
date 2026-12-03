@@ -111,3 +111,10 @@ button.v-primary:disabled{cursor:default}
 .v-history-entry textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical;background:#16232d;color:#ecf1f4;border:1px solid #50616d;border-radius:4px;padding:10px;font-family:Consolas,monospace;line-height:1.5;tab-size:4}
 .v-history-entry textarea:disabled{opacity:.65}
 .v-history-entry small{color:#ffabab}
+
+.v-transfer-dialog{width:min(540px,calc(100vw - 32px));padding:24px;background:#202d38;color:#ecf1f4;border:1px solid #50616d;border-radius:10px}
+.v-transfer-dialog::backdrop{background:#111a24c0}
+.v-transfer-form{display:flex;flex-direction:column;gap:12px}
+.v-transfer-form h2,.v-transfer-form p{margin:0}
+.v-transfer-form select{width:100%;padding:10px}
+.v-transfer-error{color:#ffabab;overflow-wrap:anywhere}

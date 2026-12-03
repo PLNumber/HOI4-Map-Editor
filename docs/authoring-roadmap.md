@@ -49,3 +49,6 @@ Chronological date list with bounded native date-block script editing, calendar 
 
 ## B5.3 / C0.1 — impassable and transaction foundation
 Optional state impassable flag and border projection refresh; shared multi-entity journal and preflight, integrated for current single-state changes. Existing-state-only adapter is intentional until province membership and native file lifecycle validation are implemented. Breadth-first next: C1 existing-state province transfer, C2 new state, C3 split/merge/delete; defer elaborate UX and edge-case semantic coverage while protecting original data and requiring atomic operations. Advanced arbitrary source editing remains backlog. All modifiable domains remain the target.
+
+## C1.1 — existing-state province transfer
+Selected land province moves between existing nonempty states with direct VP/facility records, transaction, current membership and native export conservation. Source and target totals remain unchanged. External/conditional references, placements and connectivity require further review; no raster geometry changes. Next C2 new state creation and native file creation lifecycle, then C3 split/merge/delete. Breadth-first approach retained.

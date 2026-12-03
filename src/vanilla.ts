@@ -10,6 +10,7 @@ import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
 import { directFields } from './state-edit';
 import { TransactionJournal,prepareReplacements,type EditReplacement } from './edit-transaction';
+import { transferProvince,topologyChanges } from './state-transfer';
 import { historyDate,historySlots,patchStateHistory,type HistoryChange } from './state-history-edit';
 import { victoryPointSlot,patchVictoryPoint } from './victory-point-edit';
 import { countryTags, politicalSlots, patchStatePolitics, type TagSource, type PoliticalChange } from './state-politics-edit';
@@ -269,9 +270,13 @@ function mount(b:Bundle,local:boolean){
  function applyReplacements(entries:readonly EditReplacement<Entity>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
    const {id,before,after}=entry;
-   if(before.id!==id||after.id!==id||before.source!==after.source||before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]))throw Error('Structural state changes require the map topology transaction');
+   if(before.id!==id||after.id!==id||before.source!==after.source)throw Error('State creation/deletion requires a separate transaction');
    return {entry,projection:stateData(after)};
   });
+  const membershipChanged=entries.some(({before,after})=>before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]));
+  const moves=membershipChanged?topologyChanges(entries,id=>byId.get(id)):new Map<number,number>();
+  for(const [pid,id] of moves)byId.get(pid)!.state=id;
+  bordersDirty ||= moves.size>0;
   for(const {entry:{id,before,after},projection} of prepared){
    bordersDirty ||= before.base_owner!==after.base_owner||before.impassable!==after.impassable;
    b.states[String(id)]=after;data.set(id,projection);
@@ -521,12 +526,46 @@ function mount(b:Bundle,local:boolean){
  });
  for(const id of ['v-state-x','v-state-cancel'])el<HTMLButtonElement>(id).addEventListener('click',()=>stateDialog.close());
  stateDialog.addEventListener('close',()=>{editingState=null;collectStateChanges=null;historyFields.replaceChildren();historyStatus.textContent='';vpFields.replaceChildren();vpNames.replaceChildren();vpStatus.textContent='';vpTarget.textContent='';politicsFields.replaceChildren();politicsStatus.textContent='';nameFields.replaceChildren();nameStatus.textContent='';stateFields.replaceChildren();resourceFields.replaceChildren();buildingFields.replaceChildren();provinceFields.replaceChildren();resourceStatus.textContent='';buildingStatus.textContent='';provinceStatus.textContent='';provinceTarget.textContent='';stateError.textContent='';stateApply.disabled=true;});
+ function openTransfer(e:Entity,p:Province){
+  if(!canEdit||exporting||p.kind!=='land'||p.state!==e.id||b.states[String(e.id)]!==e)return;
+  const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog';
+  const form=document.createElement('form');form.className='v-transfer-form';
+  const heading=document.createElement('h2');heading.textContent=t('Transfer province');
+  const info=document.createElement('p');info.textContent=t('Province ID')+' '+p.id+' · '+label(e)+' ('+e.id+')';
+  const targetLabel=document.createElement('label');targetLabel.textContent=t('Destination state');targetLabel.htmlFor='v-transfer-target';
+  const select=document.createElement('select');select.id=targetLabel.htmlFor;
+  const empty=document.createElement('option');empty.value='';empty.textContent=t('Select state');select.append(empty);
+  const nearby=new Set([...(neighbors.get(p.id)??[])].map(id=>byId.get(id)?.state).filter(id=>id!==null&&id!==undefined&&id!==e.id));
+  for(const state of Object.values(b.states).filter(s=>s.id!==e.id&&!s.lossy_utf8).sort((a,b)=>Number(nearby.has(b.id))-Number(nearby.has(a.id))||a.id-b.id)){
+   const option=document.createElement('option');option.value=String(state.id);option.textContent=state.id+' · '+label(state)+(nearby.has(state.id)?' · '+t('Adjacent'):'');select.append(option);
+  }
+  const warning=document.createElement('p');warning.className='v-state-note';warning.textContent=t('Moves direct victory points and province facilities. State totals stay unchanged. Review model placements, connectivity and external references manually.');
+  const error=document.createElement('p');error.setAttribute('role','alert');error.className='v-transfer-error';
+  const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Transfer province');apply.disabled=true;
+  select.addEventListener('change',()=>{apply.disabled=!select.value;error.textContent='';});
+  actions.append(cancel,apply);form.append(heading,info,targetLabel,select,warning,error,actions);dialog.append(form);document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.addEventListener('submit',ev=>{
+   ev.preventDefault();
+   try{
+    const target=b.states[select.value];if(!target||exporting||e.lossy_utf8||target.lossy_utf8||p.state!==e.id||b.states[String(e.id)]!==e)throw Error('Stale or unsupported transfer');
+    const moved=transferProvince(e,target,p.id),sourceNames={...e.vpNameOverrides},targetNames={...target.vpNameOverrides},key=String(p.id);
+    if(sourceNames[key]){if(targetNames[key])throw Error('Duplicate province name draft');targetNames[key]=sourceNames[key];delete sourceNames[key];}
+    const a={...e,...moved.source,...directFields(moved.source.raw,e.id),vpNameOverrides:sourceNames};
+    const z={...target,...moved.target,...directFields(moved.target.raw,target.id),vpNameOverrides:targetNames};
+    if(edits.commit([{id:e.id,before:e,after:a},{id:target.id,before:target,after:z}],applyReplacements)){dialog.close();refreshAfterTransaction();}
+   }catch(err){error.textContent=String(err);}
+  });
+  dialog.showModal();
+ }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
   const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e,p));
   const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);
-  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);}
+  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);}
   bar.append(title,actions);inspector.append(bar);
  }
  undoBtn.addEventListener('click',()=>{try{if(!exporting&&edits.undo(applyReplacements))refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
@@ -536,6 +575,7 @@ function mount(b:Bundle,local:boolean){
   for(const e of changedStates()){
    const before=originalStates.get(e.id)!;
    lines.push(e.source);
+   const removed=before.members.filter(id=>!e.members.includes(id)),added=e.members.filter(id=>!before.members.includes(id));if(removed.length)lines.push('  '+t('Removed provinces')+': '+removed.join(', '));if(added.length)lines.push('  '+t('Added provinces')+': '+added.join(', '));
    for(const {language:lang,value} of nameEntries(e.nameOverrides))lines.push('  '+LANGUAGE_NAMES[lang]+': '+(stateNameCatalogs.get(lang)?.get(e.id)??t('Not defined'))+' → '+value);
    const old=new Map(baseSlots(before.raw,e.id).map(s=>[s.key,s]));
     for(const slot of baseSlots(e.raw,e.id)){const prev=old.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.value!==slot.value)lines.push('  '+t(slot.key==='manpower'?'Manpower':'Local supplies')+': '+(prev.value??t('Not defined'))+' → '+(slot.value??t('Not defined')));}

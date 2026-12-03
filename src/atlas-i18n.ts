@@ -83,7 +83,14 @@ const K:Record<string,string>={
  "Added":"추가",
  "Removed":"삭제",
  "Modified":"수정",
- "Changes the native state flag, not province adjacency rules.":"주 통행 불가 속성만 변경하며 프로빈스 인접 관계 규칙은 변경하지 않습니다."
+ "Changes the native state flag, not province adjacency rules.":"주 통행 불가 속성만 변경하며 프로빈스 인접 관계 규칙은 변경하지 않습니다.",
+ "Transfer province":"프로빈스 이전",
+ "Destination state":"대상 주",
+ "Select state":"주 선택",
+ "Adjacent":"인접",
+ "Moves direct victory points and province facilities. State totals stay unchanged. Review model placements, connectivity and external references manually.":"기본 승점과 프로빈스 시설도 이동합니다. 주 전체 수치는 유지됩니다. 모델 배치, 연결성 및 외부 참조는 별도로 검토해야 합니다.",
+ "Removed provinces":"제거된 프로빈스",
+ "Added provinces":"추가된 프로빈스"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;
