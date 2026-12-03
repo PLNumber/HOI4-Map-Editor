@@ -138,11 +138,13 @@ fn fingerprint(source:&Path)->Result<String,String>{
     for (dir,recursive) in [("history/states",false),("map/strategicregions",false),("common/country_tags",false),("common/countries",true)]{
         collect_txt(source,&source.join(dir),recursive,&mut files)?;
     }
-    let resources=source.join("common/resources");
-    if resources.exists(){collect_txt(source,&resources,true,&mut files)?;}
+    for dir in ["common/resources","common/buildings","common/state_category"]{
+        let catalog=source.join(dir);
+        if catalog.exists(){collect_txt(source,&catalog,true,&mut files)?;}
+    }
     files.sort();files.dedup();
     let mut hash=Sha256::new();
-    hash.update(b"hoi4-vanilla-map/1-builder-b2-resource\0");
+    hash.update(b"hoi4-vanilla-map/1-builder-b2-state-buildings\0");
     let path=source.to_string_lossy();
     hash.update((path.len() as u64).to_le_bytes());hash.update(path.as_bytes());
     for file in files{

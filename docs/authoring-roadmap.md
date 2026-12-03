@@ -25,3 +25,6 @@ Move the existing two base fields from the narrow inspector into a dedicated sta
 
 ## B2.1 — resources
 Catalog-driven direct state resource quantities are the next bounded authoring operation; add/update/remove, preview, batch undo/redo and native state export. Building editing follows separately because state and province caps and shared construction slots need distinct validation. No engine gameplay simulation or external whole-mod import.
+
+## B2.2 — state buildings and complete coverage goal
+Direct scalar state building quantities, dynamic explicit state_max, shared-slot notice, tabbed editor, native state export. Province facilities are next; use province membership/type, declared province_max and relevant aggregate/coastal constraints. Do not treat shared-slot notices as engine simulation. Long term, track every native modifiable data domain with structured editor coverage and a validated raw source fallback, including countries, ideology, characters, national focus, events, decisions, ideas, military, technology, economy, AI, rules, audio, graphics, GUI and localisation. Map first; existing-mod folder import later. Unsupported structured values must be preserved, not hidden from the eventual coverage plan.

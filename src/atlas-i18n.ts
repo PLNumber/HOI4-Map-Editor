@@ -36,7 +36,14 @@ const K:Record<string,string>={
  "No supported editable fields":"편집 가능한 속성이 없습니다.",
  "Cancel":"취소",
  "Resource definitions unavailable. Reopen after source loading completes.":"자원 정의를 사용할 수 없습니다. 원본 로딩 완료 후 편집 창을 다시 여세요.",
- "Blank means not defined; zero is an explicit value. Unknown and ambiguous resource definitions are not editable.":"빈칸은 미정의, 0은 명시적인 값입니다. 알 수 없거나 중복된 자원 정의는 편집할 수 없습니다."
+ "Blank means not defined; zero is an explicit value. Unknown and ambiguous resource definitions are not editable.":"빈칸은 미정의, 0은 명시적인 값입니다. 알 수 없거나 중복된 자원 정의는 편집할 수 없습니다.",
+ "State editor sections":"주 편집기 항목",
+ "Basic properties":"기본 정보",
+ "State buildings":"주 단위 건물",
+ "Building definitions unavailable. Reopen after source loading completes.":"건물 정의를 사용할 수 없습니다. 원본 로딩 완료 후 편집 창을 다시 여세요.",
+ "Declared per-building caps only. Shared slots, technology, conditions and effective game limits are not evaluated. Province facilities are separate.":"건물별 선언 상한만 적용합니다. 공유 슬롯, 기술, 조건, 실제 게임의 건설 한도는 계산하지 않습니다. 프로빈스 시설은 별도입니다.",
+ "Declared maximum":"정의상 최대 레벨",
+ "Shared construction slots":"공유 건설 슬롯"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

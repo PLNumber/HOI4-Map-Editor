@@ -66,3 +66,12 @@ button.v-primary:disabled{cursor:default}
 #v-resource-status:empty{display:none}
 .v-state-dialog-foot{position:sticky;bottom:0;background:#202d38;z-index:1}
 @media(max-width:540px){#v-resource-fields{grid-template-columns:1fr}}
+
+/* Stable tab pages retain unsaved input values until the complete draft is applied. */
+#v-state-dialog{width:min(820px,calc(100vw - 32px))}
+.v-editor-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.v-editor-tabs button[aria-pressed="true"]{background:#35628b;border-color:#638db1;color:#fff;font-weight:600}
+.v-state-dialog-body fieldset[hidden]{display:none}
+#v-building-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+#v-building-status{margin:0 0 16px}
+@media(max-width:540px){#v-building-fields{grid-template-columns:1fr}}

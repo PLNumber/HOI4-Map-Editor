@@ -11,6 +11,7 @@ import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catal
 import { directFields, EditJournal } from './state-edit';
 import { baseSlots, patchBaseStateBatch, type BaseChange } from './state-base-edit';
 import { resourceKeys, resourceSlots, patchStateResources, type ResourceChange } from './state-resource-edit';
+import { stateBuildingCatalog, stateBuildingSlots, patchStateBuildings, type BuildingChange } from './state-building-edit';
 import { stateData, metricValue, type MetricKind, type Values } from './state-data';
 import { adjacentPalette, sourceLabel } from './map-palette';
 import { batchFillPaths, containsExactPath } from './svg-batches';
@@ -62,7 +63,7 @@ const terrainColors:Record<string,string>={plains:'#bdb47e',forest:'#699167',mou
 function mount(b:Bundle,local:boolean){
  const canEdit=local&&isTauri();
  document.body.className='vanilla-app';
- document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option><option value="elevation" disabled>Elevation (province mean)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label><label><input type="checkbox" id="v-overlay-railLevels" checked> Railway level numbers</label><label><input type="checkbox" id="v-overlay-industry"> Factory counts (C / M / D)</label><label><input type="checkbox" id="v-overlay-capitals" disabled> Base capital states</label><hr><label><input type="checkbox" id="v-overlay-port"> Naval bases (base)</label><label><input type="checkbox" id="v-overlay-airfield"> Air bases (base)</label><label><input type="checkbox" id="v-overlay-fort"> Land forts (base)</label><label><input type="checkbox" id="v-overlay-coastalFort"> Coastal forts (base)</label><label><input type="checkbox" id="v-overlay-seaLinks" disabled> Special sea links</label><hr><button id="v-env-load" type="button">Load environment</button><label><input type="checkbox" id="v-rivers-toggle" disabled> Rivers</label><small id="v-env-status" role="status"></small></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><select id="v-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-sidebar" type="button" aria-controls="v-inspect" aria-expanded="true">Hide inspector</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-rivers" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports experimental base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><dialog id="v-state-dialog" aria-labelledby="v-state-dialog-title"><form id="v-state-form"><div class="v-state-dialog-head"><div><h2 id="v-state-dialog-title">State editor</h2><p id="v-state-dialog-entity"></p></div><button id="v-state-x" type="button" aria-label="Close">×</button></div><div class="v-state-dialog-body"><p id="v-state-dialog-source"></p><fieldset><legend>Population and supply</legend><div id="v-state-fields"></div></fieldset><fieldset class="v-resource-section"><legend>Resources · base quantities</legend><p id="v-resource-status" class="v-state-note"></p><div id="v-resource-fields"></div></fieldset><p class="v-state-note">Only the supported fields are editable. Other source data is preserved. Apply saves to this session draft; Export creates native mod files.</p></div><div class="v-state-dialog-foot"><p id="v-state-error" role="alert"></p><div class="v-state-dialog-actions"><button id="v-state-cancel" type="button">Cancel</button><button id="v-state-apply" type="submit" class="v-primary">Apply changes</button></div></div></form></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
+ document.body.innerHTML='<header><strong>HOI4 Map Editor</strong><span class="tag">Vanilla atlas · read only</span><select id="v-mode" aria-label="Map mode"><option value="province">Province</option><option value="state">State</option><option value="region">Strategic region</option><option value="owner">Base owner (raw)</option><option value="terrain">Terrain</option><option value="continent">Continent</option><option value="coastal">Coastal (raw)</option><option value="impassable">Impassable states</option><option value="metric">Map attributes (base)</option><option value="elevation" disabled>Elevation (province mean)</option></select><select id="v-metric" aria-label="Map attribute" hidden></select><form id="v-find"><input id="v-query" aria-label="Search" placeholder="Province ID"><button>Find</button></form><details class="v-layer-menu"><summary>Layers</summary><div class="v-layer-panel"><label><input type="checkbox" id="v-province" checked> Province borders</label><label><input type="checkbox" id="v-state" checked> State borders</label><label><input type="checkbox" id="v-country" checked> Base owner borders</label><label><input type="checkbox" id="v-region"> Strategic region borders</label><label><input type="checkbox" id="v-coast" checked> Coast / land edge</label><label><input type="checkbox" id="v-water"> Water borders</label><label class="v-impassable"><input type="checkbox" id="v-impassable" checked> Impassable states</label><label class="v-impassable"><input type="checkbox" id="v-blocked" checked> Blocked province edges</label><label><input type="checkbox" id="v-adaptive"> Simplify overview</label><label><input type="checkbox" id="v-crisp"> Reduce SVG seams</label><label><input type="checkbox" id="v-hover-enabled" checked> Hover highlight</label><hr><label><input type="checkbox" id="v-overlay-rail" disabled> Railways</label><label><input type="checkbox" id="v-overlay-supply" disabled> Supply nodes</label><label><input type="checkbox" id="v-overlay-vp"> Victory points (base)</label><label><input type="checkbox" id="v-overlay-cityNames"> City names (base VP)</label><label><input type="checkbox" id="v-overlay-railLevels" checked> Railway level numbers</label><label><input type="checkbox" id="v-overlay-industry"> Factory counts (C / M / D)</label><label><input type="checkbox" id="v-overlay-capitals" disabled> Base capital states</label><hr><label><input type="checkbox" id="v-overlay-port"> Naval bases (base)</label><label><input type="checkbox" id="v-overlay-airfield"> Air bases (base)</label><label><input type="checkbox" id="v-overlay-fort"> Land forts (base)</label><label><input type="checkbox" id="v-overlay-coastalFort"> Coastal forts (base)</label><label><input type="checkbox" id="v-overlay-seaLinks" disabled> Special sea links</label><hr><button id="v-env-load" type="button">Load environment</button><label><input type="checkbox" id="v-rivers-toggle" disabled> Rivers</label><small id="v-env-status" role="status"></small></div></details><select id="v-renderer" aria-label="Map renderer"><option value="svg">SVG</option><option value="gpu">WebGL 2</option></select><select id="v-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select><button id="v-sources" type="button">Vanilla sources</button><button id="v-sidebar" type="button" aria-controls="v-inspect" aria-expanded="true">Hide inspector</button><button id="v-undo" type="button" hidden disabled>Undo</button><button id="v-redo" type="button" hidden disabled>Redo</button><button id="v-export" type="button" hidden disabled>Export (0)</button><button id="v-back">Legacy viewer</button></header><div class="vanilla-layout"><main><svg id="v-map" xmlns="http://www.w3.org/2000/svg" aria-label="Unified vanilla map"></svg><canvas id="v-gpu" hidden aria-label="GPU vector map"></canvas><svg id="v-rivers" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><svg id="v-transport" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="v-transport-legend" hidden></div><div id="v-hover-label" hidden></div><div id="v-metric-legend" hidden></div><nav><button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button></nav></main><aside id="v-inspect" aria-label="Region inspector"></aside></div><dialog id="v-source-dialog"><h2>Vanilla source inventory</h2><p id="v-source-status" role="status"></p><div class="v-source-controls"><select id="v-source-category" aria-label="Source category"></select><input id="v-source-filter" aria-label="Search source paths" placeholder="Find file…"><button id="v-source-close" type="button">Close</button></div><p id="v-source-count"></p><div class="v-source-grid"><div id="v-source-list"></div><pre id="v-source-preview">Select a source.</pre></div></dialog><dialog id="v-export-dialog"><h2>Export changed state files</h2><p>Exports experimental base state overrides only. Dated and conditional history is unchanged. Review before copying the mod package into the game mod folder.</p><pre id="v-export-preview"></pre><p id="v-export-status" role="status"></p><div class="v-export-actions"><button id="v-export-close" type="button">Close</button><button id="v-export-confirm" type="button">Create mod package</button></div></dialog><dialog id="v-state-dialog" aria-labelledby="v-state-dialog-title"><form id="v-state-form"><div class="v-state-dialog-head"><div><h2 id="v-state-dialog-title">State editor</h2><p id="v-state-dialog-entity"></p></div><button id="v-state-x" type="button" aria-label="Close">×</button></div><div class="v-state-dialog-body"><p id="v-state-dialog-source"></p><div class="v-editor-tabs" role="group" aria-label="State editor sections"><button type="button" id="v-state-tab-base" aria-pressed="true">Basic properties</button><button type="button" id="v-state-tab-resources" aria-pressed="false">Resources</button><button type="button" id="v-state-tab-buildings" aria-pressed="false">State buildings</button></div><fieldset id="v-state-page-base"><legend>Population and supply</legend><div id="v-state-fields"></div></fieldset><fieldset id="v-state-page-resources" hidden><legend>Resources · base quantities</legend><p id="v-resource-status" class="v-state-note"></p><div id="v-resource-fields"></div></fieldset><fieldset id="v-state-page-buildings" hidden><legend>State buildings</legend><p id="v-building-status" class="v-state-note"></p><div id="v-building-fields"></div></fieldset><p class="v-state-note">Only the supported fields are editable. Other source data is preserved. Apply saves to this session draft; Export creates native mod files.</p></div><div class="v-state-dialog-foot"><p id="v-state-error" role="alert"></p><div class="v-state-dialog-actions"><button id="v-state-cancel" type="button">Cancel</button><button id="v-state-apply" type="submit" class="v-primary">Apply changes</button></div></div></form></dialog><footer><span id="v-count"></span><span id="v-status" role="status"></span><span id="v-performance"></span><span id="v-zoom"></span></footer>';
  let language:Language='en';try{language=localStorage.getItem('hoi4-atlas-language')==='ko'?'ko':'en';}catch{/* storage unavailable */}
  const t=(key:string)=>tr(language,key),translateStatic=staticTranslator(document.body);translateStatic(language);document.documentElement.lang=language;
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -141,8 +142,9 @@ function mount(b:Bundle,local:boolean){
  const capitals:Capital[]=[],countryLabels=new Map<string,string>(),placementsByState=new Map<number,Placement[]>();let capitalLoaded=false,placementLoaded=false;
  const english=new Map<string,string>(),korean=new Map<string,string>(),englishCountries=new Map<string,string>(),koreanCountries=new Map<string,string>();
  const localized=new Map<string,string>(),catalog=new Map<string,Definition[]>(),sourceIssues:string[]=[];
- let resourceCatalogReady=false;
+ let resourceCatalogReady=false,buildingCatalogReady=false;
  const resourceDefinitions=()=>resourceCatalogReady?catalog.get('Resources')??[]:[];
+ const buildingDefinitions=()=>buildingCatalogReady?catalog.get('Buildings')??[]:[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
@@ -220,7 +222,7 @@ function mount(b:Bundle,local:boolean){
    const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt','map/buildings.txt'];
    for(const p of required)if(!inventory.files.some(f=>f.path===p))sourceIssues.push('Missing '+p);
    const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||(/^localisation\/(?:english|korean)\/(?:state_names|strategic_region_names|victory_points|countries)_l_(?:english|korean)\.yml$/i.test(f.path)));
-   let resourceCatalogFailed=false;
+   let resourceCatalogFailed=false,buildingCatalogFailed=false;
    for(const file of chosen){
     try{
      const raw=await invoke<string>('read_vanilla_source',{path:file.path});
@@ -231,10 +233,11 @@ function mount(b:Bundle,local:boolean){
      else if(file.path===required[4]){const parsed=parsePlacements(raw,new Set(Object.values(b.states).map(s=>s.id)));for(const r of parsed.records){const list=placementsByState.get(r.state)||[];list.push(r);placementsByState.set(r.state,list);}placementLoaded=true;sourceIssues.push(...parsed.issues);}
      else if(file.path.startsWith('localisation/')){const ko=file.path.startsWith('localisation/korean/');const target=ko?korean:english;for(const [k,v] of names(raw))target.set(k,v);if(/\/countries_l_(english|korean)\.yml$/.test(file.path))for(const [k,v] of countryNames(raw))(ko?koreanCountries:englishCountries).set(k,v);}
      else{const wrapper=catalogSpec(file.path);if(wrapper!==undefined){const records=definitions(raw,file.path,wrapper??undefined),list=catalog.get(file.category)||[];list.push(...records);catalog.set(file.category,list);}}
-    }catch(err){if(file.path.startsWith('common/resources/'))resourceCatalogFailed=true;sourceIssues.push(file.path+': '+String(err));}
+    }catch(err){if(file.path.startsWith('common/resources/'))resourceCatalogFailed=true;if(file.path.startsWith('common/buildings/'))buildingCatalogFailed=true;sourceIssues.push(file.path+': '+String(err));}
    }
    resourceCatalogReady=!resourceCatalogFailed&&resourceKeys(catalog.get('Resources')??[]).length>0;
-   ensureResourceMetrics();
+   buildingCatalogReady=!buildingCatalogFailed&&stateBuildingCatalog(catalog.get('Buildings')??[]).length>0;
+   ensureResourceMetrics();ensureBuildingMetrics();
    refreshNames();syncOverlayControls();sourceSummary();select(selected);
    const countryFiles=inventory.files.filter(f=>f.path.startsWith('history/countries/')&&f.path.endsWith('.txt'));
    const stateIds=new Set(Object.values(b.states).map(s=>s.id));
@@ -251,15 +254,19 @@ function mount(b:Bundle,local:boolean){
  function replaceState(e:Entity){
   overlayDirty=true;b.states[String(e.id)]=e;data.set(e.id,stateData(e));refreshEditButtons();changeMode();
  }
- const stateDialog=el<HTMLDialogElement>('v-state-dialog'),stateForm=el<HTMLFormElement>('v-state-form'),stateFields=el('v-state-fields'),resourceFields=el('v-resource-fields'),resourceStatus=el('v-resource-status'),stateError=el('v-state-error'),stateApply=el<HTMLButtonElement>('v-state-apply');
- type StateChanges={base:BaseChange[];resources:ResourceChange[]};
+ const stateDialog=el<HTMLDialogElement>('v-state-dialog'),stateForm=el<HTMLFormElement>('v-state-form'),stateFields=el('v-state-fields'),resourceFields=el('v-resource-fields'),resourceStatus=el('v-resource-status'),buildingFields=el('v-building-fields'),buildingStatus=el('v-building-status'),stateError=el('v-state-error'),stateApply=el<HTMLButtonElement>('v-state-apply');
+ type StateChanges={base:BaseChange[];resources:ResourceChange[];buildings:BuildingChange[]};
+ const editorPages=['base','resources','buildings'] as const;
+ function stateEditorPage(page:typeof editorPages[number]){for(const key of editorPages){el('v-state-page-'+key).hidden=key!==page;el('v-state-tab-'+key).setAttribute('aria-pressed',String(key===page));}}
+ for(const page of editorPages)el('v-state-tab-'+page).addEventListener('click',()=>stateEditorPage(page));
  let editingState:Entity|null=null;
  let collectStateChanges:(()=>StateChanges)|null=null;
  function applyState(e:Entity,changes:StateChanges){
   if(!canEdit||exporting||b.states[String(e.id)]!==e)throw Error('Editing unavailable or stale selection');
   if(e.lossy_utf8)throw Error('Original is not lossless UTF-8');
   const baseRaw=patchBaseStateBatch(e.raw,e.id,changes.base);
-  const raw=patchStateResources(baseRaw,e.id,resourceDefinitions(),changes.resources);
+  const resourceRaw=patchStateResources(baseRaw,e.id,resourceDefinitions(),changes.resources);
+  const raw=patchStateBuildings(resourceRaw,e.id,buildingDefinitions(),changes.buildings);
   if(raw===e.raw)return;
   const parsed=directFields(raw,e.id),next={...e,...parsed,raw};
   next.manpower=parsed.fields.find(f=>f.key==='manpower')?.value??null;
@@ -268,19 +275,19 @@ function mount(b:Bundle,local:boolean){
  }
  function openStateEditor(e:Entity){
   if(!canEdit||exporting||stateDialog.open||b.states[String(e.id)]!==e)return;
-  editingState=e;collectStateChanges=null;stateFields.replaceChildren();resourceFields.replaceChildren();resourceStatus.textContent='';stateError.textContent='';stateApply.disabled=true;
+  editingState=e;collectStateChanges=null;stateFields.replaceChildren();resourceFields.replaceChildren();buildingFields.replaceChildren();resourceStatus.textContent='';buildingStatus.textContent='';stateError.textContent='';stateApply.disabled=true;stateEditorPage('base');
   el('v-state-dialog-entity').textContent=label(e)+' · '+t('State ID')+' '+e.id;
   el('v-state-dialog-source').textContent=e.source;
   try{
    if(e.lossy_utf8)throw Error('Lossy source cannot be edited');
    directFields(e.raw,e.id);
-   const baseGetters:(()=>BaseChange|null)[]=[],resourceGetters:(()=>ResourceChange|null)[]=[];
-   function refreshDraft(){stateError.textContent='';stateApply.disabled=![...baseGetters,...resourceGetters].some(get=>get()!==null);}
-   function numericField<K extends string>(container:HTMLElement,slot:{key:K;value:string|null;issue:string|null},titleText:string,integer:boolean,allowRemove:boolean,prefix:string,getters:(()=>{key:K;value:string|null}|null)[]){
+   const baseGetters:(()=>BaseChange|null)[]=[],resourceGetters:(()=>ResourceChange|null)[]=[],buildingGetters:(()=>BuildingChange|null)[]=[];
+   function refreshDraft(){stateError.textContent='';stateApply.disabled=![...baseGetters,...resourceGetters,...buildingGetters].some(get=>get()!==null);}
+   function numericField<K extends string>(container:HTMLElement,slot:{key:K;value:string|null;issue:string|null},titleText:string,integer:boolean,allowRemove:boolean,prefix:string,getters:(()=>{key:K;value:string|null}|null)[],hint?:string){
     const row=document.createElement('div');row.className='v-state-field';
     const title=document.createElement('label');title.textContent=titleText;title.htmlFor=prefix+slot.key;
     const input=document.createElement('input');input.id=title.htmlFor;input.type='text';input.inputMode=integer?'numeric':'decimal';input.maxLength=24;input.autocomplete='off';input.value=slot.value??'';input.placeholder=t('Not defined');input.disabled=!!slot.issue;
-    const note=document.createElement('small');note.textContent=slot.issue??t(integer?'Whole number, 0–2147483647':'Nonnegative decimal, max 2147483647');note.id=input.id+'-hint';input.setAttribute('aria-describedby',note.id);
+    const note=document.createElement('small');note.textContent=slot.issue??hint??t(integer?'Whole number, 0–2147483647':'Nonnegative decimal, max 2147483647');note.id=input.id+'-hint';input.setAttribute('aria-describedby',note.id);
     row.append(title,input,note);
     if(!slot.issue){
      let remove:HTMLInputElement|null=null;
@@ -306,9 +313,18 @@ function mount(b:Bundle,local:boolean){
      }
     }catch(err){resourceStatus.textContent=String(err);}
    }
-   collectStateChanges=()=>({base:baseGetters.map(get=>get()).filter((change):change is BaseChange=>change!==null),resources:resourceGetters.map(get=>get()).filter((change):change is ResourceChange=>change!==null)});
+   const buildings=buildingDefinitions();
+   if(!buildings.length)buildingStatus.textContent=t('Building definitions unavailable. Reopen after source loading completes.');
+   else{
+    buildingStatus.textContent=t('Declared per-building caps only. Shared slots, technology, conditions and effective game limits are not evaluated. Province facilities are separate.');
+    try{for(const slot of stateBuildingSlots(e.raw,e.id,buildings)){
+     const name=t(displayKey(slot.key));
+     numericField(buildingFields,slot,name===slot.key?slot.key:name+' ('+slot.key+')',true,true,'v-building-field-',buildingGetters,t('Declared maximum')+': '+slot.max+(slot.shared?' · '+t('Shared construction slots'):''));
+    }}catch(err){buildingStatus.textContent=String(err);}
+   }
+   collectStateChanges=()=>({base:baseGetters.map(get=>get()).filter((change):change is BaseChange=>change!==null),resources:resourceGetters.map(get=>get()).filter((change):change is ResourceChange=>change!==null),buildings:buildingGetters.map(get=>get()).filter((change):change is BuildingChange=>change!==null)});
    refreshDraft();
-   if(!baseGetters.length&&!resourceGetters.length)stateError.textContent=t('No supported editable fields');
+   if(!baseGetters.length&&!resourceGetters.length&&!buildingGetters.length)stateError.textContent=t('No supported editable fields');
   }catch(err){stateError.textContent=String(err);}
   stateDialog.showModal();
  }
@@ -319,7 +335,7 @@ function mount(b:Bundle,local:boolean){
   catch(err){stateError.textContent=String(err);}
  });
  for(const id of ['v-state-x','v-state-cancel'])el<HTMLButtonElement>(id).addEventListener('click',()=>stateDialog.close());
- stateDialog.addEventListener('close',()=>{editingState=null;collectStateChanges=null;stateFields.replaceChildren();resourceFields.replaceChildren();resourceStatus.textContent='';stateError.textContent='';stateApply.disabled=true;});
+ stateDialog.addEventListener('close',()=>{editingState=null;collectStateChanges=null;stateFields.replaceChildren();resourceFields.replaceChildren();buildingFields.replaceChildren();resourceStatus.textContent='';buildingStatus.textContent='';stateError.textContent='';stateApply.disabled=true;});
  function inspectorEditAction(e:Entity){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
@@ -339,6 +355,10 @@ function mount(b:Bundle,local:boolean){
      const defs=resourceDefinitions(),oldResources=new Map(resourceSlots(before.raw,e.id,defs).map(s=>[s.key,s]));
      for(const slot of resourceSlots(e.raw,e.id,defs)){const prev=oldResources.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.value!==slot.value)lines.push('  '+t('Resource: '+slot.key)+': '+(prev.value??t('Not defined'))+' → '+(slot.value??t('Not defined')));}
     }catch{/* full raw source comparison remains available for unsupported blocks */}
+    try{
+     const defs=buildingDefinitions(),oldBuildings=new Map(stateBuildingSlots(before.raw,e.id,defs).map(s=>[s.key,s]));
+     for(const slot of stateBuildingSlots(e.raw,e.id,defs)){const prev=oldBuildings.get(slot.key);if(prev&&!prev.issue&&!slot.issue&&prev.value!==slot.value)lines.push('  '+t('State: '+displayKey(slot.key))+': '+(prev.value??t('Not defined'))+' → '+(slot.value??t('Not defined')));}
+    }catch{/* full raw source remains visible */}
     if(before.raw!==e.raw)lines.push('  '+t('Full source comparison')+'\n--- Original ---\n'+before.raw+'\n--- Modified ---\n'+e.raw);
   }
   exportPreview.textContent=lines.join('\n');exportStatus.textContent='';exportConfirm.disabled=false;exportDialog.showModal();
@@ -365,6 +385,7 @@ function mount(b:Bundle,local:boolean){
  function addMetricOption(m:Metric,i:number){const o=document.createElement('option');o.value=String(i);o.textContent=t(m.label);metricEl.append(o);}
  metrics.forEach(addMetricOption);
  function ensureResourceMetrics(){for(const key of resourceKeys(resourceDefinitions())){if(metrics.some(m=>m.kind==='resources'&&m.key===key))continue;const m:Metric={kind:'resources',key,label:'Resource: '+key};metrics.push(m);addMetricOption(m,metrics.length-1);}}
+ function ensureBuildingMetrics(){for(const {key} of stateBuildingCatalog(buildingDefinitions())){if(metrics.some(m=>m.kind==='buildings'&&m.key===key))continue;const m:Metric={kind:'buildings',key,label:'State: '+displayKey(key)};metrics.push(m);addMetricOption(m,metrics.length-1);}}
  let metric=metrics[0],metricDistribution=distribution([]);
  const metricByState=()=>metric.kind!=='vp'&&metric.kind!=='provinceBuildings';
  const stateMode=()=>mode==='state'||(mode==='metric'&&metricByState());
