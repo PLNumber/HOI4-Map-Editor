@@ -184,7 +184,19 @@ const K:Record<string,string>={
  "Palette index":"팔레트 인덱스",
  "Go to pixel":"픽셀 위치 이동",
  "Reset draft":"현재 편집 초기화",
- "Protected palette index":"보호된 팔레트 인덱스"
+ "Protected palette index":"보호된 팔레트 인덱스",
+ "Edit map placement":"지도 배치 편집",
+ "Building placements":"건물 배치",
+ "Unit positions":"유닛 표시 위치",
+ "Weather positions":"기상 오브젝트 위치",
+ "Ambient objects":"환경 오브젝트",
+ "City density":"도시 밀도",
+ "Use selected province position":"선택 프로빈스 위치 사용",
+ "Duplicate object":"오브젝트 복제",
+ "Map placement draft":"지도 배치 초안",
+ "Placement editing requires unchanged province and membership geometry.":"배치 편집에는 원본 프로빈스 및 소속 구조가 필요합니다.",
+ "Edit cities":"도시 래스터 편집",
+ "Placement pixel preview":"배치 픽셀 미리보기"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

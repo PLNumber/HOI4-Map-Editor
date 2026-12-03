@@ -9,7 +9,7 @@ function bmp(w,h,pixels,top=false){
  return b;
 }
 test('decode own terrain and tree dimensions and observed indices',()=>{
- for(const l of ['terrain','trees']){const b=decodeEnvironment(bmp(3,2,[0,2,2,0,2,0],true),l,10,10);assert.equal(b.map.width,3);assert.deepEqual([...b.allowed],[0,2]);assert.throws(()=>paintEnvironmentRect(b,l,new Map(),{x:0,y:0},{x:1,y:1},7));}
+ for(const l of ['terrain','trees','cities']){const b=decodeEnvironment(bmp(3,2,[0,2,2,0,2,0],true),l,10,10);assert.equal(b.map.width,3);assert.deepEqual([...b.allowed],[0,2]);assert.throws(()=>paintEnvironmentRect(b,l,new Map(),{x:0,y:0},{x:1,y:1},7));}
  assert.throws(()=>decodeEnvironment(bmp(3,2,[0,0,0,0,0,0]),'heightmap',10,10));
 });
 test('height brush interpolation and restoration preserve baseline',()=>{

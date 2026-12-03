@@ -2,7 +2,7 @@
 use std::{fs,io::Read,path::Path};
 const MAX_BYTES:u64=64*1024*1024;
 pub(crate) fn read_layer(root:&Path,layer:&str)->Result<Vec<u8>,String>{
- let name=match layer{"rivers"=>"rivers.bmp","heightmap"=>"heightmap.bmp","provinces"=>"provinces.bmp","terrain"=>"terrain.bmp","trees"=>"trees.bmp",_=>return Err("Unsupported environment layer".into())};
+ let name=match layer{"rivers"=>"rivers.bmp","heightmap"=>"heightmap.bmp","provinces"=>"provinces.bmp","terrain"=>"terrain.bmp","trees"=>"trees.bmp","cities"=>"cities.bmp",_=>return Err("Unsupported environment layer".into())};
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let path=fs::canonicalize(root.join("map").join(name)).map_err(|e|e.to_string())?;
  if !path.starts_with(&root)||!path.is_file(){return Err("Invalid environment source path".into());}
@@ -17,7 +17,7 @@ pub async fn read_environment_layer(layer:String)->Result<tauri::ipc::Response,S
 
 use serde::Deserialize;
 use std::collections::{BTreeMap,HashSet};
-const EDIT_LAYERS:[&str;4]=["terrain","heightmap","rivers","trees"];
+const EDIT_LAYERS:[&str;5]=["terrain","heightmap","rivers","trees","cities"];
 #[derive(Deserialize)]
 pub struct EnvironmentChange{layer:String,pixels:Vec<EnvironmentPixel>}
 #[derive(Deserialize)]

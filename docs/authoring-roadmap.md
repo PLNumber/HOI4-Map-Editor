@@ -88,3 +88,8 @@ Rail/supply/adjacency records and passage rules add/edit/remove, route creation 
 
 ## G1–G6 — environment raster foundation
 Indexed terrain, height, river and tree BMP paint/restore/sample/rectangle (rivers one-pixel strokes only); native palette-preserving sparse export and shared session journal. Height/river analysis reloadable; terrain/tree separate preview, no automatic province terrain conversion, river flow topology or advanced height sculpting. Next H map objects and placements. Full game validation pending.
+
+## H1–H7 — placement foundation
+Existing building model types (including air/rocket/port if present), unit stack and weather marker rows, ambient object vectors and city-group density. Coordinate insertion from selected province; original topology only. Legacy absent files not generated, city raster/mesh and full 3D rendering remain follow-up. Next I country authoring.
+
+- H city raster and clickable local coordinate preview included; no mesh rendering or automatic model placement.

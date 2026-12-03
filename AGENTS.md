@@ -134,3 +134,8 @@
 
 ## G1–G6 indexed environment raster foundation
 - Four allowlisted layers terrain/heightmap/rivers/trees BMP. Accept uncompressed indexed 8-bit only, preserve native dimensions, palette, orientation, row padding and all unedited bytes. Height requires 256 identity grayscale; rivers requires 256 colors and known indices (0–11,254,255), preserves original 254 cells, one-pixel orthogonal strokes. Terrain/trees use only observed original indices and native dimensions; no implied semantic mapping to definition.csv or tree assets. Sparse 50000 changes per layer, brush/rectangle/sample/restore, journal, independent native stale-pixel and format validation. Reload height/river analysis from effective raster; terrain/tree preview remains separate. No full river flow/source, coastline, placement or engine validation claim.
+
+## H placement foundation
+- Use observed native buildings/unitstacks/weatherpositions records, ambient object vectors and city-group density. Native X/Z maps to floor(X), height-1-floor(Z); check new land building positions against state and unit positions against province. Preserve existing model identifiers, protect frame/wind, keep unknown script fields. Require original province/state/region topology; independent native validation and sparse source-span edits. Do not create absent legacy airport/rocket files; air_base/rocket_site/naval_base are building placement types when observed. No 3D mesh rendering, automatic altitude sampling, or complete game semantic guarantee.
+
+- H also extends the indexed environment editor to optional cities.bmp, observed indices only. Placement dialog offers a clickable cropped province preview with explicit coordinate conversion; no 3D rendering.

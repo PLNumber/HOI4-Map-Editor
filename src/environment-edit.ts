@@ -1,5 +1,5 @@
 import {decodeIndexedBmp,type IndexedMap} from './environment-data.ts';
-export const ENV_LAYERS=['terrain','heightmap','rivers','trees'] as const;
+export const ENV_LAYERS=['terrain','heightmap','rivers','trees','cities'] as const;
 export type EnvironmentLayer=typeof ENV_LAYERS[number];
 export type EnvironmentBase={map:IndexedMap;allowed:ReadonlySet<number>};
 export type EnvironmentDraft=ReadonlyMap<number,number>;
@@ -8,7 +8,7 @@ export const MAX_ENV_PIXELS=50000;
 export function decodeEnvironment(bytes:Uint8Array,layer:EnvironmentLayer,width:number,height:number):EnvironmentBase{
  if(!ENV_LAYERS.includes(layer)||bytes.length<54)throw Error('Invalid environment source');
  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),w=d.getInt32(18,true),h=Math.abs(d.getInt32(22,true));
- const map=decodeIndexedBmp(bytes,layer==='terrain'||layer==='trees'?w:width,layer==='terrain'||layer==='trees'?h:height);
+ const map=decodeIndexedBmp(bytes,layer==='terrain'||layer==='trees'||layer==='cities'?w:width,layer==='terrain'||layer==='trees'||layer==='cities'?h:height);
  let allowed:Set<number>;
  if(layer==='heightmap'){
   if(map.palette.length!==256||map.palette.some((c,i)=>c!=='#'+i.toString(16).padStart(2,'0').repeat(3)))throw Error('Heightmap requires identity grayscale palette');

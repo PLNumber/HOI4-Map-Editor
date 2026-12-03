@@ -5,6 +5,7 @@ mod province_raster;
 mod province_create;
 mod adjacency;
 mod transport_edit;
+mod placement_edit;
 mod vanilla_loader;
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]

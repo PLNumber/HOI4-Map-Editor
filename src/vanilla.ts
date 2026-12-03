@@ -14,6 +14,7 @@ import { facilities, facilityMarkers, seaLinkPath } from './facility-model';
 import { distribution, distributionColor, MISSING_COLOR, UNRESOLVED_COLOR, ZERO_COLOR } from './metric-distribution';
 import { factoryCounts, factoryLabel, capitalDefinition, countryNames, parsePlacements, capitalMarkers, type Capital, type Placement, type Label } from './map-details';
 import { representative, transportModel, type Point, type Marker } from './transport-model';
+import {PLACEMENT_PATHS,placementRows,validatePlacementRow,patchPlacementRow,ambientObjects,patchAmbient,cityGroups,patchCityDensity,type PlacementPath,type PlacementContext,type PlacementChange} from './placement-edit';
 import { TransportOverlay, OVERLAY_LAYERS, type OverlayLayer } from './transport-overlay';
 import { TRANSPORT_PATHS,patchTransportRow,patchTransportRule,transportRules,validateTransportRow,validateRuleRemoval,type TransportPath,type TransportChange,type TransportContext } from './transport-edit';
 import { parseRailways, parseSupply, parseAdjacencies, names, definitions, catalogSpec, railIndex, type Inventory, type Rail, type Supply, type Definition, type Adjacency } from './vanilla-sources';
@@ -168,6 +169,7 @@ function mount(b:Bundle,local:boolean){
  const originalDefinitions=new Map(b.provinces.map(p=>[p.id,{terrain:p.terrain,continent:p.continent}]));
  const currentDefinitions=new Map(originalDefinitions),definitionCatalog=provincePropertyCatalog(b.provinces);
  let continentLabels=new Map<string,string>();
+ const originalPlacement=new Map<PlacementPath,string>(),currentPlacement=new Map<PlacementPath,string>();
  const originalTransport=new Map<TransportPath,string>(),currentTransport=new Map<TransportPath,string>();let railSelection:number[]=[];let transportParseIssues=false;
  let inventory:Inventory|null=null,rails:Rail[]|null=null,supply:Supply[]|null=null,railByProvince=new Map<number,Rail[]>(),supplyByProvince=new Map<number,Supply[]>();
  let special:Adjacency[]|null=null;const specialByProvince=new Map<number,Adjacency[]>();
@@ -306,7 +308,9 @@ function mount(b:Bundle,local:boolean){
  }
  function regionStructureChanged(){return Object.values(b.regions).some(e=>{const o=originalRegions.get(e.id);return !o||o.members.length!==e.members.length||o.members.some((p,i)=>p!==e.members[i]);})||[...originalRegions.keys()].some(id=>!b.regions[String(id)]);}
  function transportChanges():TransportChange[]{return TRANSPORT_PATHS.flatMap(path=>{const original=originalTransport.get(path),modified=currentTransport.get(path);return original!==undefined&&modified!==undefined&&original!==modified?[{path,original,modified}]:[];});}
- function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
+ function placementChanges():PlacementChange[]{return PLACEMENT_PATHS.flatMap(path=>{const original=originalPlacement.get(path),modified=currentPlacement.get(path);return original!==undefined&&modified!==undefined&&original!==modified?[{path,original,modified}]:[];});}
+ function stateStructureChanged(){return Object.values(b.states).some(e=>{const o=originalStates.get(e.id);return !o||o.members.length!==e.members.length||o.members.some((p,i)=>p!==e.members[i]);})||[...originalStates.keys()].some(id=>!b.states[String(id)]);}
+ function refreshEditButtons(){const count=placementChanges().length+changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
@@ -317,6 +321,7 @@ function mount(b:Bundle,local:boolean){
    return {entry,projection:after?stateData(after):undefined};
   });
   const membershipChanged=entries.some(({before,after})=>!before||!after||before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]));
+  if(membershipChanged&&placementChanges().length)throw Error('Undo placement edits before changing state membership');
   const moves=membershipChanged?topologyChanges(entries,id=>byId.get(id)):new Map<number,number>();
   for(const [pid,id] of moves)byId.get(pid)!.state=id;
   bordersDirty ||= moves.size>0;
@@ -846,9 +851,79 @@ function mount(b:Bundle,local:boolean){
    render();dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
+ function placementReady(){return canEdit&&!exporting&&!envBusy&&!rasterDraft.size&&!newProvince&&!mergedProvince&&!stateStructureChanged()&&!regionStructureChanged();}
+ function applyPlacement(entries:readonly EditReplacement<string>[]){
+  const ready=prepareReplacements(entries,id=>currentPlacement.get(PLACEMENT_PATHS[id-1]),e=>{const path=PLACEMENT_PATHS[e.id-1];if(!path||!originalPlacement.has(path)||e.after.length>16*1024*1024)throw Error('Invalid placement transaction');return {path,raw:e.after};});
+  for(const e of ready)currentPlacement.set(e.path,e.raw);
+ }
+ async function openPlacement(path:PlacementPath,p:Province){
+  if(!placementReady()||rasterBusy){status.textContent=t('Placement editing requires unchanged province and membership geometry.');return;}
+  rasterBusy=true;
+  try{
+   if(!originalPlacement.has(path)){const raw=await invoke<string>('read_vanilla_source',{path});originalPlacement.set(path,raw);currentPlacement.set(path,raw);}
+   if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
+   if(!placementReady()){rasterBusy=false;return;}
+   const grid=rasterGrid,before=currentPlacement.get(path)!,original=originalPlacement.get(path)!;
+   const ctx:PlacementContext={width:b.width,height:b.height,states:new Set(Object.values(b.states).map(e=>e.id)),regions:new Set(Object.values(b.regions).map(e=>e.id)),provinces:new Set(byId.keys()),land:rasterLand,at:(x,y)=>grid.ids[y*grid.width+x],stateOf:id=>byId.get(id)?.state};
+   const ambient=path===PLACEMENT_PATHS[3],city=path===PLACEMENT_PATHS[4],building=path===PLACEMENT_PATHS[0],unit=path===PLACEMENT_PATHS[1];
+   const objects=ambient?ambientObjects(before):[],groups=city?cityGroups(before):[],rows=ambient||city?[]:placementRows(before).filter(r=>Number(r.fields[0])===(building?p.state:unit?p.id:p.region));
+   const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog v-raster-dialog';
+   const form=document.createElement('form');form.className='v-transfer-form';
+   const title=document.createElement('h2');title.textContent=t('Edit map placement')+' · '+path;
+   const picker=document.createElement('select');
+   const add=(value:string,label:string)=>{const o=document.createElement('option');o.value=value;o.textContent=label;picker.append(o);};
+   if(!ambient&&!city)add('','Add record');
+   if(ambient)objects.forEach((r,i)=>add(String(i),r.type+' · '+r.name+' · '+r.position.join(' ')));
+   else if(city)groups.forEach((r,i)=>add(String(i),'Palette '+r.color+' · '+r.density));
+   else rows.forEach((r,i)=>add(String(i),'#'+r.line+' · '+r.raw));
+   const input=document.createElement('textarea');input.rows=3;input.spellcheck=false;
+   const op=document.createElement('select');for(const [value,label] of [['move','Apply'],...(city?[]:ambient?[['copy','Duplicate object'],['delete','Remove record']]:[['delete','Remove record']])]){const o=document.createElement('option');o.value=value;o.textContent=t(label);op.append(o);}
+   const note=document.createElement('p');note.className='v-state-note';note.textContent=t(city?'Edit density only; meshes and palette groups are preserved.':ambient?'Position X Y Z; rotation X Y Z. Duplicate uses the same model type. Frame and wind are protected.':'Edit native semicolon fields. X/Z are world coordinates; height and rotation are explicit. Existing model types only.');
+   const point=anchor(p.id),x=point?Math.floor(point[0])+.5:0.5,z=point?b.height-Math.floor(point[1])-.5:0.5;
+   const defaults=building?[p.state,placementRows(original).find(r=>r.fields[1]==='air_base')?.fields[1]??placementRows(original)[0]?.fields[1]??'',x,10,z,0,0].join(';'):unit?[p.id,0,x,10,z,0,0].join(';'):[p.region,x,10,z,'small'].join(';');
+   const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+   const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
+   const center=document.createElement('button');center.type='button';center.textContent=t('Use selected province position');center.disabled=city;
+   const size=128,preview=document.createElement('canvas');preview.width=preview.height=size;preview.className='v-raster-canvas';preview.hidden=city;preview.setAttribute('aria-label',t('Placement pixel preview'));
+   const context=preview.getContext('2d');if(!context&&!city)throw Error('Canvas unavailable');
+   let ox=0,oy=0;const clamp=(v:number,max:number)=>Math.max(0,Math.min(Math.max(0,max-size),Math.floor(v)));
+   function move(px:number,py:number){ox=clamp(px-size/2,grid.width);oy=clamp(py-size/2,grid.height);}
+   function coordinates(){const f=input.value.split(';').map(s=>s.trim());const a=ambient?(f[0]??'').split(/\s+/):f.slice(building||unit?2:1,building||unit?5:4);return [Number(a[0]),Number(a[2])] as const;}
+   function renderPreview(){if(city||!context)return;const img=context.createImageData(size,size);
+    for(let j=0;j<size;j++)for(let i=0;i<size;i++){const px=ox+i,py=oy+j,k=(j*size+i)*4;if(px>=grid.width||py>=grid.height)continue;const q=byId.get(grid.ids[py*grid.width+px]),rgb=q?parseInt(q.rgb.slice(1),16):0;img.data[k]=q?.id===p.id?215:rgb>>>16;img.data[k+1]=q?.id===p.id?184:(rgb>>>8)&255;img.data[k+2]=q?.id===p.id?90:rgb&255;img.data[k+3]=255;}
+    context.putImageData(img,0,0);const [wx,wz]=coordinates(),mx=Math.floor(wx)-ox,my=grid.height-1-Math.floor(wz)-oy;
+    if(Number.isFinite(mx)&&Number.isFinite(my)&&mx>=0&&my>=0&&mx<size&&my<size){context.strokeStyle='#000';context.lineWidth=3;context.strokeRect(mx-3,my-3,7,7);context.strokeStyle='#fff';context.lineWidth=1;context.strokeRect(mx-3,my-3,7,7);}
+   }
+   function assignPosition(wx:number,wz:number){if(input.disabled||city)return;const parts=input.value.split(';').map(s=>s.trim());if(ambient){const a=parts[0].split(/\s+/);if(a.length===3){a[0]=String(wx);a[2]=String(wz);parts[0]=a.join(' ');}}else{const i=building||unit?2:1;parts[i]=String(wx);parts[i+2]=String(wz);}input.value=parts.join(';');renderPreview();}
+   center.addEventListener('click',()=>{move(x,grid.height-z);assignPosition(x,z);});
+   const pan=document.createElement('div');pan.className='v-raster-controls';pan.hidden=city;
+   for(const [label,dx,dy] of [['←',-64,0],['↑',0,-64],['↓',0,64],['→',64,0]] as const){const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>{ox=clamp(ox+dx,grid.width);oy=clamp(oy+dy,grid.height);renderPreview();});pan.append(button);}
+   preview.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;const r=preview.getBoundingClientRect(),px=ox+Math.floor((ev.clientX-r.left)*size/r.width),py=oy+Math.floor((ev.clientY-r.top)*size/r.height);if(px>=0&&px<grid.width&&py>=0&&py<grid.height)assignPosition(px+.5,grid.height-py-.5);});
+   input.addEventListener('input',renderPreview);
+   function refresh(){const i=Number(picker.value);input.value=ambient?objects[i]?.position.join(' ')+';'+objects[i]?.rotation.join(' '):city?groups[i]?.density??'':picker.value===''?defaults:rows[i]?.raw??'';op.value='move';input.disabled=false;apply.disabled=ambient&&!objects.length||city&&!groups.length;const [wx,wz]=coordinates();move(Number.isFinite(wx)?wx:x,Number.isFinite(wz)?grid.height-wz:grid.height-z);renderPreview();}
+   picker.addEventListener('change',refresh);op.addEventListener('change',()=>{input.disabled=op.value==='delete';});refresh();
+   actions.append(cancel,apply);form.append(title,note,picker,op,input,center,pan,preview,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
+   form.addEventListener('submit',ev=>{ev.preventDefault();try{
+    if(!placementReady()||currentPlacement.get(path)!==before)throw Error('Stale placement source');
+    const i=Number(picker.value),value=input.value.trim();let next:string;
+    if(ambient){const r=objects[i];if(!r)throw Error('Select object');const parts=value.split(';').map(s=>s.trim().split(/\s+/));next=patchAmbient(before,r,parts[0]??[],parts[1]??[],op.value as 'move'|'copy'|'delete',ctx);}
+    else if(city)next=patchCityDensity(before,i,value);
+    else{const r=picker.value===''?undefined:rows[i];if(op.value==='delete'&&!r)throw Error('Select existing row');if(op.value!=='delete')validatePlacementRow(path,value,ctx,original,r);next=patchPlacementRow(before,r?.line??null,op.value==='delete'?null:value);if(!placementRows(next).length)throw Error('Cannot empty placement file');}
+    if(next===before){dialog.close();return;}
+    if(edits.commit([{id:PLACEMENT_PATHS.indexOf(path)+1,before,after:next}],applyPlacement)){dialog.close();refreshAfterTransaction();}
+   }catch(err){error.textContent=String(err);}});dialog.showModal();return;
+  }catch(err){status.textContent=String(err);}rasterBusy=false;
+ }
+ function placementActions(p:Province){
+  if(!canEdit)return;const bar=document.createElement('div');bar.className='v-raster-controls';
+  for(const [i,path] of PLACEMENT_PATHS.entries()){if(i===0&&p.state===null||inventory&&!inventory.files.some(f=>f.path===path))continue;const button=document.createElement('button');button.type='button';button.textContent=t(['Building placements','Unit positions','Weather positions','Ambient objects','City density'][i]);button.disabled=!placementReady();button.addEventListener('click',()=>void openPlacement(path,p));bar.append(button);}
+  inspector.append(bar);
+ }
  function environmentActions(p:Province){
   if(!canEdit)return;const bar=document.createElement('div');bar.className='v-raster-controls';
-  for(const layer of ENV_LAYERS){const button=document.createElement('button');button.type='button';const count=environmentDrafts.get(layer)!.size;button.textContent=t('Edit '+layer)+(count?' · '+count.toLocaleString()+' px':'');button.addEventListener('click',()=>void openEnvironmentEditor(layer,p));bar.append(button);}
+  for(const layer of ENV_LAYERS){if(layer==='cities'&&inventory&&!inventory.files.some(f=>f.path==='map/cities.bmp'))continue;const button=document.createElement('button');button.type='button';const count=environmentDrafts.get(layer)!.size;button.textContent=t('Edit '+layer)+(count?' · '+count.toLocaleString()+' px':'');button.addEventListener('click',()=>void openEnvironmentEditor(layer,p));bar.append(button);}
   inspector.append(bar);
  }
  function applyRasterReplacement(entries:readonly EditReplacement<RasterDraft>[]){
@@ -870,7 +945,7 @@ function mount(b:Bundle,local:boolean){
  }
  async function openRasterEditor(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land')return;
-  if(newProvince||mergedProvince||transportChanges().length){status.textContent=t('Undo province identity or transport changes before using the pixel brush.');return;}
+  if(newProvince||mergedProvince||transportChanges().length||placementChanges().length){status.textContent=t('Undo province identity or transport changes before using the pixel brush.');return;}
   rasterBusy=true;
   try{
    if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
@@ -915,14 +990,14 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
- function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ function hasSessionChanges(){return placementChanges().length+changedStates().length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
-  if(newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length){status.textContent=t('One new province per session; undo pixel, region membership or transport edits first.');return;}
+  if(newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length||placementChanges().length){status.textContent=t('One new province per session; undo pixel, region membership or transport edits first.');return;}
   rasterBusy=true;
   try{
    if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
-   if(exporting||newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length){rasterBusy=false;return;}
+   if(exporting||newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length||placementChanges().length){rasterBusy=false;return;}
    const grid=rasterGrid,size=128,box=provinceBounds.get(p.id)!;
    let ox=Math.max(0,Math.min(Math.max(0,grid.width-size),Math.floor((box[0]+box[2]-size)/2))),oy=Math.max(0,Math.min(Math.max(0,grid.height-size),Math.floor((box[1]+box[3]-size)/2)));
    let selection:SplitRect|null=null,start:{x:number;y:number}|null=null,busy=false;
@@ -960,7 +1035,7 @@ function mount(b:Bundle,local:boolean){
    canvas.addEventListener('pointerup',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));start=null;render();}});canvas.addEventListener('pointercancel',()=>{start=null;});
    actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);
    dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
-   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length||p.state===null)return;
+   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||newProvince||rasterDraft.size||regionStructureChanged()||transportChanges().length||placementChanges().length||p.state===null)return;
     try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);busy=true;cancel.disabled=apply.disabled=true;
      const nativeState=[...originalStates.values()].find(e=>e.members.includes(p.id)),beforeState=state(p),beforeRegion=b.regions[String(p.region)];
      if(!nativeState||!beforeState||!beforeRegion||beforeState.lossy_utf8||beforeRegion.lossy_utf8)throw Error('Original and current memberships required');
@@ -1026,6 +1101,7 @@ function mount(b:Bundle,local:boolean){
    if(after)readRegion(after.raw,id);return entry;
   });
   const topology=ready.some(e=>!e.before||!e.after||e.before.members.length!==e.after.members.length||e.before.members.some((id,i)=>id!==e.after!.members[i]));
+  if(topology&&placementChanges().length)throw Error('Undo placement edits before changing region membership');
   const moves=topology?regionTopology(ready,id=>byId.get(id),id=>b.states[String(id)]?.members??[]):new Map<number,number>();
   for(const [id,r] of moves)byId.get(id)!.region=r;
   for(const {id,after} of ready){if(after)b.regions[String(id)]=after;else delete b.regions[String(id)];weatherCache.delete(id);}
@@ -1223,6 +1299,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  for(const c of placementChanges())lines.push(c.path+' · '+t('Map placement draft'));
   for(const c of environmentEdits())lines.push('map/'+c.layer+'.bmp · '+t('Changed pixels')+': '+c.pixels.length);
   for(const c of transportChanges())lines.push(c.path+'\n--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);
   for(const c of regionChanges()){lines.push(c.source+(c.deleted?' · '+t('Removed region'):c.new_file?' · '+t('New region'):''));if(c.modified!==c.original)lines.push('--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);for(const n of c.names)lines.push('  '+LANGUAGE_NAMES[n.language]+': '+(regionNameCatalogs.get(n.language)?.get(c.region_id)??t('Not defined'))+' → '+n.value);}
@@ -1270,7 +1347,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges(),environmentChanges:environmentEdits()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges(),environmentChanges:environmentEdits(),placementChanges:placementChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });
@@ -1487,7 +1564,7 @@ function mount(b:Bundle,local:boolean){
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');return;}
   if(rasterDraft.size)field('Raster draft',rasterDraft.size+' · '+t('Atlas geometry reflects the current raster draft; external references require review.'));
   const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspector.append(button);}
-  transportActions(p);environmentActions(p);
+  transportActions(p);environmentActions(p);placementActions(p);
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
