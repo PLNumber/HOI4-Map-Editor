@@ -76,3 +76,6 @@ One new province per session, native plan, live identity and geometry, state/reg
 
 ## D4.1 — restricted original-province merge/delete
 Highest native definition land ID, clean-session same-state/region inland adjacent merge, explicit removal, potential-reference blocking, shared lifecycle journal and combined export. Restriction can make the feature unavailable on maps whose highest ID is water or referenced. Next E strategic-region and weather authoring; repeated identity changes, general ID deletion/remapping, comprehensive reference migration and full validation remain D4 backlog.
+
+## E1.1 — existing strategic-region names and naval terrain
+Edit canonical multilingual names and existing direct naval terrain; journal and native combined export. E2 region membership (move whole states for land, water separately), E3 region lifecycle, E4 weather periods and E5 remaining naval properties. Full integration and engine validation remain pending.

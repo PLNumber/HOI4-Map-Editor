@@ -55,7 +55,7 @@ fn patch_bmp(bytes:&[u8],map:&loader::Map,pixels:&[usize],rgb:u32)->Vec<u8>{
  out
 }
 // Token spans preserve every byte except the newly appended membership token.
-fn spans(raw:&str)->Result<Vec<(usize,usize)>,String>{
+pub(crate) fn spans(raw:&str)->Result<Vec<(usize,usize)>,String>{
  let b=raw.as_bytes();let mut i=if b.starts_with(&[0xef,0xbb,0xbf]){3}else{0};let mut out=Vec::new();
  while i<b.len(){
   if b[i].is_ascii_whitespace(){i+=1;continue;}

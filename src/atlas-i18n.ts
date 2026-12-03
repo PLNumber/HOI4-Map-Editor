@@ -129,7 +129,11 @@ const K:Record<string,string>={
  "No adjacent province in the same state and region.":"동일한 주 및 전략지역의 인접 프로빈스가 없습니다.",
  "All source pixels move to the destination; the source ID is removed. Possible external references block the merge. Unscanned references still require manual review.":"원본 픽셀이 대상에 통합되고 원본 ID가 제거됩니다. 확인된 잠재 참조가 있으면 병합을 차단합니다. 검사 범위 밖 참조는 별도 검토가 필요합니다.",
  "I accept removing the source province definition":"원본 프로빈스 정의 삭제에 동의합니다.",
- "Undo province identity changes before using the pixel brush.":"픽셀 브러시 사용 전 프로빈스 생성·삭제를 취소하세요."
+ "Undo province identity changes before using the pixel brush.":"픽셀 브러시 사용 전 프로빈스 생성·삭제를 취소하세요.",
+ "Edit strategic region":"전략지역 편집",
+ "Region localisation unavailable or ambiguous.":"전략지역 현지화 자료가 없거나 모호합니다.",
+ "Naval terrain":"해양 지형",
+ "Names are plain localisation overrides. Existing naval terrain only; weather and membership stay unchanged. Clear a name override to restore the original.":"이름은 일반 현지화 문자열로 수정합니다. 기존 해양 지형만 변경하며 기후·소속 프로빈스는 유지합니다. 이름 입력을 비우면 원본으로 복원됩니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

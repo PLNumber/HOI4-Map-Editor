@@ -145,7 +145,7 @@ fn fingerprint(source:&Path)->Result<String,String>{
         if catalog.exists(){collect_txt(source,&catalog,true,&mut files)?;}
     }
     for lang in ["english","korean","japanese","simp_chinese","german","french","spanish","russian","polish","braz_por"]{
-        for stem in ["state_names","victory_points"]{let p=source.join("localisation").join(lang).join(format!("{stem}_l_{lang}.yml"));
+        for stem in ["state_names","victory_points","strategic_region_names"]{let p=source.join("localisation").join(lang).join(format!("{stem}_l_{lang}.yml"));
         if p.exists(){files.push(p);}}
     }
     files.sort();files.dedup();

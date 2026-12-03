@@ -3,6 +3,7 @@ import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary,t
 import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geometry';
 import {rectangleFromPoints,validateSplitRectangle,appendProvinceMember,splitDraft,type SplitPlan,type SplitRect} from './province-create';
 import {mergeDraft,removeProvinceMember,type MergePlan} from './province-merge';
+import {regionNavalTerrain,patchRegionTerrain,regionNameKey} from './region-edit';
 import { decodeIndexedBmp, riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
 import { weather, WEATHER_KEYS, type Weather } from './weather-data';
@@ -19,7 +20,7 @@ import { transferProvince,splitState,mergeStates,requireHighestState,topologyCha
 import { historyDate,historySlots,patchStateHistory,type HistoryChange } from './state-history-edit';
 import { victoryPointSlot,patchVictoryPoint } from './victory-point-edit';
 import { countryTags, politicalSlots, patchStatePolitics, type TagSource, type PoliticalChange } from './state-politics-edit';
-import { GAME_LANGUAGES, LANGUAGE_NAMES, stateNameLanguage, victoryNameLanguage, parseStateNames, updateNames, validStateName, stateNameKey, nameEntries, type GameLanguage, type NameCatalog, type NameOverrides } from './state-localisation';
+import { GAME_LANGUAGES, LANGUAGE_NAMES, stateNameLanguage, victoryNameLanguage, regionNameLanguage, parseStateNames, updateNames, validStateName, stateNameKey, nameEntries, type GameLanguage, type NameCatalog, type NameOverrides } from './state-localisation';
 import { baseSlots, patchBaseStateBatch, type BaseChange } from './state-base-edit';
 import { resourceKeys, resourceSlots, patchStateResources, type ResourceChange } from './state-resource-edit';
 import { stateBuildingCatalog, stateBuildingSlots, patchStateBuildings, type BuildingChange } from './state-building-edit';
@@ -150,6 +151,8 @@ function mount(b:Bundle,local:boolean){
  const weatherCache=new Map<number,Weather>();
  function regionWeather(e:Entity){let result=weatherCache.get(e.id);if(!result){result=weather(e.raw);weatherCache.set(e.id,result);}return result;}
  const originalStates=new Map(Object.values(b.states).map(e=>[e.id,e]));
+ const originalRegions=new Map(Object.values(b.regions).map(e=>[e.id,e]));
+ const navalCatalog=[...new Set([...originalRegions.values()].flatMap(e=>{const s=regionNavalTerrain(e.raw);return s.value&&!s.issue?[s.value]:[];}))].sort();
  const originalDefinitions=new Map(b.provinces.map(p=>[p.id,{terrain:p.terrain,continent:p.continent}]));
  const currentDefinitions=new Map(originalDefinitions),definitionCatalog=provincePropertyCatalog(b.provinces);
  let continentLabels=new Map<string,string>();
@@ -158,7 +161,7 @@ function mount(b:Bundle,local:boolean){
  const capitals:Capital[]=[],countryLabels=new Map<string,string>(),placementsByState=new Map<number,Placement[]>();let capitalLoaded=false,placementLoaded=false;
  const english=new Map<string,string>(),korean=new Map<string,string>(),englishCountries=new Map<string,string>(),koreanCountries=new Map<string,string>();
  const localized=new Map<string,string>(),catalog=new Map<string,Definition[]>(),sourceIssues:string[]=[];
- const stateNameCatalogs=new Map<GameLanguage,NameCatalog>(),vpNameCatalogs=new Map<GameLanguage,NameCatalog>();
+ const stateNameCatalogs=new Map<GameLanguage,NameCatalog>(),vpNameCatalogs=new Map<GameLanguage,NameCatalog>(),regionNameCatalogs=new Map<GameLanguage,NameCatalog>();
  let politicalTags:string[]=[];
  let resourceCatalogReady=false,buildingCatalogReady=false,categoryCatalogReady=false;
  const categoryDefinitions=()=>categoryCatalogReady?catalog.get('State categories')??[]:[];
@@ -240,7 +243,7 @@ function mount(b:Bundle,local:boolean){
    const ids=new Set(b.provinces.map(p=>p.id));
    const required=['map/railways.txt','map/supply_nodes.txt','map/adjacencies.csv','map/adjacency_rules.txt','map/buildings.txt','map/continent.txt'];
    for(const p of required)if(!inventory.files.some(f=>f.path===p))sourceIssues.push('Missing '+p);
-   const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||stateNameLanguage(f.path)!==undefined||victoryNameLanguage(f.path)!==undefined||(f.path.startsWith('common/country_tags/')&&f.path.endsWith('.txt'))||(/^localisation\/(?:english|korean)\/(?:state_names|strategic_region_names|victory_points|countries)_l_(?:english|korean)\.yml$/i.test(f.path)));
+   const chosen=inventory.files.filter(f=>required.includes(f.path)||catalogSpec(f.path)!==undefined||stateNameLanguage(f.path)!==undefined||victoryNameLanguage(f.path)!==undefined||regionNameLanguage(f.path)!==undefined||(f.path.startsWith('common/country_tags/')&&f.path.endsWith('.txt'))||(/^localisation\/(?:english|korean)\/(?:state_names|strategic_region_names|victory_points|countries)_l_(?:english|korean)\.yml$/i.test(f.path)));
    let resourceCatalogFailed=false,buildingCatalogFailed=false,categoryCatalogFailed=false,tagCatalogFailed=false;
    const tagSources:TagSource[]=[];
    for(const file of chosen){
@@ -253,7 +256,7 @@ function mount(b:Bundle,local:boolean){
      else if(file.path===required[4]){const parsed=parsePlacements(raw,new Set(Object.values(b.states).map(s=>s.id)));for(const r of parsed.records){const list=placementsByState.get(r.state)||[];list.push(r);placementsByState.set(r.state,list);}placementLoaded=true;sourceIssues.push(...parsed.issues);}
      else if(file.path===required[5])continentLabels=continentNames(raw);
      else if(file.path.startsWith('common/country_tags/'))tagSources.push({path:file.path,raw});
-     else if(file.path.startsWith('localisation/')){const lang=stateNameLanguage(file.path);if(lang)stateNameCatalogs.set(lang,parseStateNames(raw,lang));const vpLang=victoryNameLanguage(file.path);if(vpLang)vpNameCatalogs.set(vpLang,parseStateNames(raw,vpLang,'VICTORY_POINTS'));if(!file.path.startsWith('localisation/korean/')&&!file.path.startsWith('localisation/english/'))continue;const ko=file.path.startsWith('localisation/korean/');const target=ko?korean:english;for(const [k,v] of names(raw))target.set(k,v);if(/\/countries_l_(english|korean)\.yml$/.test(file.path))for(const [k,v] of countryNames(raw))(ko?koreanCountries:englishCountries).set(k,v);}
+     else if(file.path.startsWith('localisation/')){const lang=stateNameLanguage(file.path);if(lang)stateNameCatalogs.set(lang,parseStateNames(raw,lang));const vpLang=victoryNameLanguage(file.path);if(vpLang)vpNameCatalogs.set(vpLang,parseStateNames(raw,vpLang,'VICTORY_POINTS'));const regionLang=regionNameLanguage(file.path);if(regionLang)regionNameCatalogs.set(regionLang,parseStateNames(raw,regionLang,'STRATEGICREGION'));if(!file.path.startsWith('localisation/korean/')&&!file.path.startsWith('localisation/english/'))continue;const ko=file.path.startsWith('localisation/korean/');const target=ko?korean:english;for(const [k,v] of names(raw))target.set(k,v);if(/\/countries_l_(english|korean)\.yml$/.test(file.path))for(const [k,v] of countryNames(raw))(ko?koreanCountries:englishCountries).set(k,v);}
      else{const wrapper=catalogSpec(file.path);if(wrapper!==undefined){const records=definitions(raw,file.path,wrapper??undefined),list=catalog.get(file.category)||[];list.push(...records);catalog.set(file.category,list);}}
     }catch(err){if(file.path.startsWith('common/resources/'))resourceCatalogFailed=true;if(file.path.startsWith('common/buildings/'))buildingCatalogFailed=true;if(file.path.startsWith('common/state_category/'))categoryCatalogFailed=true;if(file.path.startsWith('common/country_tags/'))tagCatalogFailed=true;sourceIssues.push(file.path+': '+String(err));}
    }
@@ -283,7 +286,8 @@ function mount(b:Bundle,local:boolean){
  let exporting=false;
  function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw||nameEntries(e.nameOverrides).length>0||Object.values(e.vpNameOverrides??{}).some(n=>nameEntries(n).length>0));}
  function deletedStates(){return [...originalStates.values()].filter(e=>!b.states[String(e.id)]);}
- function refreshEditButtons(){const count=changedStates().length+deletedStates().length+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
+ function regionChanges(){return Object.values(b.regions).flatMap(e=>{const original=originalRegions.get(e.id);if(!original||e===original)return [];const before=regionNavalTerrain(original.raw).value,after=e.raw===original.raw?before:regionNavalTerrain(e.raw).value;const names=nameEntries(e.nameOverrides),naval_terrain=after!==before?after:null;return names.length||naval_terrain!==null?[{source:e.source,region_id:e.id,names,naval_terrain}]:[];});}
+ function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
   const prepared=prepareReplacements(entries,id=>b.states[String(id)],entry=>{
@@ -821,7 +825,7 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
- function hasSessionChanges(){return changedStates().length+deletedStates().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
   if(newProvince||rasterDraft.size){status.textContent=t('One new province per session; undo pixel brush edits first.');return;}
@@ -924,6 +928,53 @@ function mount(b:Bundle,local:boolean){
    });dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
+ function applyRegionReplacement(entries:readonly EditReplacement<Entity>[]){
+  const ready=prepareReplacements(entries,id=>b.regions[String(id)],entry=>{
+   const {id,before,after}=entry;
+   if(before.id!==id||after.id!==id||before.source!==after.source||before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]))throw Error('Invalid region property transaction');
+   return entry;
+  });
+  for(const {id,after} of ready){b.regions[String(id)]=after;weatherCache.delete(id);}
+  overlayDirty=true;
+ }
+ function openRegionEditor(e:Entity){
+  if(!canEdit||exporting||e.lossy_utf8||b.regions[String(e.id)]!==e)return;
+  const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog';
+  const form=document.createElement('form');form.className='v-transfer-form';
+  const title=document.createElement('h2');title.textContent=t('Edit strategic region')+' · '+e.id;
+  const info=document.createElement('p');info.textContent=label(e)+' · '+e.members.length+' '+t('Provinces');
+  form.append(title,info);
+  const inputs=new Map<GameLanguage,HTMLInputElement>();
+  const keyOk=regionNameKey(e.id,e.name)&&!Object.values(b.regions).some(r=>r.id!==e.id&&r.name===e.name);
+  for(const lang of GAME_LANGUAGES){
+   const cat=regionNameCatalogs.get(lang);if(!keyOk||!cat||cat.get(e.id)===null)continue;
+   const row=document.createElement('label');row.textContent=LANGUAGE_NAMES[lang];
+   const input=document.createElement('input');input.maxLength=320;input.value=e.nameOverrides?.[lang]??'';input.placeholder=cat.get(e.id)??t('Not defined');row.append(input);form.append(row);inputs.set(lang,input);
+  }
+  if(!inputs.size){const note=document.createElement('p');note.textContent=t('Region localisation unavailable or ambiguous.');form.append(note);}
+  const slot=regionNavalTerrain(e.raw);const naval=document.createElement('select');
+  if(slot.value&&!slot.issue){
+   const row=document.createElement('label');row.textContent=t('Naval terrain');
+   for(const value of [...new Set([slot.value,...navalCatalog])]){const option=document.createElement('option');option.value=value;option.textContent=value;naval.append(option);}
+   naval.value=slot.value;row.append(naval);form.append(row);
+  }
+  const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Names are plain localisation overrides. Existing naval terrain only; weather and membership stay unchanged. Clear a name override to restore the original.');
+  const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
+  const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');apply.disabled=!inputs.size&&!slot.value;
+  actions.append(cancel,apply);form.append(note,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.addEventListener('submit',ev=>{ev.preventDefault();try{
+   if(exporting||b.regions[String(e.id)]!==e)throw Error('Stale region draft');
+   const changes:NameOverrides={};for(const [lang,input] of inputs)if(input.value!==(e.nameOverrides?.[lang]??''))changes[lang]=input.value.trim();
+   const nameOverrides=updateNames(e.nameOverrides??{},changes,regionNameCatalogs,e.id);
+   const raw=slot.value&&naval.value!==slot.value?patchRegionTerrain(e.raw,e.id,naval.value,navalCatalog):e.raw;
+   if(raw===e.raw&&JSON.stringify(nameEntries(nameOverrides))===JSON.stringify(nameEntries(e.nameOverrides))){dialog.close();return;}
+   const next:Entity={...e,raw,nameOverrides,fields:raw===e.raw?e.fields:e.fields.map(f=>f.key==='naval_terrain'?{...f,value:naval.value}:f)};
+   if(edits.commit([{id:e.id,before:e,after:next}],applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
+  }catch(err){error.textContent=String(err);}});
+  dialog.showModal();
+ }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
@@ -936,6 +987,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
+  for(const c of regionChanges()){lines.push(c.source);if(c.naval_terrain!==null)lines.push('  '+t('Naval terrain')+': '+c.naval_terrain);for(const n of c.names)lines.push('  '+LANGUAGE_NAMES[n.language]+': '+(regionNameCatalogs.get(n.language)?.get(c.region_id)??t('Not defined'))+' → '+n.value);}
   if(mergedProvince)lines.push('map/definition.csv · '+t('Merge and remove province')+' '+mergedProvince.plan.source+' → '+mergedProvince.plan.target+'\n'+mergedProvince.afterRegion.source);
   if(newProvince)lines.push('map/definition.csv · '+t('Created province')+' '+newProvince.plan.id+' · '+newProvince.plan.rgb+'\n'+newProvince.afterRegion.source);
   if(rasterDraft.size)lines.push('map/provinces.bmp · '+t('Changed pixels')+': '+rasterDraft.size+'\n'+t('Atlas geometry reflects the current raster draft; external references require review.'));
@@ -980,7 +1032,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  exportConfirm.addEventListener('click',async()=>{
   if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
-  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
+  try{const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];const path=await invoke<string>('export_state_changes',{changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges()});exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
  });
@@ -1175,6 +1227,7 @@ function mount(b:Bundle,local:boolean){
    fieldsSection('All direct history assignments',e.history);
   }
   if(title==='Strategic region'){
+   if(canEdit&&!e.lossy_utf8){const button=document.createElement('button');button.type='button';button.textContent=t('Edit strategic region');button.addEventListener('click',()=>openRegionEditor(e));inspector.append(button);}
    const w=regionWeather(e);const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=t('Weather periods')+' ('+w.periods.length+')';section.append(summary);
    const note=document.createElement('small');note.textContent=t('Weather weights, not live weather or normalized probabilities.');section.append(note);
    for(const [i,p] of w.periods.entries()){const block=document.createElement('details'),header=document.createElement('summary');header.textContent=t('Period')+' '+(i+1)+' · '+p.between.join(' – ')+' · '+(p.temperature?p.temperature.join(' ~ ')+' °C':'?');block.append(header);

@@ -9,8 +9,11 @@ export function stateNameLanguage(path:string):GameLanguage|undefined{
 export function victoryNameLanguage(path:string):GameLanguage|undefined{
  return GAME_LANGUAGES.find(l=>path==='localisation/'+l+'/victory_points_l_'+l+'.yml');
 }
+export function regionNameLanguage(path:string):GameLanguage|undefined{
+ return GAME_LANGUAGES.find(l=>path==='localisation/'+l+'/strategic_region_names_l_'+l+'.yml');
+}
 export type NameCatalog=Map<number,string|null>;
-export function parseStateNames(raw:string,language:GameLanguage,namespace:'STATE'|'VICTORY_POINTS'='STATE'):NameCatalog{
+export function parseStateNames(raw:string,language:GameLanguage,namespace:'STATE'|'VICTORY_POINTS'|'STRATEGICREGION'='STATE'):NameCatalog{
  const lines=raw.replace(/^\uFEFF/,'').split(/\r?\n/);
  const first=lines.find(s=>s.trim()&&!s.trimStart().startsWith('#'));
  if(first?.trim()!=='l_'+language+':')throw Error('Unexpected localisation header');

@@ -25,6 +25,64 @@ fn localisation_files(source:&Path,changes:&[StateChange])->Result<BTreeMap<Stri
  }}
  Ok(files)
 }
+#[derive(Deserialize)]
+pub struct RegionChange{source:String,region_id:u32,#[serde(default)] names:Vec<NameOverride>,naval_terrain:Option<String>}
+fn region_scalar(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
+ let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0i32;let mut found=None;
+ for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
+ "{"=>depth+=1,"}"=>depth-=1,
+ value if depth==1&&value==key=>{
+  if found.is_some()||token(i+1)!=Some("=")||matches!(token(i+2),None|Some("{")|Some("}")|Some("=")){return Err("Ambiguous region field".into());}
+  found=Some(ts[i+2]);
+ },_=>{}
+ }}
+ Ok(found)
+}
+fn patch_region_terrain(raw:&str,value:&str,observed:&HashSet<String>)->Result<String,String>{
+ let (a,b)=region_scalar(raw,"naval_terrain")?.ok_or("Missing naval terrain")?;
+ if !valid_terrain(&raw[a..b])||!valid_terrain(value)||!observed.contains(value){return Err("Unobserved or invalid naval terrain".into());}
+ Ok(format!("{}{}{}",&raw[..a],value,&raw[b..]))
+}
+fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,String>,localisation:&mut BTreeMap<String,String>)->Result<(),String>{
+ if changes.is_empty(){return Ok(());}
+ let folder=fs::canonicalize(source.join("map/strategicregions")).map_err(|e|e.to_string())?;
+ if !folder.starts_with(source){return Err("Region folder outside game source".into());}
+ let mut originals=BTreeMap::new();let mut observed=HashSet::new();let mut ids=HashSet::new();
+ for entry in fs::read_dir(&folder).map_err(|e|e.to_string())?{
+  let path=entry.map_err(|e|e.to_string())?.path();
+  if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("txt")){continue;}
+  let canonical=fs::canonicalize(&path).map_err(|e|e.to_string())?;
+  if canonical.parent()!=Some(folder.as_path())||!canonical.is_file()||fs::metadata(&canonical).map_err(|e|e.to_string())?.len()>16*1024*1024{return Err("Invalid native region file".into());}
+  let raw=fs::read_to_string(&canonical).map_err(|e|e.to_string())?;
+  let(id,_)=crate::vanilla_loader::export_membership(&raw,"strategic_region")?;
+  if !ids.insert(id){return Err("Duplicate native region ID".into());}
+  if let Ok(Some((a,b)))=region_scalar(&raw,"naval_terrain"){if valid_terrain(&raw[a..b]){observed.insert(raw[a..b].to_owned());}}
+  let name=path.file_name().and_then(|s|s.to_str()).ok_or("Invalid region filename")?;
+  originals.insert(format!("map/strategicregions/{name}"),(id,raw));
+ }
+ let mut seen=HashSet::new();
+ for c in changes{
+  let (id,raw)=originals.get(&c.source).ok_or("Unknown original region file")?;
+  if *id!=c.region_id||*id==0||!seen.insert(*id)||c.names.len()>LANGUAGES.len()||c.names.is_empty()&&c.naval_terrain.is_none(){return Err("Invalid or duplicate region change".into());}
+  if let Some(value)=&c.naval_terrain{
+   let base=files.get(&c.source).unwrap_or(raw);let patched=patch_region_terrain(base,value,&observed)?;
+   files.insert(c.source.clone(),patched);
+  }
+  if !c.names.is_empty(){
+   let (a,b)=region_scalar(raw,"name")?.ok_or("Missing region name key")?;
+   if &raw[a..b]!=format!("\"STRATEGICREGION_{id}\"").as_str(){return Err("Noncanonical region name key".into());}
+   let mut langs=HashSet::new();
+   for n in &c.names{
+    if n.province_id.is_some()||!LANGUAGES.contains(&n.language.as_str())||!valid_name(&n.value)||!langs.insert(&n.language){return Err("Invalid region localisation".into());}
+    let lang=&n.language;let original=source.join("localisation").join(lang).join(format!("strategic_region_names_l_{lang}.yml"));
+    if !fs::canonicalize(&original).map_err(|e|e.to_string())?.starts_with(source)||!original.is_file(){return Err("Region localisation source unavailable".into());}
+    let body=localisation.entry(lang.clone()).or_insert_with(||format!("\u{feff}l_{lang}:\n"));
+    body.push_str(&format!(" STRATEGICREGION_{id}:0 \"{}\"\n",n.value));
+   }
+  }
+ }
+ Ok(())
+}
 fn validate_membership(changes:&[StateChange],new_province:Option<u32>,removed_province:Option<u32>)->Result<(),String>{
  let mut before=HashSet::new();let mut after=HashSet::new();let mut ids=HashSet::new();
  for c in changes{
@@ -97,8 +155,8 @@ fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String
  if !pending.is_empty(){return Err("Missing province definition".into());}
  Ok(out)
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none())||changes.len()>5000||definition_changes.len()>50000{return Err("No changes or too many edits".into());}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -173,7 +231,9 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  }
  let definitions=if let Some(m)=&merge{Some(patch_definitions(&m.csv,&definition_changes)?)}else if let Some(s)=&split{Some(patch_definitions(&s.csv,&definition_changes)?)}else if definition_changes.is_empty(){None}else{let p=fs::canonicalize(source.join("map/definition.csv")).map_err(|e|e.to_string())?;if !p.starts_with(&source)||!p.is_file(){return Err("Invalid definition source path".into());}let raw=fs::read_to_string(p).map_err(|e|e.to_string())?;Some(patch_definitions(&raw,&definition_changes)?)};
  let raster=if let Some(m)=&merge{Some(m.bmp.clone())}else if let Some(s)=&split{Some(s.bmp.clone())}else{crate::province_raster::export_bytes(&source,&pixel_changes)?};
- let localisation=localisation_files(&source,&changes)?;
+ let mut localisation=localisation_files(&source,&changes)?;
+ let mut regions=BTreeMap::new();if let Some(s)=&split{regions.insert(s.region_file.0.clone(),s.region_file.1.clone());}if let Some(m)=&merge{regions.insert(m.region_file.0.clone(),m.region_file.1.clone());}
+ region_files(&source,&region_changes,&mut regions,&mut localisation)?;
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_map_edit_{}_{stamp}",std::process::id());
@@ -187,8 +247,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   }else{for c in &changes{if c.original!=c.modified{create_file(&mod_dir.join("history/states").join(filename(&c.source)?),c.modified.as_bytes())?;}}}
   if let Some(raw)=&definitions{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/definition.csv"),raw.as_bytes())?;}
   if let Some(bytes)=&raster{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/provinces.bmp"),bytes)?;}
-  if let Some(s)=&split{let path=mod_dir.join(&s.region_file.0);fs::create_dir_all(path.parent().ok_or("Missing region directory")?).map_err(|e|e.to_string())?;create_file(&path,s.region_file.1.as_bytes())?;}
-  if let Some(m)=&merge{let path=mod_dir.join(&m.region_file.0);fs::create_dir_all(path.parent().ok_or("Missing region directory")?).map_err(|e|e.to_string())?;create_file(&path,m.region_file.1.as_bytes())?;}
+  for (relative,raw) in &regions{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing region directory")?).map_err(|e|e.to_string())?;create_file(&path,raw.as_bytes())?;}
   for (lang,body) in &localisation{let folder=mod_dir.join("localisation").join(lang).join("replace");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;create_file(&folder.join(format!("{slug}_l_{lang}.yml")),body.as_bytes())?;}
   let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
   if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
@@ -200,8 +259,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default())})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -241,13 +300,19 @@ mod tests{
   assert!(validate_membership(std::slice::from_ref(&a),None,Some(11)).is_ok());
   assert!(validate_membership(std::slice::from_ref(&a),None,Some(12)).is_err());
  }
+ #[test]fn region_terrain_preserves_membership_and_weather(){
+  let raw="strategic_region={id=1 name=\"STRATEGICREGION_1\" provinces={10} naval_terrain=water_shallow_sea # keep\n weather={naval_terrain=other}}";
+  let observed=HashSet::from(["water_deep_ocean".to_string()]);
+  assert_eq!(patch_region_terrain(raw,"water_deep_ocean",&observed).unwrap(),raw.replace("water_shallow_sea","water_deep_ocean"));
+  assert!(patch_region_terrain(raw,"other",&observed).is_err());
+ }
  #[test]fn paths(){assert_eq!(filename("history/states/1-Test.txt").unwrap(),"1-Test.txt");for p in ["../x.txt","history/states/../x.txt","history/states/a\\b.txt","history/states/C:x.txt"]{assert!(filename(p).is_err());}}
  #[test]fn export_preserves_original_and_rejects_stale(){
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![]).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![]).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }
