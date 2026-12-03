@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planTerritory} from '../src/country-territory.ts';
+const state=(id,body)=>({id,raw:`\ufeffstate={id=${id} provinces={${id}} history={${body}}}\r\n`,lossy_utf8:false});
+const a=state(1,'owner=BBB controller=CCC add_core_of=BBB 1939.1.1={owner=CCC} # keep\r\n'),b=state(2,'owner=CCC add_claim_by=BBB');
+const tags=['AAA','BBB','CCC'];
+test('batch owner changes preserve dates, control and cores',()=>{const r=planTerritory([a,b],[1,2],'AAA',tags,'owner');assert.equal(r.length,2);assert.equal(r[0].raw,a.raw.replace('owner=BBB','owner=AAA'));assert.equal(r[1].raw,b.raw.replace('owner=CCC','owner=AAA'));assert.equal(r[0].before,a);});
+test('core and claim add/remove affect only selected tag',()=>{const s=state(3,'owner=BBB add_core_of=BBB add_core_of=AAA add_claim_by=CCC');const r=planTerritory([s],[3],'AAA',tags,'remove_core');assert.ok(r[0].raw.includes('add_core_of=BBB'));assert.ok(!r[0].raw.includes('add_core_of=AAA'));assert.ok(r[0].raw.includes('add_claim_by=CCC'));assert.equal(planTerritory([s],[3],'AAA',tags,'add_core').length,0);assert.ok(planTerritory([s],[3],'AAA',tags,'add_claim')[0].raw.includes('add_claim_by = AAA'));});
+test('clear only the selected country controller',()=>{assert.equal(planTerritory([a],[1],'AAA',tags,'clear_controller').length,0);assert.ok(!planTerritory([a],[1],'CCC',tags,'clear_controller')[0].raw.includes('controller=CCC'));});
+test('one ambiguous state rejects whole plan without mutation',()=>{const s=state(3,'owner=AAA owner=BBB');const before=a.raw;assert.throws(()=>planTerritory([a,s],[1,3],'AAA',tags,'owner'),/State 3/);assert.equal(a.raw,before);assert.throws(()=>planTerritory([a,state(4,'remove_core_of=AAA')],[1,4],'AAA',tags,'add_core'),/State 4/);});
+test('reject stale identities, duplicate selection, lossy source and invalid tag',()=>{assert.throws(()=>planTerritory([a],[99],'AAA',tags,'owner'));assert.throws(()=>planTerritory([a],[1,1],'AAA',tags,'owner'));assert.throws(()=>planTerritory([{...a,lossy_utf8:true}],[1],'AAA',tags,'owner'));assert.throws(()=>planTerritory([a],[1],'ZZZ',tags,'owner'));});

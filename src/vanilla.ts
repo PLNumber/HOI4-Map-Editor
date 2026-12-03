@@ -1,3 +1,5 @@
+import {planTerritory,type TerritoryAction} from './country-territory';
+import type {TerritoryRow} from './country-territory-panel';
 import {flagDraft,sameFlagBytes,type FlagSet} from './country-flags';
 import {cultureDraft,type CultureDraft,type CultureChange,type CultureCatalog} from './country-culture-edit';
 import {countryNameDraft,type CountryNameEdit} from './country-name-edit';
@@ -181,6 +183,7 @@ function mount(b:Bundle,local:boolean){
  let countryNameEdits:CountryNameEdit[]=[];
  let countryCultureDrafts:CultureDraft[]=[];
  let countryFlagDrafts:FlagSet[]=[];
+ const territorySelection=new Set<number>();
  const originalCountryColors={...b.country_colors};
  const originalPlacement=new Map<PlacementPath,string>(),currentPlacement=new Map<PlacementPath,string>();
  const originalTransport=new Map<TransportPath,string>(),currentTransport=new Map<TransportPath,string>();let railSelection:number[]=[];let transportParseIssues=false;
@@ -197,7 +200,7 @@ function mount(b:Bundle,local:boolean){
  const buildingDefinitions=()=>buildingCatalogReady?catalog.get('Buildings')??[]:[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
- mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>(path===COLOR_PATH?countryColorDraft?.modified:(countryDrafts.get(path)?.modified??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag});
+ mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>(path===COLOR_PATH?countryColorDraft?.modified:(countryDrafts.get(path)?.modified??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory});
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
@@ -326,6 +329,31 @@ function mount(b:Bundle,local:boolean){
   const ready=prepareReplacements(entries,id=>id===1?countryNameEdits:undefined,entry=>{if(entry.id!==1)throw Error('Invalid country name transaction');return entry.after;});
   for(const next of ready)countryNameEdits=next;
  }
+ function territoryRows():TerritoryRow[]{
+  return Object.values(b.states).sort((a,z)=>a.id-z.id).map(e=>{const d=data.get(e.id);return {id:e.id,name:label(e),owner:e.base_owner,controllers:d?.controllers??[],cores:d?.cores??[],claims:d?.claims??[],lossy:e.lossy_utf8};});
+ }
+ function setTerritorySelected(ids:number[]){
+  if(ids.some(id=>!b.states[String(id)]))throw Error('Stale state selection');
+  territorySelection.clear();for(const id of ids)territorySelection.add(id);
+  select(selected);
+ }
+ function editCountryTerritory(tag:string,ids:readonly number[],action:TerritoryAction):number{
+  if(!canEdit||exporting||envBusy||rasterBusy||!capitalLoaded)throw Error('Territory editing unavailable');
+  const plan=planTerritory(Object.values(b.states),ids,tag,politicalTags,action);
+  const batch=plan.map(({id,before,raw})=>{
+   const parsed=directFields(raw,id);
+   const after={...before,...parsed,raw,base_owner:action==='owner'?parsed.history.find(f=>f.key==='owner')?.value??null:before.base_owner};
+   return {id,before,after};
+  });
+  if(!batch.length)return 0;
+  if(action==='owner'){
+   const changed=new Set(batch.map(e=>e.id));
+   const affected=capitals.filter(c=>c.state!==null&&changed.has(c.state)&&c.tag!==tag);
+   if(affected.length&&!window.confirm(t('Ownership changes affect declared capitals. Review national history separately. Continue?')+'\n'+affected.map(c=>c.tag+' · '+c.state).join('\n')))throw Error('Territory transaction cancelled');
+  }
+  if(edits.commit<Entity|undefined>(batch,applyReplacements)){refreshAfterTransaction();return batch.length;}
+  return 0;
+ }
  function applyCountryFlags(entries:readonly EditReplacement<FlagSet[]>[]){
   const ready=prepareReplacements(entries,id=>id===1?countryFlagDrafts:undefined,entry=>{if(entry.id!==1)throw Error('Invalid flag transaction');return entry.after;});
   for(const next of ready)countryFlagDrafts=next;
@@ -418,7 +446,7 @@ function mount(b:Bundle,local:boolean){
   bordersDirty ||= moves.size>0;
   for(const {entry:{id,before,after},projection} of prepared){
    bordersDirty ||= before?.base_owner!==after?.base_owner||before?.impassable!==after?.impassable;
-   if(after&&projection){b.states[String(id)]=after;data.set(id,projection);}else{delete b.states[String(id)];data.delete(id);}
+   if(after&&projection){b.states[String(id)]=after;data.set(id,projection);}else{delete b.states[String(id)];data.delete(id);territorySelection.delete(id);}
   }
   if(membershipChanged){
    const pairs:[number,number][]=[];
@@ -1383,6 +1411,7 @@ function mount(b:Bundle,local:boolean){
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
   const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e,p));
   const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);
+  const territory=document.createElement('button');territory.type='button';territory.textContent=t(territorySelection.has(e.id)?'Remove from territory selection':'Add to territory selection')+' ('+territorySelection.size+')';territory.disabled=e.lossy_utf8||exporting;territory.addEventListener('click',()=>{const next=new Set(territorySelection);if(next.has(e.id))next.delete(e.id);else next.add(e.id);setTerritorySelected([...next]);});actions.append(territory);
   if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province');newProvince.addEventListener('click',()=>void openNewProvince(p));actions.append(newProvince);const mergeProvince=document.createElement('button');mergeProvince.type='button';mergeProvince.textContent=t('Merge and remove province');mergeProvince.disabled=b.provinces.some(q=>q.id>p.id)||hasSessionChanges();mergeProvince.addEventListener('click',()=>void openProvinceMerge(p));actions.append(mergeProvince);}
   bar.append(title,actions);inspector.append(bar);
  }

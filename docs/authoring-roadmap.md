@@ -111,3 +111,6 @@ Observed original 3D/2D graphical culture identifiers, separate selectors, uniqu
 
 ## I4a — existing three-size flag sets
 On-demand existing base/tag-prefixed variant inventory, raw/RLE TGA previews, PNG/JPEG/TGA replacement, three-size uncompressed 32-bit TGA conversion, session journal, native original-byte validation and combined export. Standard sizes and complete existing sets only; new/absent flags, cosmetic-tag mapping, custom dimensions and other graphics await lifecycle/asset work. Next I5 country territory/core/claim authoring and later full asset support. Full Windows and engine verification pending.
+
+## I5 — country territory batch editing
+Map inspector selection basket and country-level state list/search/filter, direct owner/controller and selected-country core/claim edits, preflight all selected states, one session journal transaction, existing state source native export and map refresh. Declared capital displacement warning; dated/conditional ownership, subjects/factions, map lasso and comprehensive political validation remain pending. Next I6 political/ideology and government authoring. Full build/game testing pending.
