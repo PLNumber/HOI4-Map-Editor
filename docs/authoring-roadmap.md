@@ -79,3 +79,6 @@ Highest native definition land ID, clean-session same-state/region inland adjace
 
 ## E1.1 — existing strategic-region names and naval terrain
 Edit canonical multilingual names and existing direct naval terrain; journal and native combined export. E2 region membership (move whole states for land, water separately), E3 region lifecycle, E4 weather periods and E5 remaining naval properties. Full integration and engine validation remain pending.
+
+## E2–E5 — region foundation
+Whole-state/water-member transfer, new/split/merge/remove highest-ID region, direct existing weather period field editing, sea naval terrain presence and static modifier block. Unified journal/export, baseline source verification, membership conservation; detailed climate coverage, modifier semantics and arbitrary removal/remapping deferred. Next F transport networks. Full build and engine validation pending.

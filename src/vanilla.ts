@@ -4,6 +4,8 @@ import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geomet
 import {rectangleFromPoints,validateSplitRectangle,appendProvinceMember,splitDraft,type SplitPlan,type SplitRect} from './province-create';
 import {mergeDraft,removeProvinceMember,type MergePlan} from './province-merge';
 import {regionNavalTerrain,patchRegionTerrain,regionNameKey} from './region-edit';
+import {regionMembers,newRegion,regionTopology,regionFields,patchSeaFields,readRegion} from './region-topology';
+import {weatherSlots,patchWeather,type WeatherEdit} from './region-weather-edit';
 import { decodeIndexedBmp, riverTiles, elevationStats, elevationColor, ELEVATION_BINS, type Elevation } from './environment-data';
 import { tr, staticTranslator, nameWithFallback, type Language } from './atlas-i18n';
 import { weather, WEATHER_KEYS, type Weather } from './weather-data';
@@ -286,7 +288,11 @@ function mount(b:Bundle,local:boolean){
  let exporting=false;
  function changedStates(){return Object.values(b.states).filter(e=>e.raw!==originalStates.get(e.id)?.raw||nameEntries(e.nameOverrides).length>0||Object.values(e.vpNameOverrides??{}).some(n=>nameEntries(n).length>0));}
  function deletedStates(){return [...originalStates.values()].filter(e=>!b.states[String(e.id)]);}
- function regionChanges(){return Object.values(b.regions).flatMap(e=>{const original=originalRegions.get(e.id);if(!original||e===original)return [];const before=regionNavalTerrain(original.raw).value,after=e.raw===original.raw?before:regionNavalTerrain(e.raw).value;const names=nameEntries(e.nameOverrides),naval_terrain=after!==before?after:null;return names.length||naval_terrain!==null?[{source:e.source,region_id:e.id,names,naval_terrain}]:[];});}
+ function regionChanges(){
+  const current=Object.values(b.regions).flatMap(e=>{const original=originalRegions.get(e.id);const names=nameEntries(e.nameOverrides);return e.raw!==original?.raw||names.length?[{source:e.source,region_id:e.id,original:original?.raw??'',modified:e.raw,new_file:!original,deleted:false,names}]:[];});
+  return [...current,...[...originalRegions.values()].filter(e=>!b.regions[String(e.id)]).map(e=>({source:e.source,region_id:e.id,original:e.raw,modified:'',new_file:false,deleted:true,names:[]}))];
+ }
+ function regionStructureChanged(){return Object.values(b.regions).some(e=>{const o=originalRegions.get(e.id);return !o||o.members.length!==e.members.length||o.members.some((p,i)=>p!==e.members[i]);})||[...originalRegions.keys()].some(id=>!b.regions[String(id)]);}
  function refreshEditButtons(){const count=changedStates().length+deletedStates().length+regionChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+(rasterDraft.size?1:0);undoBtn.hidden=redoBtn.hidden=exportBtn.hidden=!canEdit;undoBtn.disabled=!canEdit||!edits.canUndo;redoBtn.disabled=!canEdit||!edits.canRedo;exportBtn.disabled=!canEdit||!count;undoBtn.textContent=t('Undo');redoBtn.textContent=t('Redo');exportBtn.textContent=t('Export')+' ('+count+')';exportBtn.title=t('Export changed files as a separate mod');}
  let bordersDirty=false;
  function applyReplacements(entries:readonly EditReplacement<Entity|undefined>[]){
@@ -828,11 +834,11 @@ function mount(b:Bundle,local:boolean){
  function hasSessionChanges(){return changedStates().length+deletedStates().length+regionChanges().length+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
-  if(newProvince||rasterDraft.size){status.textContent=t('One new province per session; undo pixel brush edits first.');return;}
+  if(newProvince||rasterDraft.size||regionStructureChanged()){status.textContent=t('One new province per session; undo pixel brush or region membership edits first.');return;}
   rasterBusy=true;
   try{
    if(!rasterGrid)rasterGrid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);
-   if(exporting||newProvince||rasterDraft.size){rasterBusy=false;return;}
+   if(exporting||newProvince||rasterDraft.size||regionStructureChanged()){rasterBusy=false;return;}
    const grid=rasterGrid,size=128,box=provinceBounds.get(p.id)!;
    let ox=Math.max(0,Math.min(Math.max(0,grid.width-size),Math.floor((box[0]+box[2]-size)/2))),oy=Math.max(0,Math.min(Math.max(0,grid.height-size),Math.floor((box[1]+box[3]-size)/2)));
    let selection:SplitRect|null=null,start:{x:number;y:number}|null=null,busy=false;
@@ -870,7 +876,7 @@ function mount(b:Bundle,local:boolean){
    canvas.addEventListener('pointerup',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));start=null;render();}});canvas.addEventListener('pointercancel',()=>{start=null;});
    actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);
    dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
-   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||newProvince||rasterDraft.size||p.state===null)return;
+   form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||newProvince||rasterDraft.size||regionStructureChanged()||p.state===null)return;
     try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);busy=true;cancel.disabled=apply.disabled=true;
      const nativeState=[...originalStates.values()].find(e=>e.members.includes(p.id)),beforeState=state(p),beforeRegion=b.regions[String(p.region)];
      if(!nativeState||!beforeState||!beforeRegion||beforeState.lossy_utf8||beforeRegion.lossy_utf8)throw Error('Original and current memberships required');
@@ -928,14 +934,85 @@ function mount(b:Bundle,local:boolean){
    });dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
- function applyRegionReplacement(entries:readonly EditReplacement<Entity>[]){
+ function applyRegionReplacement(entries:readonly EditReplacement<Entity|undefined>[]){
   const ready=prepareReplacements(entries,id=>b.regions[String(id)],entry=>{
    const {id,before,after}=entry;
-   if(before.id!==id||after.id!==id||before.source!==after.source||before.members.length!==after.members.length||before.members.some((p,i)=>p!==after.members[i]))throw Error('Invalid region property transaction');
-   return entry;
+   if(!before&&!after||before&&before.id!==id||after&&after.id!==id||before&&after&&before.source!==after.source)throw Error('Invalid region transaction');
+   if(!before&&after&&after.source!==(originalRegions.get(id)?.source??'map/strategicregions/'+id+'-Editor.txt'))throw Error('Invalid new region path');
+   if(after)readRegion(after.raw,id);return entry;
   });
-  for(const {id,after} of ready){b.regions[String(id)]=after;weatherCache.delete(id);}
+  const topology=ready.some(e=>!e.before||!e.after||e.before.members.length!==e.after.members.length||e.before.members.some((id,i)=>id!==e.after!.members[i]));
+  const moves=topology?regionTopology(ready,id=>byId.get(id),id=>b.states[String(id)]?.members??[]):new Map<number,number>();
+  for(const [id,r] of moves)byId.get(id)!.region=r;
+  for(const {id,after} of ready){if(after)b.regions[String(id)]=after;else delete b.regions[String(id)];weatherCache.delete(id);}
+  if(topology){const pairs:[number,number][]=[];for(const e of b.boundaries){const p=byId.get(e.a),q=byId.get(e.b);if(p&&q&&p.region!==q.region)pairs.push([p.region,q.region]);}const colors=adjacentPalette(Object.values(b.regions).map(r=>r.id),pairs);regionColors.clear();for(const [id,c] of colors)regionColors.set(id,c);bordersDirty=true;}
   overlayDirty=true;
+ }
+ function openRegionStructure(e:Entity){
+  if(!canEdit||exporting||e.lossy_utf8||newProvince||mergedProvince||!e.members.length)return;
+  const kinds=new Set(e.members.map(id=>byId.get(id)?.kind==='land'?'land':'water'));if(kinds.size!==1){status.textContent=t('Mixed land and water region is read-only for topology.');return;}
+  const sea=kinds.has('water'),units=new Map<number,number[]>();
+  for(const id of e.members){const p=byId.get(id);if(!p||!sea&&p.state===null)continue;const key=sea?id:p.state!;const members=sea?[id]:b.states[String(key)]?.members;if(members?.length&&members.every(n=>byId.get(n)?.region===e.id))units.set(key,members);}
+  const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog';
+  const form=document.createElement('form');form.className='v-transfer-form';
+  const title=document.createElement('h2');title.textContent=t('Strategic region structure')+' · '+label(e);
+  const operation=document.createElement('select');for(const [value,name] of [['move','Transfer selected members'],['split','Create region from selection'],['merge','Merge and remove region']]){const o=document.createElement('option');o.value=value;o.textContent=t(name);operation.append(o);}
+  const target=document.createElement('select');
+  const targets=Object.values(b.regions).filter(r=>r.id!==e.id&&!r.lossy_utf8&&r.members.length&&r.members.every(id=>(byId.get(id)?.kind==='land')!==sea));
+  for(const r of targets){const o=document.createElement('option');o.value=String(r.id);o.textContent=r.id+' · '+label(r);target.append(o);}
+  const picks=document.createElement('fieldset');picks.className='v-split-picks';const checks=new Map<number,HTMLInputElement>();
+  for(const [id] of units){const row=document.createElement('label'),c=document.createElement('input');c.type='checkbox';row.append(c,document.createTextNode(sea?String(id):id+' · '+label(b.states[String(id)])));picks.append(row);checks.set(id,c);}
+  const name=document.createElement('input');name.placeholder=t('English name');
+  const ack=document.createElement('input');ack.type='checkbox';const ackRow=document.createElement('label');ackRow.append(ack,document.createTextNode(t('Discard source region properties on merge')));
+  const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Land moves by whole state; water by province. New regions copy weather and naval terrain. Only the highest active region may be removed. External references require review.');
+  const error=document.createElement('p');error.className='v-transfer-error';
+  const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
+  const refresh=()=>{target.hidden=operation.value==='split';name.hidden=operation.value!=='split';picks.hidden=operation.value==='merge';ackRow.hidden=operation.value!=='merge';};operation.addEventListener('change',refresh);refresh();
+  actions.append(cancel,apply);form.append(title,operation,target,picks,name,ackRow,note,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.addEventListener('submit',ev=>{ev.preventDefault();try{
+   if(exporting||newProvince||mergedProvince||b.regions[String(e.id)]!==e)throw Error('Stale region structure');
+   const op=operation.value,ids=op==='merge'?[...e.members]:[...checks].filter(([,c])=>c.checked).flatMap(([id])=>units.get(id)!);
+   if(!ids.length||op!=='merge'&&ids.length>=e.members.length)throw Error('Choose a nonempty proper subset');
+   const make=(entity:Entity,patch:{raw:string;members:number[]}):Entity=>({...entity,...patch,fields:regionFields(patch.raw)});
+   let entries:EditReplacement<Entity|undefined>[];
+   if(op==='split'){
+    if([...originalRegions.keys()].some(id=>!b.regions[String(id)]))throw Error('Undo original region deletion before creation');
+    const id=Math.max(0,...originalRegions.keys(),...Object.values(b.regions).map(r=>r.id))+1;
+    const value=name.value.trim();if(!validStateName(value)||!regionNameCatalogs.has('english')||[...regionNameCatalogs.values()].some(c=>c.has(id)))throw Error('Invalid name or next region localisation collision');
+    const patch=newRegion(e,id,ids,sea),next:Entity={...e,...patch,id,name:'STRATEGICREGION_'+id,source:'map/strategicregions/'+id+'-Editor.txt',fields:regionFields(patch.raw),history:[],nameOverrides:{english:value}};
+    entries=[{id:e.id,before:e,after:make(e,regionMembers(e,e.members.filter(id=>!ids.includes(id))))},{id,before:undefined,after:next}];
+   }else{
+    const r=b.regions[target.value];if(!r||!targets.includes(r))throw Error('Invalid target region');
+    if(op==='merge'&&(!ack.checked||Object.values(b.regions).some(r=>r.id>e.id)))throw Error('Highest region and explicit confirmation required');
+    entries=[{id:e.id,before:e,after:op==='merge'?undefined:make(e,regionMembers(e,e.members.filter(id=>!ids.includes(id))))},{id:r.id,before:r,after:make(r,regionMembers(r,[...r.members,...ids]))}];
+   }
+   if(edits.commit(entries,applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
+  }catch(err){error.textContent=String(err);}});
+  dialog.showModal();
+ }
+ function openRegionWeather(e:Entity){
+  if(!canEdit||exporting||e.lossy_utf8)return;
+  let slots:ReturnType<typeof weatherSlots>;try{slots=weatherSlots(e.raw);}catch(err){status.textContent=String(err);return;}
+  const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog v-raster-dialog';
+  const form=document.createElement('form');form.className='v-transfer-form';
+  const title=document.createElement('h2');title.textContent=t('Edit regional weather')+' · '+label(e);form.append(title);
+  const note=document.createElement('p');note.textContent=t('Dates use zero-based day.month. Temperature uses two numbers in Celsius. Weather weights are not normalized probabilities.');form.append(note);
+  const inputs:{slot:WeatherEdit;input:HTMLInputElement}[]=[];
+  for(const [i,rows] of slots.entries()){const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent=t('Period')+' '+(i+1)+' · '+(rows.find(s=>s.key==='between')?.value??'?');details.append(summary);
+   for(const slot of rows){const row=document.createElement('label');row.className='v-weather-field';row.textContent=t(slot.key);const input=document.createElement('input');input.value=slot.value;row.append(input);details.append(row);inputs.push({slot,input});}form.append(details);}
+  const error=document.createElement('p');error.className='v-transfer-error';
+  const actions=document.createElement('div');actions.className='v-state-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');apply.disabled=!inputs.length;
+  actions.append(cancel,apply);form.append(error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.addEventListener('submit',ev=>{ev.preventDefault();try{
+   if(exporting||b.regions[String(e.id)]!==e)throw Error('Stale weather draft');
+   const changes=inputs.filter(({slot,input})=>slot.value!==input.value.trim()).map(({slot,input})=>({...slot,value:input.value.trim()}));
+   const raw=patchWeather(e.raw,changes);if(raw===e.raw){dialog.close();return;}
+   if(edits.commit< Entity|undefined>([{id:e.id,before:e,after:{...e,raw,fields:regionFields(raw)}}],applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
+  }catch(err){error.textContent=String(err);}});dialog.showModal();
  }
  function openRegionEditor(e:Entity){
   if(!canEdit||exporting||e.lossy_utf8||b.regions[String(e.id)]!==e)return;
@@ -953,25 +1030,28 @@ function mount(b:Bundle,local:boolean){
   }
   if(!inputs.size){const note=document.createElement('p');note.textContent=t('Region localisation unavailable or ambiguous.');form.append(note);}
   const slot=regionNavalTerrain(e.raw);const naval=document.createElement('select');
-  if(slot.value&&!slot.issue){
+  const sea=e.members.length>0&&e.members.every(id=>byId.get(id)?.kind!=='land');
+  const modifiers=document.createElement('textarea');const modValue=e.fields.find(f=>f.key==='static_modifiers')?.value??'';
+  if((sea||slot.value)&&!slot.issue){
    const row=document.createElement('label');row.textContent=t('Naval terrain');
-   for(const value of [...new Set([slot.value,...navalCatalog])]){const option=document.createElement('option');option.value=value;option.textContent=value;naval.append(option);}
-   naval.value=slot.value;row.append(naval);form.append(row);
+   for(const value of [...new Set([...(sea?['']:[]),...(slot.value?[slot.value]:[]),...navalCatalog])]){const option=document.createElement('option');option.value=value;option.textContent=value||t('Not defined');naval.append(option);}
+   naval.value=slot.value??'';row.append(naval);form.append(row);
+   if(sea){const modRow=document.createElement('label');modRow.textContent=t('Static modifiers (script block)');modifiers.value=modValue;modifiers.rows=4;modRow.append(modifiers);form.append(modRow);}
   }
-  const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Names are plain localisation overrides. Existing naval terrain only; weather and membership stay unchanged. Clear a name override to restore the original.');
+  const note=document.createElement('p');note.className='v-state-note';note.textContent=t('Names are plain localisation overrides. Sea regions can add or remove naval terrain and edit modifier blocks. Weather and membership are edited separately.');
   const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
   const actions=document.createElement('div');actions.className='v-state-dialog-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
-  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');apply.disabled=!inputs.size&&!slot.value;
+  const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');apply.disabled=!inputs.size&&!sea&&!slot.value;
   actions.append(cancel,apply);form.append(note,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',ev=>{ev.preventDefault();try{
    if(exporting||b.regions[String(e.id)]!==e)throw Error('Stale region draft');
    const changes:NameOverrides={};for(const [lang,input] of inputs)if(input.value!==(e.nameOverrides?.[lang]??''))changes[lang]=input.value.trim();
    const nameOverrides=updateNames(e.nameOverrides??{},changes,regionNameCatalogs,e.id);
-   const raw=slot.value&&naval.value!==slot.value?patchRegionTerrain(e.raw,e.id,naval.value,navalCatalog):e.raw;
+   const raw=sea&&!slot.issue&&(naval.value!==(slot.value??'')||modifiers.value!==modValue)?patchSeaFields(e.raw,naval.value||null,navalCatalog,modifiers.value!==modValue?modifiers.value.trim()||'{}':undefined):!sea&&slot.value&&naval.value&&naval.value!==slot.value?patchRegionTerrain(e.raw,e.id,naval.value,navalCatalog):e.raw;
    if(raw===e.raw&&JSON.stringify(nameEntries(nameOverrides))===JSON.stringify(nameEntries(e.nameOverrides))){dialog.close();return;}
-   const next:Entity={...e,raw,nameOverrides,fields:raw===e.raw?e.fields:e.fields.map(f=>f.key==='naval_terrain'?{...f,value:naval.value}:f)};
-   if(edits.commit([{id:e.id,before:e,after:next}],applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
+   const next:Entity={...e,raw,nameOverrides,fields:raw===e.raw?e.fields:regionFields(raw)};
+   if(edits.commit<Entity|undefined>([{id:e.id,before:e,after:next}],applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
   }catch(err){error.textContent=String(err);}});
   dialog.showModal();
  }
@@ -987,7 +1067,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
-  for(const c of regionChanges()){lines.push(c.source);if(c.naval_terrain!==null)lines.push('  '+t('Naval terrain')+': '+c.naval_terrain);for(const n of c.names)lines.push('  '+LANGUAGE_NAMES[n.language]+': '+(regionNameCatalogs.get(n.language)?.get(c.region_id)??t('Not defined'))+' → '+n.value);}
+  for(const c of regionChanges()){lines.push(c.source+(c.deleted?' · '+t('Removed region'):c.new_file?' · '+t('New region'):''));if(c.modified!==c.original)lines.push('--- Original ---\n'+c.original+'\n--- Modified ---\n'+c.modified);for(const n of c.names)lines.push('  '+LANGUAGE_NAMES[n.language]+': '+(regionNameCatalogs.get(n.language)?.get(c.region_id)??t('Not defined'))+' → '+n.value);}
   if(mergedProvince)lines.push('map/definition.csv · '+t('Merge and remove province')+' '+mergedProvince.plan.source+' → '+mergedProvince.plan.target+'\n'+mergedProvince.afterRegion.source);
   if(newProvince)lines.push('map/definition.csv · '+t('Created province')+' '+newProvince.plan.id+' · '+newProvince.plan.rgb+'\n'+newProvince.afterRegion.source);
   if(rasterDraft.size)lines.push('map/provinces.bmp · '+t('Changed pixels')+': '+rasterDraft.size+'\n'+t('Atlas geometry reflects the current raster draft; external references require review.'));
@@ -1227,7 +1307,7 @@ function mount(b:Bundle,local:boolean){
    fieldsSection('All direct history assignments',e.history);
   }
   if(title==='Strategic region'){
-   if(canEdit&&!e.lossy_utf8){const button=document.createElement('button');button.type='button';button.textContent=t('Edit strategic region');button.addEventListener('click',()=>openRegionEditor(e));inspector.append(button);}
+   if(canEdit&&!e.lossy_utf8){const button=document.createElement('button');button.type='button';button.textContent=t('Edit strategic region');button.addEventListener('click',()=>openRegionEditor(e));inspector.append(button);for(const [key,open] of [['Strategic region structure',openRegionStructure],['Edit regional weather',openRegionWeather]] as const){const action=document.createElement('button');action.type='button';action.textContent=t(key);action.addEventListener('click',()=>open(e));inspector.append(action);}}
    const w=regionWeather(e);const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=t('Weather periods')+' ('+w.periods.length+')';section.append(summary);
    const note=document.createElement('small');note.textContent=t('Weather weights, not live weather or normalized probabilities.');section.append(note);
    for(const [i,p] of w.periods.entries()){const block=document.createElement('details'),header=document.createElement('summary');header.textContent=t('Period')+' '+(i+1)+' · '+p.between.join(' – ')+' · '+(p.temperature?p.temperature.join(' ~ ')+' °C':'?');block.append(header);

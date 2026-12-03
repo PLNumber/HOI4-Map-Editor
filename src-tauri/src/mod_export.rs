@@ -26,7 +26,7 @@ fn localisation_files(source:&Path,changes:&[StateChange])->Result<BTreeMap<Stri
  Ok(files)
 }
 #[derive(Deserialize)]
-pub struct RegionChange{source:String,region_id:u32,#[serde(default)] names:Vec<NameOverride>,naval_terrain:Option<String>}
+pub struct RegionChange{source:String,region_id:u32,original:String,modified:String,#[serde(default)] new_file:bool,#[serde(default)] deleted:bool,#[serde(default)] names:Vec<NameOverride>}
 fn region_scalar(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0i32;let mut found=None;
  for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
@@ -38,39 +38,52 @@ fn region_scalar(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  }}
  Ok(found)
 }
-fn patch_region_terrain(raw:&str,value:&str,observed:&HashSet<String>)->Result<String,String>{
- let (a,b)=region_scalar(raw,"naval_terrain")?.ok_or("Missing naval terrain")?;
- if !valid_terrain(&raw[a..b])||!valid_terrain(value)||!observed.contains(value){return Err("Unobserved or invalid naval terrain".into());}
- Ok(format!("{}{}{}",&raw[..a],value,&raw[b..]))
+fn region_members(raw:&str)->Result<(u32,Vec<u32>),String>{crate::vanilla_loader::export_membership(raw,"strategic_region")}
+fn region_index(files:&BTreeMap<String,String>)->Result<(HashSet<u32>,BTreeMap<u32,u32>),String>{
+ let mut ids=HashSet::new();let mut members=BTreeMap::new();
+ for raw in files.values(){let(id,ps)=region_members(raw)?;if id==0||!ids.insert(id){return Err("Duplicate region ID".into());}for p in ps{if p==0||members.insert(p,id).is_some(){return Err("Duplicate province region membership".into());}}}
+ Ok((ids,members))
 }
-fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,String>,localisation:&mut BTreeMap<String,String>)->Result<(),String>{
- if changes.is_empty(){return Ok(());}
+fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,String>,localisation:&mut BTreeMap<String,String>,states:&[StateChange],added:Option<u32>,removed:Option<u32>)->Result<bool,String>{
+ if changes.is_empty()&&files.is_empty(){return Ok(false);}
  let folder=fs::canonicalize(source.join("map/strategicregions")).map_err(|e|e.to_string())?;
  if !folder.starts_with(source){return Err("Region folder outside game source".into());}
- let mut originals=BTreeMap::new();let mut observed=HashSet::new();let mut ids=HashSet::new();
+ let mut originals=BTreeMap::new();let mut observed=HashSet::new();let mut paths=HashSet::new();
  for entry in fs::read_dir(&folder).map_err(|e|e.to_string())?{
   let path=entry.map_err(|e|e.to_string())?.path();
   if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("txt")){continue;}
   let canonical=fs::canonicalize(&path).map_err(|e|e.to_string())?;
   if canonical.parent()!=Some(folder.as_path())||!canonical.is_file()||fs::metadata(&canonical).map_err(|e|e.to_string())?.len()>16*1024*1024{return Err("Invalid native region file".into());}
   let raw=fs::read_to_string(&canonical).map_err(|e|e.to_string())?;
-  let(id,_)=crate::vanilla_loader::export_membership(&raw,"strategic_region")?;
-  if !ids.insert(id){return Err("Duplicate native region ID".into());}
   if let Ok(Some((a,b)))=region_scalar(&raw,"naval_terrain"){if valid_terrain(&raw[a..b]){observed.insert(raw[a..b].to_owned());}}
   let name=path.file_name().and_then(|s|s.to_str()).ok_or("Invalid region filename")?;
-  originals.insert(format!("map/strategicregions/{name}"),(id,raw));
+  let relative=format!("map/strategicregions/{name}");if !paths.insert(relative.to_lowercase()){return Err("Duplicate region filename".into());}originals.insert(relative,raw);
  }
- let mut seen=HashSet::new();
+ let (old_ids,old_members)=region_index(&originals)?;
+ let mut effective=originals.clone();for (path,raw) in files.iter(){if !originals.contains_key(path){return Err("Invalid planned region path".into());}effective.insert(path.clone(),raw.clone());}
+ let mut seen=HashSet::new();let mut deleted=HashSet::new();let mut created=HashSet::new();let mut bytes=0usize;
  for c in changes{
-  let (id,raw)=originals.get(&c.source).ok_or("Unknown original region file")?;
-  if *id!=c.region_id||*id==0||!seen.insert(*id)||c.names.len()>LANGUAGES.len()||c.names.is_empty()&&c.naval_terrain.is_none(){return Err("Invalid or duplicate region change".into());}
-  if let Some(value)=&c.naval_terrain{
-   let base=files.get(&c.source).unwrap_or(raw);let patched=patch_region_terrain(base,value,&observed)?;
-   files.insert(c.source.clone(),patched);
+  let id=c.region_id;bytes=bytes.saturating_add(c.original.len()).saturating_add(c.modified.len());
+  if bytes>40*1024*1024||id==0||!seen.insert(id)||c.names.len()>LANGUAGES.len()||c.deleted&&(c.new_file||!c.modified.is_empty()||!c.names.is_empty()){return Err("Invalid region change".into());}
+  if c.new_file{
+   if old_ids.contains(&id)||!c.original.is_empty()||c.source!=format!("map/strategicregions/{id}-Editor.txt")||!paths.insert(c.source.to_lowercase()){return Err("New region collision".into());}created.insert(id);
+  }else{
+   let raw=originals.get(&c.source).ok_or("Unknown original region file")?;
+   if raw!=&c.original||region_members(raw)?.0!=id{return Err("Stale original region".into());}
   }
+  if c.deleted{if added.is_some()||removed.is_some(){return Err("Region deletion cannot coexist with province lifecycle".into());}deleted.insert(id);effective.remove(&c.source);continue;}
+  let (actual,ps)=region_members(&c.modified)?;
+  if actual!=id||c.new_file&&ps.is_empty(){return Err("Invalid modified region identity".into());}
+  if let Some((a,b))=region_scalar(&c.modified,"naval_terrain")?{
+   let value=&c.modified[a..b];let unchanged=originals.get(&c.source).and_then(|raw|region_scalar(raw,"naval_terrain").ok().flatten().map(|(a,b)|&raw[a..b]))==Some(value);
+   if !unchanged&&(!valid_terrain(value)||!observed.contains(value)){return Err("Unobserved naval terrain".into());}
+  }
+  // Province creation/removal has independently validated membership; never override it.
+  if let Some(planned)=files.get(&c.source){if region_members(planned)?!=region_members(&c.modified)?{return Err("Region draft conflicts with province lifecycle".into());}}
+  effective.insert(c.source.clone(),c.modified.clone());
   if !c.names.is_empty(){
-   let (a,b)=region_scalar(raw,"name")?.ok_or("Missing region name key")?;
-   if &raw[a..b]!=format!("\"STRATEGICREGION_{id}\"").as_str(){return Err("Noncanonical region name key".into());}
+   let (a,b)=region_scalar(&c.modified,"name")?.ok_or("Missing region name key")?;
+   if &c.modified[a..b]!=format!("\"STRATEGICREGION_{id}\"").as_str(){return Err("Noncanonical region name key".into());}
    let mut langs=HashSet::new();
    for n in &c.names{
     if n.province_id.is_some()||!LANGUAGES.contains(&n.language.as_str())||!valid_name(&n.value)||!langs.insert(&n.language){return Err("Invalid region localisation".into());}
@@ -81,7 +94,32 @@ fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,
    }
   }
  }
- Ok(())
+ let (ids,members)=region_index(&effective)?;
+ let max=old_ids.iter().copied().max().unwrap_or(0);
+ let mut new_ids:Vec<_>=created.into_iter().collect();new_ids.sort_unstable();
+ if new_ids.iter().enumerate().any(|(i,id)|u64::from(*id)!=u64::from(max)+i as u64+1)||!deleted.is_empty()&&!new_ids.is_empty()||deleted.iter().any(|id|ids.iter().any(|n|n>id)){return Err("Region IDs must be appended or removed from the highest end".into());}
+ let mut expected:HashSet<_>=old_members.keys().copied().collect();
+ if let Some(id)=added{if !expected.insert(id){return Err("New province already in regions".into());}}
+ if let Some(id)=removed{if !expected.remove(&id){return Err("Removed province not in regions".into());}}
+ if expected!=members.keys().copied().collect(){return Err("Region membership must be conserved".into());}
+ let moved:HashSet<_>=members.iter().filter_map(|(&p,&r)|(old_members.get(&p)!=Some(&r)).then_some(p)).collect();
+ if !moved.is_empty(){
+  let mut state_files=BTreeMap::new();
+  let state_dir=source.join("history/states");
+  for e in fs::read_dir(&state_dir).map_err(|e|e.to_string())?{
+   let p=e.map_err(|e|e.to_string())?.path();if !p.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("txt")){continue;}
+   let p=fs::canonicalize(p).map_err(|e|e.to_string())?;if !p.starts_with(source)||!p.is_file(){return Err("Invalid state path".into());}
+   let n=p.file_name().and_then(|n|n.to_str()).ok_or("Invalid state filename")?;state_files.insert(format!("history/states/{n}"),fs::read_to_string(p).map_err(|e|e.to_string())?);
+  }
+  for c in states{if c.deleted{state_files.remove(&c.source);}else{state_files.insert(c.source.clone(),c.modified.clone());}}
+  for raw in state_files.values(){let (_,ps)=crate::vanilla_loader::export_state_membership(raw)?;if ps.iter().any(|p|moved.contains(p)){
+   let first=ps.first().and_then(|p|members.get(p)).ok_or("Moved state lacks region")?;
+   if ps.iter().any(|p|members.get(p)!=Some(first)){return Err("Land state crosses strategic regions".into());}
+  }}
+ }
+ let replace=!deleted.is_empty();
+ *files=if replace{effective}else{effective.into_iter().filter(|(p,r)|originals.get(p)!=Some(r)).collect()};
+ Ok(replace)
 }
 fn validate_membership(changes:&[StateChange],new_province:Option<u32>,removed_province:Option<u32>)->Result<(),String>{
  let mut before=HashSet::new();let mut after=HashSet::new();let mut ids=HashSet::new();
@@ -233,7 +271,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  let raster=if let Some(m)=&merge{Some(m.bmp.clone())}else if let Some(s)=&split{Some(s.bmp.clone())}else{crate::province_raster::export_bytes(&source,&pixel_changes)?};
  let mut localisation=localisation_files(&source,&changes)?;
  let mut regions=BTreeMap::new();if let Some(s)=&split{regions.insert(s.region_file.0.clone(),s.region_file.1.clone());}if let Some(m)=&merge{regions.insert(m.region_file.0.clone(),m.region_file.1.clone());}
- region_files(&source,&region_changes,&mut regions,&mut localisation)?;
+ let replace_regions=region_files(&source,&region_changes,&mut regions,&mut localisation,&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_map_edit_{}_{stamp}",std::process::id());
@@ -251,6 +289,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   for (lang,body) in &localisation{let folder=mod_dir.join("localisation").join(lang).join("replace");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;create_file(&folder.join(format!("{slug}_l_{lang}.yml")),body.as_bytes())?;}
   let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
   if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
+  if replace_regions{descriptor.push_str("replace_path=\"map/strategicregions\"\n");}
   create_file(&mod_dir.join("descriptor.mod"),descriptor.as_bytes())?;
   create_file(&package.join(format!("{slug}.mod")),format!("{descriptor}path=\"mod/{slug}\"\n").as_bytes())?;
   Ok(package.to_string_lossy().into_owned())
@@ -300,11 +339,11 @@ mod tests{
   assert!(validate_membership(std::slice::from_ref(&a),None,Some(11)).is_ok());
   assert!(validate_membership(std::slice::from_ref(&a),None,Some(12)).is_err());
  }
- #[test]fn region_terrain_preserves_membership_and_weather(){
-  let raw="strategic_region={id=1 name=\"STRATEGICREGION_1\" provinces={10} naval_terrain=water_shallow_sea # keep\n weather={naval_terrain=other}}";
-  let observed=HashSet::from(["water_deep_ocean".to_string()]);
-  assert_eq!(patch_region_terrain(raw,"water_deep_ocean",&observed).unwrap(),raw.replace("water_shallow_sea","water_deep_ocean"));
-  assert!(patch_region_terrain(raw,"other",&observed).is_err());
+ #[test]fn region_index_rejects_duplicate_membership(){
+ let a=BTreeMap::from([("a".into(),"strategic_region={id=1 provinces={10}}".into()),("b".into(),"strategic_region={id=2 provinces={10}}".into())]);
+ assert!(region_index(&a).is_err());
+ let b=BTreeMap::from([("a".into(),"strategic_region={id=1 provinces={10}}".into()),("b".into(),"strategic_region={id=2 provinces={20}}".into())]);
+ assert_eq!(region_index(&b).unwrap().1.get(&20),Some(&2));
  }
  #[test]fn paths(){assert_eq!(filename("history/states/1-Test.txt").unwrap(),"1-Test.txt");for p in ["../x.txt","history/states/../x.txt","history/states/a\\b.txt","history/states/C:x.txt"]{assert!(filename(p).is_err());}}
  #[test]fn export_preserves_original_and_rejects_stale(){

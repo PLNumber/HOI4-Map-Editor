@@ -133,7 +133,20 @@ const K:Record<string,string>={
  "Edit strategic region":"전략지역 편집",
  "Region localisation unavailable or ambiguous.":"전략지역 현지화 자료가 없거나 모호합니다.",
  "Naval terrain":"해양 지형",
- "Names are plain localisation overrides. Existing naval terrain only; weather and membership stay unchanged. Clear a name override to restore the original.":"이름은 일반 현지화 문자열로 수정합니다. 기존 해양 지형만 변경하며 기후·소속 프로빈스는 유지합니다. 이름 입력을 비우면 원본으로 복원됩니다."
+ "Names are plain localisation overrides. Sea regions can add or remove naval terrain and edit modifier blocks. Weather and membership are edited separately.":"이름은 일반 현지화 문자열로 수정합니다. 해양 지역은 해양 지형의 추가·삭제 및 보정치 블록 편집이 가능합니다. 기후·소속 정보는 별도 편집합니다.",
+ "Strategic region structure":"전략지역 구조 편집",
+ "Transfer selected members":"선택 항목 이전",
+ "Create region from selection":"선택 영역으로 신규 전략지역 생성",
+ "Merge and remove region":"전략지역 병합 및 삭제",
+ "Discard source region properties on merge":"병합 시 삭제되는 전략지역의 속성 폐기에 동의",
+ "Land moves by whole state; water by province. New regions copy weather and naval terrain. Only the highest active region may be removed. External references require review.":"육지는 주 전체, 해양은 프로빈스 단위로 이동합니다. 신규 지역은 기후와 해양 지형을 복제합니다. 가장 높은 ID만 삭제 가능합니다. 외부 참조는 별도 검토하세요.",
+ "Edit regional weather":"전략지역 기후 편집",
+ "Dates use zero-based day.month. Temperature uses two numbers in Celsius. Weather weights are not normalized probabilities.":"날짜는 0부터 시작하는 일.월 형식입니다. 기온은 섭씨 최저·최고 두 값입니다. 기상 가중치는 정규화된 확률이 아닙니다.",
+ "Static modifiers (script block)":"정적 보정치 (스크립트 블록)",
+ "Mixed land and water region is read-only for topology.":"육지·해양 혼합 지역의 구조는 읽기 전용입니다.",
+ "Removed region":"삭제된 전략지역",
+ "New region":"신규 전략지역",
+ "One new province per session; undo pixel brush or region membership edits first.":"세션당 신규 프로빈스 하나만 생성할 수 있습니다. 픽셀 또는 전략지역 소속 변경을 먼저 취소하세요."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;
