@@ -82,3 +82,6 @@
 
 ## Content localisation
 - Editor UI language and native content languages are independent. Support all known game language codes, enabling authoring when the selected installation supplies the corresponding native source; do not invent new engine languages or require all translations. Preserve unedited languages. B3.2 supports unique standard STATE_<id> plain-name overrides only; rich localisation, shared/custom keys, ideology variants, full catalogue and broader domains need later operations. Export UTF-8 BOM native localisation replace files separately from changed state history; no original file writes. Include source name files in export fingerprint.
+
+## Base political state authoring
+- Use unique country_tags entries with present country definition paths for new direct country references. Owner, controller, core additions and claim additions are independent; no implicit core or controller changes. Preserve direct repeated list entries by targeted spans, reject duplicate or opposite removal directives conservatively, preserve all dated/conditional history. Refresh both SVG and GPU border classification and palette on owner changes including undo/redo. Display raw undated directives, never claim resolved scenario ownership.

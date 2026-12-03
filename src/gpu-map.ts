@@ -2,7 +2,7 @@ import { rectangles, segments } from './vector-mesh';
 import { projection, visibleBox } from './render-geometry';
 import { batchInstances, overlaps, contains, type InstanceBatch, type Bounds } from './gpu-batches';
 type Province={id:number;path:string;area:number};
-type DrawBatch=InstanceBatch & {vao:WebGLVertexArrayObject};
+type DrawBatch=InstanceBatch & {vao:WebGLVertexArrayObject;buffer:WebGLBuffer;corners:WebGLBuffer};
 const fillVertex=`#version 300 es
 precision highp float;
 layout(location=0) in vec4 rect;
@@ -51,7 +51,7 @@ export class GpuMap {
  private uniforms=new Map<WebGLProgram,Map<string,WebGLUniformLocation|null>>();
  readonly rendererInfo:string;submittedRects=0;submittedEdges=0;
  private selectedCount=0;private checkedDraw=false;private paletteHeight:number;
- readonly buildMs:number;readonly rectangles:number;readonly edges:number;
+ readonly buildMs:number;readonly rectangles:number;edges:number;
  constructor(readonly canvas:HTMLCanvasElement,provinces:Province[],edges:Float32Array){
   const start=performance.now(),gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false,failIfMajorPerformanceCaveat:true,powerPreference:'high-performance'});if(!gl)throw Error('Hardware WebGL 2 unavailable or blocked');this.gl=gl;
   const debug=gl.getExtension('WEBGL_debug_renderer_info');this.rendererInfo=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
@@ -60,14 +60,21 @@ export class GpuMap {
   this.ids=provinces.map(p=>p.id);this.ids.forEach((id,i)=>this.slots.set(id,i));
   const data:number[]=[];for(const [i,p] of provinces.entries())for(const [x,y,w,h] of rectangles(p.path,p.area))data.push(x,y,w,h,i);
   this.rectangles=data.length/5;this.edges=edges.length/6;
-  this.fills=batchInstances(new Float32Array(data),'fill').map(b=>({...b,vao:this.buffer(b.data,5,1).vao}));
-  this.lines=batchInstances(edges,'edge').map(b=>({...b,vao:this.buffer(b.data,6,2).vao}));
+  this.fills=batchInstances(new Float32Array(data),'fill').map(b=>({...b,...this.buffer(b.data,5,1)}));
+  this.lines=batchInstances(edges,'edge').map(b=>({...b,...this.buffer(b.data,6,2)}));
   const selection=this.buffer(new Float32Array(0),6,2);this.selection=selection.vao;this.selectionBuffer=selection.buffer;
   this.paletteHeight=Math.max(1,Math.ceil(provinces.length/1024));if(Math.max(1024,this.paletteHeight)>gl.getParameter(gl.MAX_TEXTURE_SIZE))throw Error('Palette too large');
   this.pixels=new Uint8Array(1024*this.paletteHeight*4);this.texture=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1024,this.paletteHeight,0,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.067,.106,.137,1);if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL buffer initialization failed');this.buildMs=performance.now()-start;
  }
- private buffer(data:Float32Array,stride:number,extra:number){const gl=this.gl,vao=gl.createVertexArray()!,buffer=gl.createBuffer()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,extra,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}const corners=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,corners);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,0);gl.bindVertexArray(null);return {vao,buffer};}
+ private buffer(data:Float32Array,stride:number,extra:number){const gl=this.gl,vao=gl.createVertexArray()!,buffer=gl.createBuffer()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,extra,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}const corners=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,corners);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,0);gl.bindVertexArray(null);return {vao,buffer,corners};}
+ replaceEdges(edges:Float32Array){
+  const gl=this.gl,next:DrawBatch[]=[];
+  const release=(b:DrawBatch)=>{gl.deleteVertexArray(b.vao);gl.deleteBuffer(b.buffer);gl.deleteBuffer(b.corners);};
+  try{for(const b of batchInstances(edges,'edge'))next.push({...b,...this.buffer(b.data,6,2)});if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL border upload failed');}
+  catch(err){for(const b of next)release(b);throw err;}
+  for(const b of this.lines)release(b);this.lines=next;this.edges=edges.length/6;this.checkedDraw=false;
+ }
  setPalette(color:(id:number)=>string,restricted:(id:number)=>boolean,selected:Set<number>){for(const [i,id] of this.ids.entries()){const n=parseInt(color(id).slice(1),16),o=i*4;this.pixels[o]=n>>16;this.pixels[o+1]=n>>8;this.pixels[o+2]=n;this.pixels[o+3]=(restricted(id)?1:0)|(selected.has(id)?2:0)|(this.hovered.has(id)?4:0);}const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,this.paletteHeight,gl.RGBA,gl.UNSIGNED_BYTE,this.pixels);}
  setHover(ids:Set<number>){
   const old=this.hovered;

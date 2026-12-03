@@ -37,3 +37,6 @@ Dynamic category selector, declared base slots, direct optional building cap fac
 
 ## B3.2 — multilingual state names
 First plain state name override workflow for unique standard STATE_<id> keys, ten known game content language codes, installed standard state name files, optional per-language input, session journal and native BOM localisation override export. Editor UI stays EN/KO; no forced translations. Full localisation index, richer formatting, custom/shared keys and all other content domains remain future work. Windows build and game override precedence must be tested. Next B4 state ownership and claims.
+
+## B4.1 — base political state directives
+Direct owner, controller, core and claim changes using actual unique country tag definitions; repeated additions edited by spans. Separate dated/conditional effects and removal directives require later history editor. Refresh political fill and country borders on both renderers; native state export and undo remain shared. Next B5 direct victory points and remaining state history; full game validation pending.

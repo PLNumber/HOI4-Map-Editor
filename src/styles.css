@@ -90,3 +90,9 @@ button.v-primary:disabled{cursor:default}
 #v-state-name-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 #v-state-name-status{margin:0 0 16px}
 @media(max-width:540px){#v-state-name-fields{grid-template-columns:1fr}}
+
+#v-politics-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+#v-politics-status{margin:0 0 16px}
+.v-politics-list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+.v-politics-item{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+@media(max-width:540px){#v-politics-fields{grid-template-columns:1fr}}
