@@ -76,3 +76,6 @@
 
 ## Province facility editing
 - Verify the selected land province against current state membership and native membership list before direct facility edits. Use unique numeric province_max, simple aggregate state_max, and coastal flags (including native only_costal). Preserve unknown, conditional and grouped facilities; handle transport, DLC and special placement as separate operations. Facility levels do not create or validate model coordinates. Never claim engine-level validation from static caps alone.
+
+## State category and cap factor
+- Use uniquely loaded native state_category definitions for category choices and display local_building_slots only as a declared base value. Preserve buildings and geography on category changes; do not infer effective construction capacity or auto-remove facilities. Allow optional direct numeric buildings_max_level_factor edits, preserving unknown/conditional data. Localisation names require their own native output operation; do not substitute filename or key edits for display-name authoring.

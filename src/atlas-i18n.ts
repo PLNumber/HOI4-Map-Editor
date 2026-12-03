@@ -49,7 +49,10 @@ const K:Record<string,string>={
  "Declared state total":"정의상 주 전체 상한",
  "Coastal province required":"해안 프로빈스 필요",
  "Select a land province in this state.":"이 주에 속한 육지 프로빈스를 선택하세요.",
- "Direct facility levels only. Coast and simple aggregate caps are checked. Transport, grouped caps, DLC facilities and model placement require separate editors.":"직접 시설 레벨만 편집합니다. 해안 조건과 단순 주 전체 상한을 검사합니다. 교통망, 그룹 제한, DLC 시설, 모델 배치는 별도 편집 대상입니다."
+ "Direct facility levels only. Coast and simple aggregate caps are checked. Transport, grouped caps, DLC facilities and model placement require separate editors.":"직접 시설 레벨만 편집합니다. 해안 조건과 단순 주 전체 상한을 검사합니다. 교통망, 그룹 제한, DLC 시설, 모델 배치는 별도 편집 대상입니다.",
+ "Declared category slots and cap factor are not effective construction limits. Existing buildings and terrain are unchanged.":"주 유형의 기본 슬롯과 배율은 실제 게임의 건설 한도가 아닙니다. 기존 건물과 지형은 그대로 유지됩니다.",
+ "State category definitions unavailable. Reopen after source loading completes.":"주 유형 정의를 사용할 수 없습니다. 원본 로딩 완료 후 편집 창을 다시 여세요.",
+ "Declared base building slots":"정의상 기본 건설 슬롯"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

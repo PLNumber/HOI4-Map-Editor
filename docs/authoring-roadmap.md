@@ -31,3 +31,6 @@ Direct scalar state building quantities, dynamic explicit state_max, shared-slot
 
 ## B2.3 — direct province facilities
 Selected land province facility tab, simple definition-driven per-province and aggregate caps, coastal validation, direct native state output. Separate network, grouped cap, DLC/special facilities and placement workflows remain pending. Next: state category/name and remaining state attributes; localisation output requires its own native export operation. Continue full modifiable-domain inventory and map-first implementation.
+
+## B3.1 — category and construction factor
+Dynamic category selector, declared base slots, direct optional building cap factor, transaction, preview and existing native state export. B3.2 display name requires new localisation output support with unique key policy, language handling, conflict checks, undo and export tests. Do not conflate category, filename, localisation key and visible name. Actual effective slots and impassable topology remain separate operations.

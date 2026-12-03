@@ -84,3 +84,5 @@ button.v-primary:disabled{cursor:default}
 #v-province-building-status{margin:0 0 16px}
 #v-province-building-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 @media(max-width:540px){#v-province-building-fields{grid-template-columns:1fr}}
+
+.v-state-field>select{width:100%;min-width:0;padding:10px}
