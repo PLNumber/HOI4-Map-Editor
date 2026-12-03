@@ -39,6 +39,7 @@ fn files(dir:&Path)->Result<Vec<PathBuf>>{
     let mut p=fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?.into_iter().map(|e|e.path()).filter(|p|p.is_file()&&p.extension().and_then(|s|s.to_str())==Some("txt")).collect::<Vec<_>>();
     p.sort();Ok(p)
 }
+pub(crate) fn export_state_membership(raw:&str)->std::result::Result<(u32,Vec<u32>),String>{maps::parse_membership(raw,"state").map_err(|e|e.to_string())}
 fn metadata(root:&Path,dir:&str,block:&str)->Result<(BTreeMap<u32,Value>,Vec<(u32,Vec<u32>)>)>{
     let mut info=BTreeMap::new();let mut definitions=Vec::new();
     for path in files(&root.join(dir))? {

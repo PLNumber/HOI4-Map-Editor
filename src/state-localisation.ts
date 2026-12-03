@@ -6,16 +6,21 @@ export const LANGUAGE_NAMES:Record<GameLanguage,string>={english:'English',korea
 export function stateNameLanguage(path:string):GameLanguage|undefined{
  return GAME_LANGUAGES.find(l=>path==='localisation/'+l+'/state_names_l_'+l+'.yml');
 }
+export function victoryNameLanguage(path:string):GameLanguage|undefined{
+ return GAME_LANGUAGES.find(l=>path==='localisation/'+l+'/victory_points_l_'+l+'.yml');
+}
 export type NameCatalog=Map<number,string|null>;
-export function parseStateNames(raw:string,language:GameLanguage):NameCatalog{
+export function parseStateNames(raw:string,language:GameLanguage,namespace:'STATE'|'VICTORY_POINTS'='STATE'):NameCatalog{
  const lines=raw.replace(/^\uFEFF/,'').split(/\r?\n/);
  const first=lines.find(s=>s.trim()&&!s.trimStart().startsWith('#'));
  if(first?.trim()!=='l_'+language+':')throw Error('Unexpected localisation header');
  const entries:NameCatalog=new Map();
+ const prefixPattern=new RegExp('^\\s*'+namespace+'_(\\d+)\\s*:');
+ const valuePattern=new RegExp('^\\s*'+namespace+'_\\d+:\\d*\\s*"([^"\\\\]*)"\\s*(?:#.*)?$');
  for(const line of lines){
-  const prefix=line.match(/^\s*STATE_(\d+)\s*:/);if(!prefix)continue;
+  const prefix=line.match(prefixPattern);if(!prefix)continue;
   const id=Number(prefix[1]);if(!Number.isSafeInteger(id)||id<=0||String(id)!==prefix[1])continue;
-  const value=line.match(/^\s*STATE_\d+:\d*\s*"([^"\\]*)"\s*(?:#.*)?$/);
+  const value=line.match(valuePattern);
   entries.set(id,entries.has(id)?null:value?value[1]:null);
  }
  return entries;

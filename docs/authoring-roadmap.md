@@ -40,3 +40,6 @@ First plain state name override workflow for unique standard STATE_<id> keys, te
 
 ## B4.1 — base political state directives
 Direct owner, controller, core and claim changes using actual unique country tag definitions; repeated additions edited by spans. Separate dated/conditional effects and removal directives require later history editor. Refresh political fill and country borders on both renderers; native state export and undo remain shared. Next B5 direct victory points and remaining state history; full game validation pending.
+
+## B5.1 — victory points
+Selected land province direct undated integer score add/update/remove and independent multilingual VICTORY_POINTS name overrides. Shared native export, map refresh and journal. Preserve other provinces and dated history; fractional/complex values and full localisation coverage deferred. Next B5.2 history editor and remaining state attributes, followed by structural operations. All-domain authoring goal retained.

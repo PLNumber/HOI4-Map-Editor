@@ -68,7 +68,10 @@ const K:Record<string,string>={
  "Claims":"영유권",
  "Select country":"국가 선택",
  "Add country":"국가 추가",
- "Remove":"제거"
+ "Remove":"제거",
+ "Victory points":"승점",
+ "Edit victory points":"승점 편집",
+ "Direct undated victory points only. Removing a score does not remove its localisation.":"날짜 없는 기본 승점만 편집합니다. 승점을 제거해도 지명 현지화는 삭제하지 않습니다."
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;

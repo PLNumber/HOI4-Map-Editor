@@ -85,3 +85,6 @@
 
 ## Base political state authoring
 - Use unique country_tags entries with present country definition paths for new direct country references. Owner, controller, core additions and claim additions are independent; no implicit core or controller changes. Preserve direct repeated list entries by targeted spans, reject duplicate or opposite removal directives conservatively, preserve all dated/conditional history. Refresh both SVG and GPU border classification and palette on owner changes including undo/redo. Display raw undated directives, never claim resolved scenario ownership.
+
+## Victory point authoring
+- Edit only the selected land province's direct undated victory_points assignment, using verified membership and source spans. Preserve repeated assignments for other provinces, conditional history, comments and absence versus explicit zero. B5.1 structured editor accepts nonnegative integer values only. Province localisation uses independent VICTORY_POINTS_<id> keys and does not delete names when removing scores. Validate province membership in native export. Preserve all unedited languages; game precedence and full localisation coverage require later verification.

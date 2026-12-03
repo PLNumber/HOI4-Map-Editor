@@ -143,12 +143,12 @@ fn fingerprint(source:&Path)->Result<String,String>{
         if catalog.exists(){collect_txt(source,&catalog,true,&mut files)?;}
     }
     for lang in ["english","korean","japanese","simp_chinese","german","french","spanish","russian","polish","braz_por"]{
-        let p=source.join("localisation").join(lang).join(format!("state_names_l_{lang}.yml"));
-        if p.exists(){files.push(p);}
+        for stem in ["state_names","victory_points"]{let p=source.join("localisation").join(lang).join(format!("{stem}_l_{lang}.yml"));
+        if p.exists(){files.push(p);}}
     }
     files.sort();files.dedup();
     let mut hash=Sha256::new();
-    hash.update(b"hoi4-vanilla-map/1-builder-b3-state-localisation\0");
+    hash.update(b"hoi4-vanilla-map/1-builder-b5-victory-points\0");
     let path=source.to_string_lossy();
     hash.update((path.len() as u64).to_le_bytes());hash.update(path.as_bytes());
     for file in files{
@@ -249,3 +249,5 @@ mod tests{
         fs::remove_dir_all(root).unwrap();
     }
 }
+
+pub(crate) fn export_state_membership(raw:&str)->Result<(u32,Vec<u32>),String>{builder::export_state_membership(raw)}

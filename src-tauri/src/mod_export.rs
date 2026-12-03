@@ -4,20 +4,24 @@ use std::{collections::{HashSet,BTreeMap},fs,io::Write,path::{Path,PathBuf},time
 #[derive(Deserialize)]
 pub struct StateChange { source:String, original:String, modified:String, #[serde(default)] state_id:u32, #[serde(default)] names:Vec<NameOverride> }
 #[derive(Deserialize)]
-struct NameOverride { language:String, value:String }
+struct NameOverride { language:String, value:String, #[serde(default)] province_id:Option<u32> }
 const LANGUAGES:&[&str]=&["english","korean","japanese","simp_chinese","german","french","spanish","russian","polish","braz_por"];
 fn valid_name(value:&str)->bool{
  !value.is_empty()&&value.trim()==value&&value.chars().count()<=160&&!value.chars().any(|c|c.is_control()||matches!(c,'"'|'\\'|'$'|'['|']'|'§'))
 }
 fn localisation_files(source:&Path,changes:&[StateChange])->Result<BTreeMap<String,String>,String>{
  let mut files:BTreeMap<String,String>=BTreeMap::new();let mut seen=HashSet::new();
- for c in changes{for n in &c.names{
-  if c.state_id==0||!LANGUAGES.contains(&n.language.as_str())||!valid_name(&n.value)||!seen.insert((n.language.clone(),c.state_id)){return Err("Invalid or duplicate state name override".into());}
+ for c in changes{if c.names.is_empty(){continue;}
+ let (id,members)=crate::vanilla_loader::export_state_membership(&c.original)?;
+ if id!=c.state_id{return Err("Localisation state ID mismatch".into());}
+ for n in &c.names{
+  let (prefix,stem,target)=match n.province_id{Some(p) if p>0&&members.contains(&p)=>("VICTORY_POINTS","victory_points",p),Some(_)=>return Err("Victory point name outside state".into()),None=>("STATE","state_names",id)};
+  if id==0||!LANGUAGES.contains(&n.language.as_str())||!valid_name(&n.value)||!seen.insert((n.language.clone(),prefix,target)){return Err("Invalid or duplicate localisation override".into());}
   let lang=&n.language;
-  let original=source.join("localisation").join(lang).join(format!("state_names_l_{lang}.yml"));
+  let original=source.join("localisation").join(lang).join(format!("{stem}_l_{lang}.yml"));
   if !fs::canonicalize(&original).map_err(|e|e.to_string())?.starts_with(source)||!original.is_file(){return Err("Language source unavailable".into());}
   let body=files.entry(lang.clone()).or_insert_with(||format!("\u{feff}l_{lang}:\n"));
-  body.push_str(&format!(" STATE_{}:0 \"{}\"\n",c.state_id,n.value));
+  body.push_str(&format!(" {prefix}_{target}:0 \"{}\"\n",n.value));
  }}
  Ok(files)
 }
