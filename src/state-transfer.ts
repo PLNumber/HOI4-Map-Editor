@@ -87,6 +87,36 @@ export function createStateFromProvince(source:TransferState,pid:number,options:
  provinceRecords(from,pid);provinceRecords(to,pid);
  return {source:{raw:from,members:fromMembers},target:{raw:to,members:toMembers}};
 }
+// All split drafts are prepared locally before committing either state.
+export function splitState(source:TransferState,ids:readonly number[],options:NewStateOptions){
+ verify(source);
+ if(!ids.length||new Set(ids).size!==ids.length||ids.length>=source.members.length||ids.some(id=>!source.members.includes(id)))throw Error('Select a nonempty proper subset of the source state');
+ const first=createStateFromProvince(source,ids[0],options);
+ let from={id:source.id,...first.source},to={id:options.id,...first.target};
+ for(const pid of ids.slice(1)){const step=transferProvince(from,to,pid);from={id:source.id,...step.source};to={id:options.id,...step.target};}
+ return {source:from,target:to};
+}
+// Keep target state-wide data; only province-scoped direct records migrate.
+// The caller must explicitly acknowledge discarding the source state-wide data.
+export function mergeStates(source:TransferState,target:TransferState){
+ verify(source);verify(target);
+ if(source.id===target.id||source.members.some(id=>target.members.includes(id)))throw Error('Overlapping or identical states');
+ let raw=target.raw;
+ for(const pid of source.members){
+  const a=provinceRecords(source.raw,pid),z=provinceRecords(raw,pid);
+  if(z.vp.length||z.facility)throw Error('Destination already contains province records');
+  const list=directNode(raw,membership)!;raw=raw.slice(0,list.close!)+' '+pid+' '+raw.slice(list.close!);
+  if((a.vp.length||a.facility)&&!directNode(raw,history))raw=editDirect(raw,history,'{}');
+  for(const n of a.vp)raw=insertRecord(raw,history,source.raw.slice(n.start,n.end));
+  if(a.facility){if(!directNode(raw,buildings))raw=editDirect(raw,buildings,'{}');raw=insertRecord(raw,buildings,source.raw.slice(a.facility.start,a.facility.end));}
+ }
+ const members=readMembers(raw,target.id);
+ if(members.length!==source.members.length+target.members.length||source.members.some(id=>!members.includes(id)))throw Error('Merge did not round-trip');
+ return {raw,members};
+}
+export function requireHighestState(id:number,active:readonly number[]){
+ if(!active.includes(id)||active.some(n=>n>id))throw Error('Only the highest active state ID can be removed without renumbering');
+}
 // Verify existing-state and created-state replacements together; undefined means absent.
 export function topologyChanges<T extends TransferState>(entries:readonly {id:number;before:T|undefined;after:T|undefined}[],current:(pid:number)=>{kind:string;state:number|null}|undefined):Map<number,number>{
  const old=new Map<number,number>(),next=new Map<number,number>();

@@ -118,3 +118,7 @@ button.v-primary:disabled{cursor:default}
 .v-transfer-form h2,.v-transfer-form p{margin:0}
 .v-transfer-form select{width:100%;padding:10px}
 .v-transfer-error{color:#ffabab;overflow-wrap:anywhere}
+
+.v-split-picks{max-height:180px;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:10px}
+.v-split-picks label{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.v-transfer-dialog{max-height:calc(100vh - 32px);overflow:auto}

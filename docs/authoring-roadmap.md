@@ -55,3 +55,6 @@ Selected land province moves between existing nonempty states with direct VP/fac
 
 ## C2.1 — new state creation
 Split one selected land province into a newly assigned state ID, initial English name, owner, category and manpower, native new file creation and existing source replacement in a conserved transaction. Undo/redo includes creation lifecycle; transfer tool can extend new state. Next C3 original state merge/deletion and split operations with explicit file removal strategy. Multi-select, automatic allocation, placements and comprehensive external reference validation remain detail backlog. All-domain objective retained.
+
+## C3.1 — split, merge and restricted deletion
+Multi-province split with existing lifecycle journal; highest-ID state merge/removal, explicit source-data discard, same-region target, known capital check. Existing-state deletion emits complete native state replacement with descriptor replace_path and consecutive effective IDs. Arbitrary ID deletion and remapping all external references are deferred; do not claim full deletion support. Next D1 province definition/raster editing foundation. UI detail backlog remains deferred.

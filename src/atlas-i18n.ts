@@ -94,8 +94,17 @@ const K:Record<string,string>={
  "Create state":"신규 주 생성",
  "State creation requires loaded country, category and English name definitions.":"국가·주 유형·영어 이름 정의의 로딩이 완료되어야 신규 주를 생성할 수 있습니다.",
  "English name":"영어 이름",
- "Creates a new state from this province. Direct facilities and victory points move; other state totals, cores, history and external references are not copied. Review placements and connectivity manually.":"선택한 프로빈스를 새 주로 분리합니다. 기본 시설과 승점은 이동하며 다른 주 전체 수치, 핵심주, 역사 및 외부 참조는 복사하지 않습니다. 모델 배치와 연결성은 별도로 검토하세요.",
- "New state file":"신규 주 파일"
+ "Creates a new state from the selected provinces. Direct facilities and victory points move; other state totals, cores, history and external references are not copied. Review placements and connectivity manually.":"선택한 프로빈스들을 새 주로 분리합니다. 기본 시설과 승점은 이동하며 다른 주 전체 수치, 핵심주, 역사 및 외부 참조는 복사하지 않습니다. 모델 배치와 연결성은 별도로 검토하세요.",
+ "New state file":"신규 주 파일",
+ "Provinces to split":"분할할 프로빈스",
+ "Merge and remove state":"주 병합 및 삭제",
+ "Undo original state deletion before creating another state.":"원본 주 삭제를 취소한 후 새 주를 생성하세요.",
+ "Next consecutive state ID has an existing localisation key.":"다음 연속 주 ID의 현지화 키가 이미 존재합니다.",
+ "New state must belong to one strategic region":"신규 주는 하나의 전략지역에 속해야 합니다.",
+ "All provinces and direct facilities/VPs move. Source state-wide data and name overrides are discarded; destination totals, owner and history remain. External references and model placement require manual review. Original-state deletion exports a complete replacement state folder.":"모든 프로빈스와 기본 시설·승점이 이동합니다. 원본 주 전체 데이터와 이름 수정은 폐기하며 대상 주의 수치·소유국·역사는 유지합니다. 외부 참조와 모델 배치는 별도 검토가 필요합니다. 원본 주 삭제 시 전체 주 폴더를 대체 출력합니다.",
+ "I accept discarding source state-wide data":"삭제되는 주의 전체 데이터 폐기에 동의합니다.",
+ "Removed state file":"삭제된 주 파일",
+ "Complete state folder replacement":"전체 주 폴더 대체"
 };
 export function tr(lang:Language,key:string):string{
  if(lang==='en')return key;
