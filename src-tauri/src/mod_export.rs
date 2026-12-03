@@ -270,8 +270,66 @@ fn country_capital_files(source:&Path,state_changes:&[StateChange],changes:&[Cou
  }
  Ok(output)
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
+#[derive(Deserialize)]
+struct CountryColorEdit{tag:String,field:String,value:String}
+#[derive(Deserialize)]
+pub struct CountryColorDraft{original:String,modified:String,edits:Vec<CountryColorEdit>}
+fn country_rgb_spans(raw:&str,tag:&str,field:&str)->Result<[(usize,usize);3],String>{
+ if !valid_country_tag(tag)||!matches!(field,"color"|"color_ui"){return Err("Invalid color target".into());}
+ let ts=crate::province_create::spans(raw)?;
+ let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
+ let mut depth=0usize;let mut active=false;let mut tag_count=0usize;let mut found=None;
+ for(i,&(a,b))in ts.iter().enumerate(){
+  match &raw[a..b]{
+   "{"=>depth+=1,
+   "}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced color file")?;if depth==0{active=false;}},
+   value if depth==0&&value==tag&&i.checked_sub(1).and_then(token)!=Some("=")=>{
+    tag_count+=1;if tag_count>1||token(i+1)!=Some("=")||token(i+2)!=Some("{"){return Err("Ambiguous country color block".into());}
+    active=true;
+   },
+   value if active&&depth==1&&value==field&&i.checked_sub(1).and_then(token)!=Some("=")=>{
+    if found.is_some()||token(i+1)!=Some("=")||!token(i+2).is_some_and(|s|s.eq_ignore_ascii_case("rgb"))||token(i+3)!=Some("{")||token(i+7)!=Some("}"){return Err("Existing unique RGB field required".into());}
+    let mut spans=[(0,0);3];
+    for n in 0..3{let t=token(i+4+n).ok_or("Missing RGB channel")?;if t.is_empty()||t.len()>3||!t.bytes().all(|c|c.is_ascii_digit())||t.parse::<u8>().is_err(){return Err("Invalid RGB channel".into());}spans[n]=ts[i+4+n];}
+    found=Some(spans);
+   },_=>{}
+  }
+ }
+ if depth!=0{return Err("Unbalanced color file".into());}
+ found.ok_or_else(||"Missing RGB field".into())
+}
+fn patch_country_rgb(raw:&str,edit:&CountryColorEdit)->Result<String,String>{
+ let value=edit.value.as_bytes();
+ if value.len()!=7||value[0]!=b'#'||!value[1..].iter().all(|b|b.is_ascii_digit()||matches!(*b,b'a'..=b'f')){return Err("Invalid RGB hex".into());}
+ let spans=country_rgb_spans(raw,&edit.tag,&edit.field)?;
+ let mut next=raw.to_owned();
+ for i in (0..3).rev(){let(a,b)=spans[i];let n=u8::from_str_radix(&edit.value[1+i*2..3+i*2],16).map_err(|_|"Invalid RGB hex")?;if raw[a..b].parse::<u8>().map_err(|_|"Invalid original channel")?!=n{next.replace_range(a..b,&n.to_string());}}
+ Ok(next)
+}
+fn country_color_file(source:&Path,draft:&CountryColorDraft)->Result<String,String>{
+ if draft.edits.is_empty()||draft.edits.len()>2000||draft.original.len()>16*1024*1024||draft.modified.len()>16*1024*1024{return Err("Invalid color draft size".into());}
+ let defs=fs::canonicalize(source.join("common/countries")).map_err(|e|e.to_string())?;
+ let path=source.join("common/countries/colors.txt");
+ if !defs.starts_with(source)||fs::canonicalize(&path).map_err(|e|e.to_string())?.parent()!=Some(defs.as_path())||fs::symlink_metadata(&path).map_err(|e|e.to_string())?.file_type().is_symlink()||fs::metadata(&path).map_err(|e|e.to_string())?.len()>16*1024*1024{return Err("Invalid color source".into());}
+ let original=fs::read_to_string(path).map_err(|e|e.to_string())?;
+ if original!=draft.original{return Err("Country colors changed since loading".into());}
+ let tags=flat_country_texts(source,"common/country_tags")?;
+ let mut seen=HashSet::new();let mut next=original;
+ for e in &draft.edits{
+  if !valid_country_tag(&e.tag)||!seen.insert((e.tag.clone(),e.field.clone())){return Err("Invalid or duplicate color edit".into());}
+  let mut def=None;
+  for raw in tags.values(){if let Some((a,b))=country_scalar_span(raw,&e.tag)?{if def.is_some(){return Err("Duplicate country tag".into());}def=Some(raw[a..b].to_owned());}}
+  let value=def.ok_or("Missing country tag")?;
+  let relative=value.strip_prefix('"').and_then(|s|s.strip_suffix('"')).ok_or("Unsupported country definition")?;
+  if !relative.starts_with("countries/")||relative.contains(['\\',':','\0'])||relative.split('/').any(|s|s.is_empty()||s=="."||s==".."){return Err("Invalid country definition".into());}
+  let p=fs::canonicalize(source.join("common").join(relative)).map_err(|e|e.to_string())?;if !p.starts_with(&defs)||!p.is_file(){return Err("Invalid definition source".into());}
+  let patched=patch_country_rgb(&next,e)?;if patched==next{return Err("Unchanged color edit".into());}next=patched;
+ }
+ if next!=draft.modified{return Err("Color edit contains unexpected changes".into());}
+ Ok(next)
+}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -307,7 +365,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   if p.parent()!=Some(states.as_path())||!p.is_file(){return Err("Invalid original state path".into());}
   if fs::read(&p).map_err(|e|e.to_string())?!=c.original.as_bytes(){return Err(format!("Original source differs from loaded bundle: {name}. Reimport before exporting."));}
  }
- let countries=country_capital_files(&source,&changes,&country_changes)?;
+ let mut countries=country_capital_files(&source,&changes,&country_changes)?;
+ if let Some(draft)=&country_color{countries.insert("common/countries/colors.txt".into(),country_color_file(&source,draft)?);}
  let environment=crate::environment::prepare_edits(&source,&environment_changes)?;
  let placements=if placement_changes.is_empty(){BTreeMap::new()}else{if new_province.is_some()||merged_province.is_some()||!pixel_changes.is_empty(){return Err("Placement requires original province geometry".into());}for c in &changes{if c.new_file||c.deleted||crate::vanilla_loader::export_state_membership(&c.original)?!=crate::vanilla_loader::export_state_membership(&c.modified)?{return Err("Placement requires original state membership".into());}}for c in &region_changes{if c.new_file||c.deleted||region_members(&c.original)?!=region_members(&c.modified)?{return Err("Placement requires original region membership".into());}}crate::placement_edit::prepare(&source,&placement_changes)?};
  let transport=if transport_changes.is_empty(){BTreeMap::new()}else{if new_province.is_some()||merged_province.is_some()||!pixel_changes.is_empty(){return Err("Transport editing requires original province geometry".into());}crate::transport_edit::prepare(&source,&transport_changes)?};
@@ -383,8 +442,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default())})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -414,11 +473,33 @@ mod tests{
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=2",2)]).is_err());
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=3 # keep\n2000.1.1={capital=1}",3)]).is_err());
   let modified="capital=2 # keep\n2000.1.1={capital=1}";
-  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)]).unwrap());
+  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None).unwrap());
   let slug=package.file_name().unwrap().to_str().unwrap();
   assert_eq!(fs::read_to_string(package.join(slug).join("history/countries/AAA.txt")).unwrap(),modified);
   assert_eq!(fs::read_to_string(&file).unwrap(),raw);
   fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn country_rgb_patch_preserves_comments_and_other_fields(){
+  let raw="\u{feff}AAA={color=rgb { 1 # keep\r\n 2 003 } color_ui=rgb { 4 5 6 }}\r\nBBB={color=rgb {9 8 7}}";
+  let e=CountryColorEdit{tag:"AAA".into(),field:"color".into(),value:"#ff0203".into()};
+  assert_eq!(patch_country_rgb(raw,&e).unwrap(),raw.replace("1 #","255 #"));
+  assert!(patch_country_rgb("AAA={color=hsv {0 1 1}}",&e).is_err());
+  assert!(patch_country_rgb("AAA={color=rgb {1 2 3} color=rgb {4 5 6}}",&e).is_err());
+  assert!(patch_country_rgb("AAA={color=rgb {1 2 3}} AAA={}",&e).is_err());
+ }
+ #[test]fn country_color_native_rebuild_rejects_stale_and_unrelated_bytes(){
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+  let root=std::env::temp_dir().join(format!("hoi4-color-{}-{stamp}",std::process::id()));
+  fs::create_dir_all(root.join("common/countries")).unwrap();fs::create_dir_all(root.join("common/country_tags")).unwrap();
+  fs::write(root.join("common/country_tags/tags.txt"),"AAA=\"countries/Shared.txt\"\nBBB=\"countries/Shared.txt\"").unwrap();
+  fs::write(root.join("common/countries/Shared.txt"),"graphical_culture=example").unwrap();
+  let raw="AAA={color=rgb {1 2 3}}\nBBB={color=rgb {4 5 6}}";let path=root.join("common/countries/colors.txt");fs::write(&path,raw).unwrap();
+  let make=|original:&str,modified:&str|CountryColorDraft{original:original.into(),modified:modified.into(),edits:vec![CountryColorEdit{tag:"AAA".into(),field:"color".into(),value:"#ff0203".into()}]};
+  let source=fs::canonicalize(&root).unwrap();let expected=raw.replace("1 2 3","255 2 3");
+  assert_eq!(country_color_file(&source,&make(raw,&expected)).unwrap(),expected);
+  assert!(country_color_file(&source,&make("stale",&expected)).is_err());
+  assert!(country_color_file(&source,&make(raw,&expected.replace("4 5 6","7 8 9"))).is_err());
+  assert_eq!(fs::read_to_string(path).unwrap(),raw);fs::remove_dir_all(root).unwrap();
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

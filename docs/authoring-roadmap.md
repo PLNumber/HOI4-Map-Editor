@@ -99,3 +99,6 @@ Country tags, shared definition paths, ambiguous history detection, lazy local n
 
 ## I2 — existing direct capital authoring
 Country browser now edits existing unique resolved direct capital, session journal and capital overlay, integrated native country-history output. No state creation/deletion in the same draft, no changes to shared definitions, no history creation or dated/conditional simulation. Native byte comparison and exact scalar patch validation; actual build/game verification remains pending. Next I3 country color (per-tag central entries), culture with shared-definition safeguards, multilingual names and common source-file transaction expansion. Persistence remains required before complete mod production.
+
+## I3a — existing central country colors
+Independent per-tag map/UI integer RGB editing in central colors.txt, combined source draft, journal, political map preview, native reconstruction/validation and export. Shared country definitions untouched. HSV/missing/individual definition colors, names, culture, flag and lifecycle remain pending; next I3b localisation and culture. Full build and game validation pending.

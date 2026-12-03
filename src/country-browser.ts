@@ -1,5 +1,6 @@
+import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -13,23 +14,37 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const capital=document.createElement('input');capital.type='number';capital.min='1';capital.step='1';capital.required=true;label.append(capital);
  const apply=document.createElement('button');apply.type='submit';apply.textContent=options.label('Apply capital');
  const message=document.createElement('p');message.setAttribute('role','alert');edit.append(label,apply,message);
+ const colorForm=document.createElement('form');colorForm.hidden=true;
+ const colorField=document.createElement('select');colorField.setAttribute('aria-label',options.label('Color field'));
+ const picker=document.createElement('input');picker.type='color';picker.setAttribute('aria-label',options.label('Country color'));
+ const applyColor=document.createElement('button');applyColor.type='submit';applyColor.textContent=options.label('Apply color');
+ const colorMessage=document.createElement('p');colorMessage.setAttribute('role','alert');
+ colorForm.append(colorField,picker,applyColor,colorMessage);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
- dialog.append(heading,status,search,list,info,edit,source,close);document.body.append(dialog);
+ dialog.append(heading,status,search,list,info,edit,colorForm,source,close);document.body.append(dialog);
  let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
  let selected:{entry:CountryEntry;raw:string}|undefined;
- function resetEdit(){edit.hidden=true;selected=undefined;message.textContent='';}
+ let selectedColor:{entry:CountryEntry;raw:string}|undefined;
+ function resetEdit(){edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
  function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();}
  async function show(){resetEdit();const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
+  const colorPromise=options.paths().includes(COLOR_PATH)?options.read(COLOR_PATH).catch(()=>null):Promise.resolve(null);
   const sections=await Promise.all([e.definition,e.history].filter((p):p is string=>p!==null).map(async path=>{try{const raw=await options.read(path);const keys=path===e.history?['capital']:['graphical_culture','graphical_culture_2d'];const summary=keys.map(k=>{const field=countryScalar(raw,k);return k+': '+(field.issue??field.value??'—');});return {path,summary,raw,preview:path+'\n'+raw.slice(0,120000)+(raw.length>120000?'\n[Preview truncated]':'')};}catch(err){return {path,summary:[],raw:null,preview:path+'\n'+String(err)};}}));
-  if(request!==selection||!dialog.open)return;info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
+  const colorRaw=await colorPromise;
+  if(request!==selection||!dialog.open)return;
+  if(colorRaw!==null){const fields=['color','color_ui'] as const;colorField.replaceChildren();for(const field of fields){const value=countryColor(colorRaw,e.tag,field);if(value===null)continue;lines.push(field+': '+value);const opt=document.createElement('option');opt.value=field;opt.textContent=options.label(field==='color'?'Map color':'UI color');colorField.append(opt);}
+   if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
+  info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
   const raw=sections.find(s=>s.path===e.history)?.raw;if(catalogComplete&&options.editable()&&!e.issues.length&&typeof raw==='string'){const field=countryScalar(raw,'capital');if(!field.issue&&field.value!==null&&/^\d+$/.test(field.value)){selected={entry:e,raw};capital.value=field.value;edit.hidden=false;}}
  }
  edit.addEventListener('submit',ev=>{ev.preventDefault();if(!selected||!catalogComplete||!options.editable())return;try{options.applyCapital(selected.entry,selected.raw,Number(capital.value));void show();}catch(err){message.textContent=String(err);}});
+ colorField.addEventListener('change',()=>{if(selectedColor){const value=countryColor(selectedColor.raw,selectedColor.entry.tag,colorField.value as ColorField);if(value)picker.value=value;}});
+ colorForm.addEventListener('submit',ev=>{ev.preventDefault();if(!selectedColor||!catalogComplete||!options.editable())return;try{options.applyColor(selectedColor.entry,selectedColor.raw,colorField.value as ColorField,picker.value);void show();}catch(err){colorMessage.textContent=String(err);}});
  search.addEventListener('input',render);list.addEventListener('change',()=>{void show();});close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{generation++;selection++;resetEdit();});
  button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];catalogComplete=false;search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
   const tagPaths=paths.filter(p=>/^common\/country_tags\/.+\.txt$/i.test(p));const issues:string[]=[];const sources=[];
   for(const path of tagPaths){try{sources.push({path,raw:await options.read(path)});}catch(err){issues.push(path+': '+String(err));}if(request!==generation||!dialog.open)return;}
-  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
+  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital and RGB editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
  });
 }
