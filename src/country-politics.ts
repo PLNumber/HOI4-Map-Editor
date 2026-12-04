@@ -1,4 +1,4 @@
-import {popularityValue,validPopularity,patchPopularity,validElectionDate} from './country-popularity.ts';
+import {popularityValue,validPopularity,patchPopularity,validElectionDate,popularityEntries} from './country-popularity.ts';
 import {directNode,editDirect,parseScript} from './script-document.ts';
 export const INITIAL_FIELDS=['set_research_slots','set_convoys','set_political_power','add_political_power','add_manpower','army_experience','navy_experience','air_experience'] as const;
 export type InitialField=typeof INITIAL_FIELDS[number];
@@ -6,6 +6,7 @@ export const POLITICS_FIELDS=['ruling_party','elections_allowed','election_frequ
 export type PoliticsField=typeof POLITICS_FIELDS[number];
 export type PoliticsChange={field:PoliticsField;value:string;date?:string};
 export type PoliticsDraft={tag:string;path:string;original:string;modified:string;changes:PoliticsChange[]};
+export function politicsIdeologyReferences(changes:readonly PoliticsChange[]):string[]{return [...new Set(changes.flatMap(c=>c.field==='ruling_party'?[c.value]:c.field==='set_popularities'?popularityEntries(c.value).map(e=>e.key):[]))];}
 const ident=(s:string)=>/^[A-Za-z0-9_]+$/.test(s)&&s.length<=128;
 const fieldPath=(f:PoliticsField)=>(f.startsWith('set_')||INITIAL_FIELDS.some(k=>k===f))?[f]:['set_politics',f];
 export function ideologyCatalog(raws:readonly string[]):Set<string>{
