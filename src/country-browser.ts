@@ -1,4 +1,4 @@
-import {validateCountryCreate,type CountryCreate} from './country-create.ts';
+import {validateCountryCreate,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate} from './country-create.ts';
 import {referenceCatalog,initialReferences,oobCatalog,isOob,type RefKind,type RefChange} from './country-initial-refs.ts';
 import {popularityEntries,popularityUnits} from './country-popularity.ts';
 import {INITIAL_FIELDS,POLITICS_FIELDS,ideologyCatalog,countryHistoryDates,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
@@ -10,7 +10,7 @@ import {CULTURE_FIELDS,cultureCatalog,type CultureCatalog,type CultureField,type
 import {countryNameLanguage,countryNameSlots,NAME_LANGUAGES,type CountryNameEdit} from './country-name-edit.ts';
 import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined;createdCountryInput:()=>CountryCreate|undefined;canReconfigure:()=>boolean};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -77,20 +77,34 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const newColor=creationInput('Country color','color');newColor.value='#527ca0';
  const newCapital=creationInput('Capital state ID','number');newCapital.min='1';newCapital.step='1';
  const newIdeology=creationInput('Ruling ideology ID','text');newIdeology.maxLength=128;
- const creationWarning=document.createElement('p');creationWarning.textContent=options.label('Creates one country in a clean session. Transfers one state and adds its core; inherits only the selected country graphical cultures. Includes placeholder flags, English names, two research slots and no elections. Undo creation to change the reserved state.');
+ const newStateIds=creationInput('Territory state IDs (comma separated)','text');newStateIds.required=false;newStateIds.placeholder='12, 13, 14';
+ const useSelected=document.createElement('button');useSelected.type='button';useSelected.textContent=options.label('Use territory selection');creationForm.append(useSelected);
+ useSelected.addEventListener('click',()=>{const ids=options.territorySelected();if(!ids.length)return;newStateIds.value=ids.join(', ');if(!ids.includes(Number(newCapital.value)))newCapital.value=String(ids[0]);});
+ function numericField(label:string,min:number,max:number,step:string,value:number){const input=creationInput(label,'number');input.min=String(min);input.max=String(max);input.step=step;input.value=String(value);return input;}
+ const newResearch=numericField('Research slots',0,100,'1',2),newConvoys=numericField('Convoys',0,2147483647,'1',0),newStability=numericField('Stability (0–1)',0,1,'any',0.5),newWarSupport=numericField('War support (0–1)',0,1,'any',0.5);
+ const newElections=creationInput('Elections allowed','checkbox');newElections.required=false;
+ const newFrequency=numericField('Election frequency (months)',1,1200,'1',48);
+ const creationWarning=document.createElement('p');creationWarning.textContent=options.label('One new country per session. Transfer up to 100 original states including the capital; cores are added. Existing capitals and independently edited states are excluded. Placeholder flags and English names are generated. Reconfigure here or undo to unlock the reserved states.');
  const createButton=document.createElement('button');createButton.type='submit';createButton.textContent=options.label('Create country');creationForm.append(creationWarning,createButton,creationNote);creation.append(creationLegend,creationForm);
- let creationTemplate:CountryEntry|undefined,creationBusy=false;
- function resetCreation(){creation.hidden=true;creationTemplate=undefined;if(!creationBusy)creationNote.textContent='';}
- creationForm.addEventListener('submit',async ev=>{ev.preventDefault();if(!creationTemplate||creationBusy||!options.canCreate())return;
-  try{const input={tag:newTag.value.trim(),name:newName.value.trim(),adjective:newAdjective.value.trim(),color:newColor.value,capital:Number(newCapital.value),template:creationTemplate.tag,ideology:newIdeology.value.trim()};
-   const row=options.territoryRows().find(r=>r.id===input.capital);
-   const plan=validateCountryCreate(input,entries.map(e=>e.tag),row);
-   if(!window.confirm(options.label('Transfer this state and create a new country?')+'\n'+plan.tag+' · '+plan.name+'\n'+row?.id+' · '+row?.name+' ('+row?.owner+' → '+plan.tag+')'))return;
+ let creationTemplate:CountryEntry|undefined,creationBusy=false,editingCreation=false;
+ function resetCreation(){creation.hidden=true;creationTemplate=undefined;editingCreation=false;newTag.readOnly=false;createButton.textContent=options.label('Create country');if(!creationBusy)creationNote.textContent='';}
+ creationForm.addEventListener('submit',async ev=>{ev.preventDefault();if(!creationTemplate||creationBusy||!(editingCreation?options.canReconfigure():options.canCreate()))return;
+  try{
+   const capital=Number(newCapital.value),parts=newStateIds.value.trim()?newStateIds.value.split(',').map(s=>s.trim()):[];
+   if(parts.some(s=>!/^\d+$/.test(s)))throw Error('Enter comma-separated state IDs');
+   const stateIds=validateTerritoryIds(capital,parts.length?parts.map(Number):[capital]);
+   const settings=validateCountrySettings({researchSlots:Number(newResearch.value),convoys:Number(newConvoys.value),stability:Number(newStability.value),warSupport:Number(newWarSupport.value),elections:newElections.checked,electionFrequency:Number(newFrequency.value)});
+   const existing=editingCreation?options.createdCountryInput():undefined;
+   if(editingCreation&&!existing)throw Error('Stale new country');
+   const input:CountryCreate={tag:newTag.value.trim(),name:newName.value.trim(),adjective:newAdjective.value.trim(),color:newColor.value,capital,template:existing?.template??creationTemplate.tag,ideology:newIdeology.value.trim(),stateIds,settings};
+   const rows=options.territoryRows(),row=rows.find(r=>r.id===capital);
+   const plan=existing?input:validateCountryCreate(input,entries.map(e=>e.tag),row);
+   if(!window.confirm(options.label(existing?'Reconfigure this new country?':'Transfer selected states and create a new country?')+'\n'+plan.tag+' · '+plan.name+'\n'+options.label('Territory states')+': '+stateIds.join(', ')+'\n'+options.label('Capital state ID')+': '+capital))return;
    creationBusy=true;createButton.disabled=true;creationNote.textContent=options.label('Validating country creation…');
    await options.createCountry(plan);const created=options.createdCountry();
    if(dialog.open&&created&&!entries.some(e=>e.tag===created.tag)){entries.push(created);entries.sort((a,b)=>a.tag.localeCompare(b.tag));search.value='';render();list.value=String(entries.indexOf(created));status.textContent=entries.length+' '+options.label('country records')+' · '+options.label('Country created in session');void show();}
-   else if(dialog.open)creationNote.textContent=options.label('Country created in session');
-  }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;createButton.disabled=!options.canCreate();}
+   else if(dialog.open){creationNote.textContent=options.label('Country updated in session');render();if(created){const index=entries.findIndex(e=>e.tag===created.tag);if(index>=0){list.value=String(index);void show();}}}
+  }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;createButton.disabled=editingCreation?!options.canReconfigure():!options.canCreate();}
  });
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
@@ -211,10 +225,14 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(colorRaw!==null){const fields=['color','color_ui'] as const;colorField.replaceChildren();for(const field of fields){const value=countryColor(colorRaw,e.tag,field);if(value===null)continue;lines.push(field+': '+value);const opt=document.createElement('option');opt.value=field;opt.textContent=options.label(field==='color'?'Map color':'UI color');colorField.append(opt);}
    if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
   info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
-  if(options.createdCountry()?.tag===e.tag){info.textContent+='\n'+options.label('New country draft. Use the main Export or Undo controls. Further editing is pending.');return;}
+  if(options.createdCountry()?.tag===e.tag){
+   const draft=options.createdCountryInput();info.textContent+='\n'+options.label('New country draft. Reconfigure below, or use the main Export or Undo controls.');
+   if(draft&&options.canReconfigure()){editingCreation=true;creationTemplate=e;creation.hidden=false;newTag.value=draft.tag;newTag.readOnly=true;newName.value=draft.name;newAdjective.value=draft.adjective;newColor.value=draft.color;newCapital.value=String(draft.capital);newStateIds.value=(draft.stateIds??[draft.capital]).join(', ');newIdeology.value=draft.ideology;const settings=draft.settings??DEFAULT_COUNTRY_SETTINGS;newResearch.value=String(settings.researchSlots);newConvoys.value=String(settings.convoys);newStability.value=String(settings.stability);newWarSupport.value=String(settings.warSupport);newElections.checked=settings.elections;newFrequency.value=String(settings.electionFrequency);createButton.textContent=options.label('Update new country');createButton.disabled=creationBusy;}
+   return;
+  }
   if(catalogComplete&&options.editable()&&!e.issues.length){const available=NAME_LANGUAGES.filter(l=>options.paths().some(p=>countryNameLanguage(p)===l));if(available.length){nameEntry=e;nameLanguage.replaceChildren();for(const l of available){const o=document.createElement('option');o.value=l;o.textContent=l;nameLanguage.append(o);}nameForm.hidden=false;void loadNames();}}
   if(catalogComplete&&!e.issues.length){territory.show(e.tag);void flags.show(e.tag);}
-  if(catalogComplete&&options.canCreate()&&!e.issues.length&&e.definition){creationTemplate=e;creation.hidden=false;createButton.disabled=creationBusy;const ids=options.territorySelected();if(ids.length===1)newCapital.value=String(ids[0]);}
+  if(catalogComplete&&options.canCreate()&&!e.issues.length&&e.definition){creationTemplate=e;creation.hidden=false;createButton.disabled=creationBusy;const ids=options.territorySelected();if(ids.length){newCapital.value=String(ids[0]);newStateIds.value=ids.join(', ');}}
   const definition=sections.find(s=>s.path===e.definition)?.raw;
   if(catalogComplete&&options.editable()&&!e.issues.length&&e.definition&&typeof definition==='string'&&/^common\/countries\/[^/\\:\u0000]+\.txt$/.test(e.definition)&&e.definition.toLowerCase()!==COLOR_PATH.toLowerCase()){
    cultureForm.hidden=false;

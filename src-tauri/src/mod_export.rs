@@ -713,7 +713,25 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+struct NewCountryTransfer{id:u32,state_source:String,state_original:String,owner:String}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+struct NewCountrySettings{research_slots:u32,convoys:u32,stability:f64,war_support:f64,elections:bool,election_frequency:u32}
+impl Default for NewCountrySettings{fn default()->Self{Self{research_slots:2,convoys:0,stability:0.5,war_support:0.5,elections:false,election_frequency:48}}}
+fn creation_transfers(r:&NewCountryRequest)->Result<Vec<(u32,&str,&str,&str)>,String>{
+ let mut result=vec![(r.capital,r.state_source.as_str(),r.state_original.as_str(),r.owner.as_str())];
+ result.extend(r.additional_states.iter().map(|s|(s.id,s.state_source.as_str(),s.state_original.as_str(),s.owner.as_str())));
+ if result.len()>100{return Err("Too many new-country states".into());}
+ let mut ids=HashSet::new();let mut paths=HashSet::new();let mut bytes=0usize;
+ for &(id,path,raw,owner) in &result{filename(path)?;bytes=bytes.saturating_add(raw.len());if id==0||id>2147483647||!ids.insert(id)||!paths.insert(path.to_ascii_lowercase())||raw.is_empty()||!valid_country_tag(owner)||bytes>40*1024*1024{return Err("Invalid or duplicate country territory source".into());}}
+ if !r.state_ids.is_empty(){let specified:HashSet<_>=r.state_ids.iter().copied().collect();if specified.len()!=r.state_ids.len()||specified!=ids{return Err("Country territory list mismatch".into());}}
+ Ok(result)
+}
+fn valid_new_country_settings(s:&NewCountrySettings)->bool{s.research_slots<=100&&s.convoys<=2147483647&&(0.0..=1.0).contains(&s.stability)&&(0.0..=1.0).contains(&s.war_support)&&(1..=1200).contains(&s.election_frequency)}
+
 fn new_country_tag_exists(raw:&str,tag:&str)->Result<bool,String>{
  let ts=crate::province_create::spans(raw)?;
  Ok(ts.iter().any(|&(a,b)|raw[a..b].trim_matches('"').eq_ignore_ascii_case(tag)))
@@ -763,21 +781,28 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  let states=flat_country_texts(source,"history/states")?;
  for raw in tags.values().chain(histories.values()).chain(states.values()){if new_country_tag_exists(raw,&r.tag)?{return Err("New tag already appears in original sources".into());}}
  if histories.keys().any(|n|country_history_tag(n).as_deref()==Some(r.tag.as_str())){return Err("Country history already exists".into());}
- let mut owners=0;for raw in tags.values(){if country_scalar_span(raw,&r.owner)?.is_some(){owners+=1;}}if owners!=1{return Err("Missing or ambiguous former owner".into());}
+ let transfers=creation_transfers(r)?;
+ let territory:HashSet<_>=transfers.iter().map(|s|s.0).collect();
+ let defaults=NewCountrySettings::default();let settings=r.settings.as_ref().unwrap_or(&defaults);
+ if !valid_new_country_settings(settings){return Err("Invalid initial country settings".into());}
+ let owners:HashSet<_>=transfers.iter().map(|s|s.3).collect();
+ for owner in owners{let mut count=0;for raw in tags.values(){if country_scalar_span(raw,owner)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous former owner".into());}}
  let (culture,culture2d)=template_cultures(source,&tags,&r.template)?;
  if !ideology_groups(source)?.contains(&r.ideology){return Err("Unknown or ambiguous ruling ideology".into());}
  // Conservatively reject any explicit capital reference to the transferred state, even in a conditional or date.
- for raw in histories.values(){let ts=crate::province_create::spans(raw)?;for group in ts.windows(3){if &raw[group[0].0..group[0].1]=="capital"&&&raw[group[1].0..group[1].1]=="="&&raw[group[2].0..group[2].1].parse::<u32>().ok()==Some(r.capital){return Err("State is an existing declared capital".into());}}}
- let name=filename(&r.state_source)?;let raw=states.get(name).ok_or("Missing original state")?;
- if raw!=&r.state_original{return Err("Original state changed since loading".into());}
- let mut ids=0;for text in states.values(){if crate::vanilla_loader::export_state_membership(text)?.0==r.capital{ids+=1;}}if ids!=1{return Err("Ambiguous state ID".into());}
- let state=new_country_state(raw,r.capital,&r.owner,&r.tag)?;
+ for raw in histories.values(){let ts=crate::province_create::spans(raw)?;for group in ts.windows(3){if &raw[group[0].0..group[0].1]=="capital"&&&raw[group[1].0..group[1].1]=="="&&raw[group[2].0..group[2].1].parse::<u32>().is_ok_and(|id|territory.contains(&id)){return Err("State is an existing declared capital".into());}}}
+ let mut ids:BTreeMap<u32,usize>=BTreeMap::new();
+ for text in states.values(){let id=crate::vanilla_loader::export_state_membership(text)?.0;if territory.contains(&id){*ids.entry(id).or_default()+=1;}}
+ let mut state_outputs=BTreeMap::new();
+ for &(id,path,original,owner) in &transfers{let raw=states.get(filename(path)?).ok_or("Missing original state")?;if raw!=original||ids.get(&id)!=Some(&1){return Err("Stale or ambiguous territory state".into());}state_outputs.insert(path.to_owned(),new_country_state(raw,id,owner,&r.tag)?.into_bytes());}
  let tag=&r.tag;let ideology=&r.ideology;
  let mut files:BTreeMap<String,Vec<u8>>=BTreeMap::new();
  let definition=format!("Editor_{tag}.txt");
  files.insert(format!("common/country_tags/zz_editor_{tag}.txt"),format!("{tag} = \"countries/{definition}\"\n").into_bytes());
  files.insert(format!("common/countries/{definition}"),format!("graphical_culture = {culture}\ngraphical_culture_2d = {culture2d}\ncolor = rgb {{ {} {} {} }}\n",rgb[0],rgb[1],rgb[2]).into_bytes());
- files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = 2\nset_stability = 0.5\nset_war_support = 0.5\nset_politics = {{ ruling_party = {ideology} elections_allowed = no }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital).into_bytes());
+ let elections=if settings.elections{"yes"}else{"no"};
+ let election_frequency=if settings.elections{format!(" election_frequency = {}",settings.election_frequency)}else{String::new()};
+ files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = {}\nset_convoys = {}\nset_stability = {}\nset_war_support = {}\nset_politics = {{ ruling_party = {ideology} elections_allowed = {elections}{election_frequency} }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital,settings.research_slots,settings.convoys,settings.stability,settings.war_support).into_bytes());
  let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
  let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
  for raw in loc.values(){for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){let key=key.trim_end();if key==tag||key.starts_with(&format!("{tag}_")){return Err("Country localisation key already exists".into());}}}}
@@ -787,7 +812,7 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  files.insert(format!("localisation/english/editor_{tag}_l_english.yml"),loc_body.into_bytes());
  for (dir,w,h) in [("",82,52),("medium/",41,26),("small/",10,7)]{for stem in [tag.to_owned(),format!("{tag}_{ideology}")]{files.insert(format!("gfx/flags/{dir}{stem}.tga"),new_country_flag(w,h,rgb));}}
  for path in files.keys(){if fs::symlink_metadata(source.join(path)).is_ok(){return Err(format!("New file collides with source: {path}"));}}
- files.insert(r.state_source.clone(),state.into_bytes());
+ files.extend(state_outputs);
  Ok(files)
 }
 #[derive(Deserialize)]
@@ -803,14 +828,16 @@ fn integrated_country_files(source:&Path,plan:Option<&NewCountryPlan>,changes:&[
  let Some(plan)=plan else{return Ok(BTreeMap::new());};
  let r=&plan.request;let mut files=prepare_new_country(source,r)?;
  if creation_texts(&files)?!=plan.texts{return Err("New country plan changed; undo and recreate".into());}
- let raw=plan.texts.get(&r.state_source).ok_or("Missing country state plan")?;
- let matching:Vec<_>=changes.iter().filter(|c|c.state_id==r.capital||c.source.eq_ignore_ascii_case(&r.state_source)).collect();
- if matching.len()!=1{return Err("Missing or duplicate transferred state change".into());}
- let c=matching[0];
- if c.new_file||c.deleted||c.state_id!=r.capital||c.source!=r.state_source||c.original!=r.state_original||&c.modified!=raw{return Err("Transferred state diverges from creation plan".into());}
- if capital_changes.iter().any(|c|c.state==r.capital){return Err("Another capital cannot be assigned to the new country's state".into());}
- // State is emitted once by the ordinary state exporter.
- files.remove(&r.state_source).ok_or("Missing transferred state")?;
+ let transfers=creation_transfers(r)?;
+ for (id,path,original,_) in transfers{
+  let raw=plan.texts.get(path).ok_or("Missing country state plan")?;
+  let matching:Vec<_>=changes.iter().filter(|c|c.state_id==id||c.source.eq_ignore_ascii_case(path)).collect();
+  if matching.len()!=1{return Err("Missing or duplicate transferred state change".into());}
+  let c=matching[0];
+  if c.new_file||c.deleted||c.state_id!=id||c.source!=path||c.original!=original||&c.modified!=raw{return Err("Transferred state diverges from creation plan".into());}
+  if capital_changes.iter().any(|c|c.state==id){return Err("Another capital cannot be assigned to the new country's state".into());}
+  files.remove(path).ok_or("Missing transferred state")?;
+ }
  Ok(files)
 }
 #[tauri::command]
@@ -1118,6 +1145,11 @@ mod tests{
   assert!(next.contains("owner=XYZ # keep"));assert!(next.contains("controller=XYZ"));assert!(next.contains("add_core_of = XYZ"));assert!(next.contains("add_core_of=AAA"));assert!(next.contains("1939.1.1={owner=BBB}"));
   assert!(new_country_state(&raw.replace("controller=AAA","controller=BBB"),12,"AAA","XYZ").is_err());assert!(new_country_state(raw,13,"AAA","XYZ").is_err());
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
+ }
+ #[test]fn new_country_territory_and_settings_validation(){
+  let mut r:NewCountryRequest=serde_json::from_value(serde_json::json!({"tag":"XYZ","name":"New","adjective":"New","color":"#aabbcc","capital":12,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":"state={id=12}","owner":"AAA","stateIds":[12,13],"additionalStates":[{"id":13,"stateSource":"history/states/13-Test.txt","stateOriginal":"state={id=13}","owner":"BBB"}]})).unwrap();
+  assert_eq!(creation_transfers(&r).unwrap().len(),2);r.additional_states[0].id=12;assert!(creation_transfers(&r).is_err());r.additional_states[0].id=13;r.state_ids=vec![12];assert!(creation_transfers(&r).is_err());
+  let mut settings=NewCountrySettings::default();assert!(valid_new_country_settings(&settings));settings.stability=1.1;assert!(!valid_new_country_settings(&settings));
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

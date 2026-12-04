@@ -138,3 +138,6 @@ New tag, country definition, initial history, English name/adjective, six placeh
 
 ## I8b — staged country creation and combined export
 One country/one transferred state in a clean source session; native preparation, exact text plan, country/state/color/capital projections, shared journal and read-only new-country browser entry. Combined export revalidates plan and state, writes all generated files without duplicate state output. New country and transferred state are deliberately restricted pending broader lifecycle support. Next I8c editable new-country identity, settings, multiple states and safe duplication; I9 tag change/deletion requires comprehensive dependency handling. Full frontend/native/Windows/game validation pending.
+
+## I8c-1 — multi-state new-country reconfiguration
+One staged new country, up to 100 original states including its capital, existing basket or explicit IDs. Configure identity (except tag), capital, ruling ideology, color and six initial settings; reconfigure through the native plan and one journal replacement, restore removed territory. Exact native revalidation and combined export. Existing new-country state locks, placeholder flags and single creation remain; next dependency-aware duplication, then comprehensive tag lifecycle and integrated verification. Full Windows/game validation pending.
