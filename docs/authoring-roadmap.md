@@ -234,3 +234,6 @@ R12: new draft group/type icons including subtype extensions, local PNG/JPEG/TGA
 
 ## I10-5e3b — existing ideology sprite replacement
 R12 updated reference snapshot; unique original plain spriteType retargeting via source digest, exact texture span and separate new texture, no duplicate sprite registration or shared texture overwrite. Native lazy catalog and combined draft journal. Original image decoding, animated/complex sprites, country variants and engine display remain pending.
+
+## I10-5e3c — national ideology icons
+Country selector (effective original/draft tags), separate scoped group/type targets, native tag/definition and ideology validation, shared TGA/GFX output and journal, draft removal reference guards. Existing national sprite replacement, dynamic/cosmetic identities and engine validation pending.
