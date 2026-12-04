@@ -418,3 +418,6 @@
 
 ## I10-5e4a — direct AI/diplomacy attributes (2026-12-04)
 - R12 rechecked pinned KR/TFR/TNO direct group fields. Added nine observed attributes for new and original groups; shared journal, native validation and same-file composition, Korean labels, synthetic tests. Previous national icon frontend passed; native pending at start. Existing missing attributes, dynamic faction names, country AI strategies and game validation remain separate. Latest integrated CI pending.
+
+## I10-5e4b — dynamic faction name pools (2026-12-04)
+- R12 pinned KR/TFR/TNO pool scan. Added independent staged faction name lists for new groups and existing plain pools, deterministic English keys, native span insertion and localisation collision scan, Korean UI and synthetic tests. Prior 5e4a frontend passed; native pending at start. Original keys unchanged, no active faction simulation or multilingual editing. Latest CI/game validation pending.
