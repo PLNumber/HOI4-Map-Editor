@@ -433,3 +433,6 @@
 
 ## I10-6d — military commander roles (2026-12-04)
 - R13 compared 309 direct military blocks across six vanilla/mod samples. Added optional branch-specific military roles to independent character drafts, explicit five stats, Korean controls, deep-copied journal and native discriminated role validation/export, synthetic tests. Previous frontend passed; latest CI/native/game verification pending. Skill 1–10 is editor policy, not a verified engine cap. Original characters, traits, visibility and recruitment remain deferred.
+
+## I10-6e — advisor roles (2026-12-04)
+- R13 compared 408 direct advisor definitions. Added six vanilla slots, repeated roles, original unique country leader traits, ledger/cost/dismissal controls, deterministic idea tokens and English names, journal deep copy and native independent validation/collision scans. Synthetic tests added. Prior frontend passed; latest CI/native/game verification pending. Custom slots require common/idea_tags reference collection. Existing role editing, conditional eligibility/effects, trait authoring and recruitment deferred.
