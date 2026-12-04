@@ -1,5 +1,8 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Keep existing script identifiers":"기존 스크립트 식별자 유지",
+ "Select only identifiers you intend to preserve. They may still depend on the old country. Rebuild the plan after changing selections.":"유지하려는 식별자만 선택하세요. 기존 국가에 의존할 수 있습니다. 선택을 변경한 후 계획을 다시 생성하세요.",
+ "Retention changed; prepare the rename plan again.":"유지 선택이 변경되었습니다. 태그 변경 계획을 다시 생성하세요.",
  "Prepare native rename package":"네이티브 태그 변경 모드 계획",
  "Export validated rename package":"검증된 태그 변경 모드 출력",
  "Separate mod from an unchanged original session. Replaces the complete country-history directory; copies renamed flags and patches supported references. Unresolved candidates block export. This is not full semantic or game validation.":"변경 없는 원본 세션에서 별도 모드를 출력합니다. 전체 국가 역사 디렉터리를 교체하고 새 태그 국기와 지원되는 참조를 작성합니다. 미해결 참조 후보가 있으면 출력을 차단합니다. 완전한 의미 분석이나 게임 검증은 아닙니다.",
