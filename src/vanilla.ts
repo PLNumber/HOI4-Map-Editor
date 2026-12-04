@@ -891,7 +891,7 @@ function mount(b:Bundle,local:boolean){
     const sourceNames={...e.vpNameOverrides},targetNames:Record<string,NameOverrides>={};
     for(const pid of ids){const key=String(pid);if(sourceNames[key]){targetNames[key]=sourceNames[key];delete sourceNames[key];}}
     const a:Entity={...e,...moved.source,...directFields(moved.source.raw,e.id),vpNameOverrides:sourceNames};
-    const z:Entity={id,name:'STATE_'+id,...moved.target,...directFields(moved.target.raw,id),source:'history/states/'+id+'-Editor.txt',lossy_utf8:false,base_owner:owner.value,category:category.value,manpower:manpower.value.trim(),impassable:null,local_supplies:null,nameOverrides:{english:name.value.trim()},vpNameOverrides:targetNames};
+    const z:Entity={name:'STATE_'+id,...moved.target,...directFields(moved.target.raw,id),source:'history/states/'+id+'-Editor.txt',lossy_utf8:false,base_owner:owner.value,category:category.value,manpower:manpower.value.trim(),impassable:null,local_supplies:null,nameOverrides:{english:name.value.trim()},vpNameOverrides:targetNames};
     if(edits.commit([{id:e.id,before:e,after:a},{id,before:undefined,after:z}],applyReplacements)){dialog.close();refreshAfterTransaction();}
    }catch(err){error.textContent=String(err);}
   });

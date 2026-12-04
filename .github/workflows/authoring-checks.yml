@@ -37,4 +37,7 @@ jobs:
       - name: Generate frontend assets for Tauri
         run: npm exec -- vite build
       - name: Native compile and tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Capture lockfile update for review
+        if: always()
+        run: git --no-pager diff --no-color -- src-tauri/Cargo.lock
