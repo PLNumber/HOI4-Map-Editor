@@ -252,3 +252,6 @@ Create/remove and rename draft display names, reserved generated English keys, s
 
 ## I10-6c — independent country leader roles
 New character multiple country leader roles with distinct effective parent ideology groups, optional calendar expiry, original/custom subtype catalog and deletion guards, frontend/native validation, role script preview. No legacy ID or implicit dates. Existing character roles, traits, portraits and actual country recruitment separate.
+
+## I10-6d — independent military commander roles
+One optional corps commander, field marshal or navy leader per independent character; branch-specific five integer attributes (1–10 editor policy), coexistence with political leader roles, journal and native validation/export. No automatic skill-budget formula, legacy ID, visibility, traits, recruitment or original commander edits yet.
