@@ -201,3 +201,6 @@ See [R11](research/11-country-initial-politics.md). Add explicit custom-group po
 
 ## I10-5a — shared effective identity registry (promoted)
 Introduce domain-namespaced source/draft identities and exact resolution; connect active country drafts to state owner/controller/core/claim selectors and territory editing on unreserved states. Prevent draft deletion/rename while direct state references survive; native export validates newly introduced direct political references against source registrations or validated country plans. This is a bounded country adapter, not a complete source overlay, dependency graph, or live event bus. New state/province lifecycle and reserved-state restrictions remain. Next: ideology definition authoring and effective ideology catalog/native validation; then direct grants and other domains. CI pending.
+
+## R12 / I10-5b — independent ideology creation and registration
+See [R12](research/12-ideology-authoring.md). Added separate ideology browser, group and one type, color and English localisation, journal, registry, native combined export and new country ruling/popularity reference support. Original group editing, additional types, icons, rules and original-country politics integration remain pending. CI and game verification pending.
