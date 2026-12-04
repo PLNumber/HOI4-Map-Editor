@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ideologyRuleValue,patchIdeologyRule,stageIdeologyRule,validateIdeologyRules} from '../src/ideology-rules.ts';
+const raw='ideologies={custom={rules={can_puppet=no # keep\r\n unknown_rule=yes} types={old_type={}}}}';
+test('existing direct yes/no rule edits preserve comments and unknown rules',()=>{assert.equal(ideologyRuleValue(raw,'custom','can_puppet'),'no');assert.equal(patchIdeologyRule(raw,'custom',{key:'can_puppet',value:'yes'}),raw.replace('can_puppet=no','can_puppet=yes'));assert.throws(()=>patchIdeologyRule(raw,'custom',{key:'can_send_volunteers',value:'yes'}));assert.throws(()=>patchIdeologyRule(raw,'custom',{key:'unknown_rule',value:'no'}));assert.throws(()=>patchIdeologyRule(raw.replace('unknown_rule=yes','can_puppet=yes'),'custom',{key:'can_puppet',value:'yes'}));});
+test('stage, restore and reject invalid rule',()=>{const edit={path:'common/ideologies/base.txt',original:raw,group:'custom',key:'can_puppet',value:'yes'};const a=stageIdeologyRule([],edit);assert.equal(a.length,1);assert.deepEqual(stageIdeologyRule(a,{...edit,value:'no'}),[]);assert.throws(()=>validateIdeologyRules([{key:'can_puppet',value:'yes'},{key:'can_puppet',value:'no'}]));});
