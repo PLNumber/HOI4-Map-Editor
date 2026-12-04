@@ -1,6 +1,6 @@
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -11,6 +11,7 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  if(!/^[A-Z0-9]{3}$/.test(input.template)||!tags.includes(input.template)||!/^[A-Za-z0-9_]{1,128}$/.test(input.ideology))throw Error('Choose a resolved template and ideology identifier');
  if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
  if(input.settings)validateCountrySettings(input.settings);
+ if(input.inheritTechnologies!==undefined&&typeof input.inheritTechnologies!=='boolean')throw Error('Invalid technology inheritance option');
  return {...input,color:input.color.toLowerCase()};
 }
 export function validateTerritoryIds(capital:number,ids:readonly number[]):number[]{
@@ -37,10 +38,24 @@ export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/co
 export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
  if(!/^[A-Z]{3}$/.test(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
  const transfers=creationTransfers(request);if(request.settings)validateCountrySettings(request.settings);
+ if(request.inheritTechnologies!==undefined&&typeof request.inheritTechnologies!=='boolean')throw Error('Invalid technology inheritance option');
  const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource)];
  if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
  const records=texts as Record<string,unknown>,copy:Record<string,string>={};
  for(const path of expected){const raw=records[path];if(!Object.hasOwn(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
  if(transfers.some(s=>copy[s.stateSource]===s.stateOriginal))throw Error('State transfer missing');
  return {request:{...request,...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{})},texts:copy};
+}
+export const TEMPLATE_SETTING_FIELDS={researchSlots:'set_research_slots',convoys:'set_convoys',stability:'set_stability',warSupport:'set_war_support',elections:'elections_allowed',electionFrequency:'election_frequency'} as const;
+export function inheritTemplateSettings(current:CountrySettings,values:Readonly<Record<string,string|null|undefined>>){
+ let settings=validateCountrySettings(current);const copied:string[]=[],skipped:string[]=[];
+ for(const [key,field] of Object.entries(TEMPLATE_SETTING_FIELDS)){
+  const value=values[field];
+  if(value==null||value.length>20||(key==='elections'?!['yes','no'].includes(value):!(/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)))){skipped.push(field);continue;}
+  try{settings=validateCountrySettings({...settings,[key]:key==='elections'?value==='yes':Number(value)});copied.push(field);}catch{skipped.push(field);}
+ }
+ const ideology=values.ruling_party;
+ const rulingParty=typeof ideology==='string'&&/^[A-Za-z0-9_]{1,128}$/.test(ideology)?ideology:undefined;
+ (rulingParty?copied:skipped).push('ruling_party');
+ return {settings,rulingParty,copied,skipped};
 }

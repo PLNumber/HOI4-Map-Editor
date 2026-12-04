@@ -1,5 +1,12 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Inherit direct starting technologies":"직접 초기 기술 계승",
+ "Copy supported template settings":"지원되는 원본 국가 설정 복사",
+ "Selective inheritance only: no characters, OOB, ideas, events, focuses, dated or conditional effects, or source flags are copied. Technologies require unique existing definitions. Review prerequisites and DLC conditions separately.":"선택적 계승만 지원합니다. 인물·군사 배치·아이디어·이벤트·국가중점·날짜별 및 조건부 효과·원본 국기는 복사하지 않습니다. 기술은 고유한 기존 정의가 필요하며 선행 기술과 DLC 조건은 별도로 검토하세요.",
+ "Copied fields":"복사한 항목",
+ "Skipped fields":"건너뛴 항목",
+ "Direct starting technologies":"직접 초기 기술",
+ "No supported direct technology block":"지원되는 직접 기술 블록 없음",
  "Territory state IDs (comma separated)":"영토 주 ID (쉼표 구분)",
  "Use territory selection":"영토 선택 목록 사용",
  "Research slots":"연구 슬롯",

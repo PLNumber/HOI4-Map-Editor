@@ -713,7 +713,7 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
 struct NewCountryTransfer{id:u32,state_source:String,state_original:String,owner:String}
@@ -771,6 +771,20 @@ fn new_country_flag(w:u16,h:u16,rgb:[u8;3])->Vec<u8>{
  let mut out=vec![0;18+w as usize*h as usize*4];out[2]=2;out[12..14].copy_from_slice(&w.to_le_bytes());out[14..16].copy_from_slice(&h.to_le_bytes());out[16]=32;out[17]=8;
  for y in 0..h as usize{for x in 0..w as usize{let i=18+(y*w as usize+x)*4;let c=if y>=h as usize/3&&y<2*h as usize/3{[240,240,240]}else{rgb};out[i..i+4].copy_from_slice(&[c[2],c[1],c[0],255]);}}out
 }
+// Selective cloning: only direct, unambiguous researched technology identifiers.
+// Do not copy arbitrary effects or template-owned objects.
+fn clone_technology_grants(raw:&str,known:&HashSet<String>)->Result<String,String>{
+ let(start,end)=direct_plain_block(raw,"set_technology")?.ok_or("Template has no unique direct technology block")?;
+ let body=&raw[start..end];let ts=crate::province_create::spans(body)?;
+ if ts.len()%3!=0||ts.len()/3>5000{return Err("Unsupported template technology block".into());}
+ let mut seen=HashSet::new();let mut out=String::from("set_technology = {\n");
+ for group in ts.chunks(3){
+  let key=&body[group[0].0..group[0].1];
+  if !reference_id(key)||!known.contains(key)||!seen.insert(key)||&body[group[1].0..group[1].1]!="="||&body[group[2].0..group[2].1]!="1"{return Err(format!("Unknown, duplicate or unsupported template technology: {key}"));}
+  out.push_str(&format!("\t{key} = 1\n"));
+ }
+ out.push_str("}\n");Ok(out)
+}
 fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<String,Vec<u8>>,String>{
  if r.tag.len()!=3||!r.tag.bytes().all(|b|b.is_ascii_uppercase())||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
  let hex=r.color.strip_prefix('#').ok_or("Invalid RGB")?;
@@ -803,6 +817,14 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  let elections=if settings.elections{"yes"}else{"no"};
  let election_frequency=if settings.elections{format!(" election_frequency = {}",settings.election_frequency)}else{String::new()};
  files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = {}\nset_convoys = {}\nset_stability = {}\nset_war_support = {}\nset_politics = {{ ruling_party = {ideology} elections_allowed = {elections}{election_frequency} }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital,settings.research_slots,settings.convoys,settings.stability,settings.war_support).into_bytes());
+ if r.inherit_technologies{
+  let mut candidates=histories.iter().filter(|(name,_)|country_history_tag(name).as_deref()==Some(r.template.as_str()));
+  let(_,raw)=candidates.next().ok_or("Missing template country history")?;
+  if candidates.next().is_some(){return Err("Ambiguous template country history".into());}
+  let known=initial_reference_catalog(source,"set_technology")?;
+  let grants=clone_technology_grants(raw,&known)?;
+  files.get_mut(&format!("history/countries/{tag} - Editor.txt")).ok_or("Missing generated country history")?.extend_from_slice(grants.as_bytes());
+ }
  let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
  let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
  for raw in loc.values(){for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){let key=key.trim_end();if key==tag||key.starts_with(&format!("{tag}_")){return Err("Country localisation key already exists".into());}}}}
@@ -1150,6 +1172,15 @@ mod tests{
   let mut r:NewCountryRequest=serde_json::from_value(serde_json::json!({"tag":"XYZ","name":"New","adjective":"New","color":"#aabbcc","capital":12,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":"state={id=12}","owner":"AAA","stateIds":[12,13],"additionalStates":[{"id":13,"stateSource":"history/states/13-Test.txt","stateOriginal":"state={id=13}","owner":"BBB"}]})).unwrap();
   assert_eq!(creation_transfers(&r).unwrap().len(),2);r.additional_states[0].id=12;assert!(creation_transfers(&r).is_err());r.additional_states[0].id=13;r.state_ids=vec![12];assert!(creation_transfers(&r).is_err());
   let mut settings=NewCountrySettings::default();assert!(valid_new_country_settings(&settings));settings.stability=1.1;assert!(!valid_new_country_settings(&settings));
+ }
+ #[test]fn selective_technology_clone_does_not_copy_other_effects(){
+  let raw="capital=1\nset_technology={ tech_a=1 # comment\n tech_b=1 }\nrecruit_character=AAA_person\nif={set_technology={conditional=1}}\nadd_ideas={AAA_spirit}\n";
+  let known=HashSet::from(["tech_a".to_owned(),"tech_b".to_owned()]);
+  assert_eq!(clone_technology_grants(raw,&known).unwrap(),"set_technology = {\n\ttech_a = 1\n\ttech_b = 1\n}\n");
+  assert!(clone_technology_grants(&raw.replace("tech_b=1","unknown=1"),&known).is_err());
+  assert!(clone_technology_grants(&raw.replace("tech_b=1","tech_a=1"),&known).is_err());
+  assert!(clone_technology_grants(&raw.replace("tech_b=1","tech_b=0"),&known).is_err());
+  assert!(clone_technology_grants(&format!("{raw}set_technology={{tech_a=1}}"),&known).is_err());
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

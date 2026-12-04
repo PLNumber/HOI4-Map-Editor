@@ -141,3 +141,6 @@ One country/one transferred state in a clean source session; native preparation,
 
 ## I8c-1 — multi-state new-country reconfiguration
 One staged new country, up to 100 original states including its capital, existing basket or explicit IDs. Configure identity (except tag), capital, ruling ideology, color and six initial settings; reconfigure through the native plan and one journal replacement, restore removed territory. Exact native revalidation and combined export. Existing new-country state locks, placeholder flags and single creation remain; next dependency-aware duplication, then comprehensive tag lifecycle and integrated verification. Full Windows/game validation pending.
+
+## I8c-2a — selective country template inheritance
+Copy supported undated scalar settings and optionally unique validated direct initial technologies into the existing new-country plan. Explicit copied/skipped report and exclusion of unsafe template-owned references. This is a bounded clone foundation, not a complete country duplication or dependency-graph solution. Next: dependency inventory and safe handling of remaining references (ideas, laws, flags, characters, OOB, focus/event/scripted relationships) before full tag lifecycle. Full build/game verification pending.
