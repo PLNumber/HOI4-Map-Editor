@@ -436,3 +436,6 @@
 
 ## I10-6e — advisor roles (2026-12-04)
 - R13 compared 408 direct advisor definitions. Added six vanilla slots, repeated roles, original unique country leader traits, ledger/cost/dismissal controls, deterministic idea tokens and English names, journal deep copy and native independent validation/collision scans. Synthetic tests added. Prior frontend passed; latest CI/native/game verification pending. Custom slots require common/idea_tags reference collection. Existing role editing, conditional eligibility/effects, trait authoring and recruitment deferred.
+
+## I10-6f1 — country traits (2026-12-04)
+- Fixed prior advisor TS7006 implicit callback types. R13 country/unit schema analysis. Added independent country trait draft editor with twelve observed modifiers, native separate script/localisation output and collision guards, effective catalog and leader/advisor assignment and shared journal. Synthetic tests added; latest CI and engine tests pending. Unit traits, existing trait editing, custom slots, arbitrary modifiers and conditions remain deferred.
