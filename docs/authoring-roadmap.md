@@ -222,3 +222,6 @@ R12: unique existing group/type name/noun/description plain keys in standard ide
 
 ## I10-5d3c — original group type extensions
 R12: append independently authored subtype records to unique existing types blocks, registry and journal, same-path composition with color changes and English localisation. No existing subtype removal, absent block creation or arbitrary script migration. CI/engine verification pending.
+
+## I10-5e1 — ideology group rules
+R12: 11 observed/documented group yes/no rules, optional explicit fields for new drafts, existing direct scalar edits only, shared journal and same-path native composition with original RGB/subtype changes. Unknown keys and omitted rules preserved; no runtime semantics claimed. Tests and engine validation pending.
