@@ -6,7 +6,7 @@ const targetPath=(group:string,typeId:string|null)=>typeId===null?['ideologies',
 function channels(raw:string,group:string,typeId:string|null):ScriptNode[]{
  if(!ident(group)||(typeId!==null&&!ident(typeId)))throw Error('Invalid ideology identity');
  const node=directNode(raw,targetPath(group,typeId));
- if(!node?.children||raw[node.valueStart]!=='{'||node.children.length!==3||node.children.some(n=>n.key!==null||n.children!==null||!/^\\d{1,3}$/.test(raw.slice(n.valueStart,n.valueEnd))||Number(raw.slice(n.valueStart,n.valueEnd))>255))throw Error('Existing plain RGB color required');
+ if(!node?.children||raw[node.valueStart]!=='{'||node.children.length!==3||node.children.some(n=>n.key!==null||n.children!==null||!/^\d{1,3}$/.test(raw.slice(n.valueStart,n.valueEnd))||Number(raw.slice(n.valueStart,n.valueEnd))>255))throw Error('Existing plain RGB color required');
  return node.children;
 }
 export function ideologyColor(raw:string,group:string,typeId:string|null):string|null{
@@ -21,7 +21,7 @@ export function patchIdeologyColor(raw:string,group:string,typeId:string|null,co
  let next=raw;const spans=channels(raw,group,typeId);for(let i=2;i>=0;i--){const n=spans[i],value=parseInt(color.slice(1+i*2,3+i*2),16);if(Number(raw.slice(n.valueStart,n.valueEnd))!==value)next=next.slice(0,n.valueStart)+value+next.slice(n.valueEnd);}return next;
 }
 export function stageIdeologyColor(edits:readonly IdeologyColorEdit[],edit:IdeologyColorEdit):IdeologyColorEdit[]{
- if(!/^common\\/ideologies\\/[^/\\\\:\\x00]+\\.txt$/i.test(edit.path))throw Error('Invalid ideology source path');
+ if(!/^common\/ideologies\/[^/\\:\x00-\x1f]+\.txt$/i.test(edit.path))throw Error('Invalid ideology source path');
  if(edits.some(e=>e.path===edit.path&&e.original!==edit.original))throw Error('Stale ideology source');
  patchIdeologyColor(edit.original,edit.group,edit.typeId,edit.color);
  const next=edits.filter(e=>!(e.path===edit.path&&e.group===edit.group&&e.typeId===edit.typeId));
