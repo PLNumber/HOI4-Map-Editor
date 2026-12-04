@@ -90,6 +90,8 @@ const K:Record<string,string>={
  "Ideology rules":"이념 규칙",
  "Ideology modifiers":"이념 모디파이어",
  "Custom ideology icons":"사용자 정의 이념 아이콘",
+ "Ideology icon country":"이념 아이콘 국가",
+ "General ideology icon":"공통 이념 아이콘",
  "Original texture":"원본 텍스처",
  "Original preview unavailable":"원본 미리보기 미지원",
  "Loading original ideology sprites…":"기존 이념 스프라이트 검색 중…",
