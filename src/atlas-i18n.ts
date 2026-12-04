@@ -1,5 +1,11 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Clone land OOB file":"복제할 육군 OOB 파일",
+ "Relocate all supported land divisions":"지원되는 모든 육군 사단 재배치",
+ "Destination land province ID":"배치할 육지 프로빈스 ID",
+ "Choose a template-tagged source file explicitly. Templates-only mode omits deployment. Relocation requires a land province in the new territory; division names are regenerated and source naming groups removed. Unsupported equipment, naval, air and scripted content cannot be relocated.":"원본 국가 태그로 시작하는 파일을 직접 선택하세요. 템플릿 전용 모드는 부대를 배치하지 않습니다. 재배치는 새 영토의 육지 프로빈스가 필요하며 사단명은 새로 생성하고 기존 명명 그룹은 제거합니다. 지원하지 않는 장비 설정·해군·공군·스크립트는 재배치할 수 없습니다.",
+ "Do not clone land OOB":"육군 OOB 복제 안 함",
+ "Selective inheritance only. Ideas remain shared definitions, not independent copies; check law exclusivity and country-specific conditions. A selected flag is copied into the new base and ruling-ideology flag files. Character cloning is restricted to supported direct recruits. Land OOB cloning is separately restricted. No naval or air OOB, events, focuses, dated or conditional effects are copied.":"선택적 계승만 지원합니다. 아이디어는 기존 정의를 공유하므로 법률 배타성과 국가별 조건을 검토하세요. 국기는 신규 국가 기본 및 집권 이념 국기로 복사합니다. 인물과 육군 OOB는 지원 범위 내에서 복제하며 해군·공군 OOB, 이벤트·국가중점·날짜별 및 조건부 효과는 복사하지 않습니다.",
  "Clone selected recruited characters":"복제할 초기 모집 인물 (복수 선택)",
  "Only simple leader and commander definitions can be cloned. New IDs are generated; existing name, portrait, trait and ideology references remain shared. Advisors, custom roles and scripted effects are rejected.":"단순 지도자 및 지휘관 정의만 복제합니다. 새 ID를 생성하되 이름·초상화·특성·이념 참조는 공유합니다. 고문·사용자 정의 역할·스크립트 효과는 허용하지 않습니다.",
  "Load template ideas, characters and flags":"원본 아이디어·인물·국기 불러오기",

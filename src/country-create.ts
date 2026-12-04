@@ -1,6 +1,6 @@
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[]};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -39,12 +39,12 @@ export function validateCreationTexts(request:CountryCreateRequest,texts:unknown
  if(!/^[A-Z]{3}$/.test(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
  const transfers=creationTransfers(request);if(request.settings)validateCountrySettings(request.settings);
  validateCloneOptions(request);
- const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource),...(request.cloneCharacters?.length?[characterClonePath(request.tag)]:[])];
+ const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource),...(request.cloneCharacters?.length?[characterClonePath(request.tag)]:[]),...(request.cloneLandOob?[landOobClonePath(request.tag)]:[])];
  if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
  const records=texts as Record<string,unknown>,copy:Record<string,string>={};
  for(const path of expected){const raw=records[path];if(!Object.prototype.hasOwnProperty.call(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
  if(transfers.some(s=>copy[s.stateSource]===s.stateOriginal))throw Error('State transfer missing');
- return {request:{...request,...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.cloneCharacters?{cloneCharacters:[...request.cloneCharacters]}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
+ return {request:{...request,...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.cloneCharacters?{cloneCharacters:[...request.cloneCharacters]}:{}),...(request.cloneLandOob?{cloneLandOob:{...request.cloneLandOob}}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
 }
 export const TEMPLATE_SETTING_FIELDS={researchSlots:'set_research_slots',convoys:'set_convoys',stability:'set_stability',warSupport:'set_war_support',elections:'elections_allowed',electionFrequency:'election_frequency'} as const;
 export function inheritTemplateSettings(current:CountrySettings,values:Readonly<Record<string,string|null|undefined>>){
@@ -68,6 +68,7 @@ export function validateCloneOptions(input:CountryCreate):void{
   const ids=input.cloneCharacters.map(key=>characterCloneId(input.tag,key).toLowerCase());
   if(new Set(ids).size!==ids.length)throw Error('Duplicate character clone identity');
  }
+ if(input.cloneLandOob!==undefined)validateLandOobClone(input.template,input.cloneLandOob);
  const flag=input.flagTemplate;if(flag===undefined)return;
  if(!flag||typeof flag.stem!=='string'||flag.stem.length>100||!(flag.stem===input.template||flag.stem.startsWith(input.template+'_')&&/^[A-Za-z0-9_]+$/.test(flag.stem))||!Array.isArray(flag.original)||flag.original.length!==3)throw Error('Invalid template flag');
  const sizes=[[82,52],[41,26],[10,7]];
@@ -82,4 +83,18 @@ export function characterCloneId(tag:string,key:string):string{
 export function characterClonePath(tag:string):string{
  if(!/^[A-Z]{3}$/.test(tag))throw Error('Invalid character clone tag');
  return 'common/characters/zz_editor_'+tag+'.txt';
+}
+export type LandOobClone={stem:string;destination:number|null};
+export function validateLandOobClone(template:string,choice:LandOobClone):void{
+ if(!/^[A-Z0-9]{3}$/.test(template)||!choice||typeof choice.stem!=='string'||!/^[A-Za-z0-9_.-]{1,128}$/.test(choice.stem)||!(choice.stem===template||choice.stem.startsWith(template+'_')))throw Error('Choose an original template-tagged OOB filename');
+ if(choice.destination!==null&&(!Number.isSafeInteger(choice.destination)||choice.destination<=0||choice.destination>2147483647))throw Error('Choose a positive destination province or templates only');
+}
+export function landOobClonePath(tag:string):string{
+ if(!/^[A-Z]{3}$/.test(tag))throw Error('Invalid OOB clone tag');
+ return 'history/units/'+tag+'_editor_land.txt';
+}
+export function landOobCandidates(template:string,paths:readonly string[]):string[]{
+ const found=new Map<string,string|null>();
+ for(const path of paths){const m=path.match(/^history\/units\/([A-Za-z0-9_.-]{1,128})\.txt$/);if(!m)continue;const key=m[1].toLowerCase();found.set(key,found.has(key)?null:m[1]);}
+ return [...found.values()].filter((s):s is string=>{if(s===null)return false;try{validateLandOobClone(template,{stem:s,destination:null});return true;}catch{return false;}}).sort();
 }

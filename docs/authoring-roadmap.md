@@ -153,3 +153,6 @@ Select original complete TGA variant, pin all three source byte arrays, validate
 
 ## I8c-2d-1 — independent simple character definition cloning
 Explicit selected original direct recruits, unique new IDs, allowlisted leader/commander definition copying, native independent character file and new recruitment effects. Existing name/portrait/trait/ideology references remain shared. Reject unsupported roles/effects; no complete semantic graph or deep asset copy. Next: independent OOB clone with explicit division templates, location mapping, unit and character reference checks; then broader tag lifecycle. Full build/game validation pending.
+
+## I8c-2d-2 — independent land OOB reconstruction
+Explicit source filename selection; supported division templates independently regenerated, optional all-division relocation to one validated land province in transferred territory, new native OOB file and history reference. Original naming groups removed; no equipment/air/naval/commander deep clone or automatic DLC selection. Next: bounded country tag lifecycle planning and integrated build/engine verification. Native/UI execution pending.

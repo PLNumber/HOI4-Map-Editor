@@ -220,7 +220,7 @@ fn country_history_tag(name:&str)->Option<String>{
  if !valid_country_tag(&tag)||(!tail.is_empty()&&!tail.starts_with(' ')&&!tail.starts_with('-')){return None;}
  Some(tag)
 }
-fn flat_country_texts(source:&Path,relative:&str)->Result<BTreeMap<String,String>,String>{
+pub(crate) fn flat_country_texts(source:&Path,relative:&str)->Result<BTreeMap<String,String>,String>{
  let requested=source.join(relative);
  let folder=fs::canonicalize(&requested).map_err(|e|e.to_string())?;
  if !folder.starts_with(source)||fs::symlink_metadata(&requested).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid country source folder".into());}
@@ -444,7 +444,7 @@ fn country_culture_files(source:&Path,drafts:&[CountryCultureDraft])->Result<BTr
 struct CountryPoliticsChange{#[serde(default)] date:Option<String>,field:String,value:String}
 #[derive(Deserialize)]
 pub struct CountryPoliticsDraft{tag:String,path:String,original:String,modified:String,changes:Vec<CountryPoliticsChange>}
-fn direct_plain_block(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
+pub(crate) fn direct_plain_block(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
  let mut depth=0usize;let mut start=None;let mut found=None;
  for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
@@ -600,8 +600,8 @@ fn merge_country_politics(source:&Path,drafts:&[CountryPoliticsDraft],countries:
 struct CountryReferenceChange{kind:String,key:String,enabled:bool}
 #[derive(Deserialize)]
 pub struct CountryReferenceDraft{tag:String,path:String,original:String,modified:String,changes:Vec<CountryReferenceChange>}
-fn reference_id(s:&str)->bool{!s.is_empty()&&s.len()<=128&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'))}
-fn reference_children(raw:&str)->Result<Vec<(&str,&str)>,String>{
+pub(crate) fn reference_id(s:&str)->bool{!s.is_empty()&&s.len()<=128&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'))}
+pub(crate) fn reference_children(raw:&str)->Result<Vec<(&str,&str)>,String>{
  let ts=crate::province_create::spans(raw)?;let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
  let mut out=Vec::new();let mut depth=0usize;let mut open=None;
  for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
@@ -611,8 +611,8 @@ fn reference_children(raw:&str)->Result<Vec<(&str,&str)>,String>{
  if depth!=0{return Err("Unbalanced definition".into());}Ok(out)
 }
 fn oob_field(kind:&str)->bool{matches!(kind,"oob"|"set_oob"|"set_naval_oob"|"set_air_oob")}
-fn oob_id(key:&str)->bool{reference_id(key)&&key!="."&&key!=".."}
-fn oob_catalog(source:&Path)->Result<HashSet<String>,String>{
+pub(crate) fn oob_id(key:&str)->bool{reference_id(key)&&key!="."&&key!=".."}
+pub(crate) fn oob_catalog(source:&Path)->Result<HashSet<String>,String>{
  let requested=source.join("history/units");
  let folder=fs::canonicalize(&requested).map_err(|e|e.to_string())?;
  if !folder.starts_with(source)||fs::symlink_metadata(&requested).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid OOB directory".into());}
@@ -713,7 +713,9 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
+#[derive(Deserialize)]
+struct NewCountryLandOob{stem:String,destination:Option<u32>}
 #[derive(Deserialize)]
 struct NewCountryFlagTemplate{stem:String,original:Vec<Vec<u8>>}
 #[derive(Deserialize)]
@@ -801,7 +803,7 @@ fn clone_selected_ideas(raw:&str,selected:&[String],known:&HashSet<String>)->Res
  out.push_str("}\n");Ok(out)
 }
 // Only plain, explicitly supported character definitions can be independently cloned.
-fn clone_fields(raw:&str)->Result<Vec<(&str,&str,bool)>,String>{
+pub(crate) fn clone_fields(raw:&str)->Result<Vec<(&str,&str,bool)>,String>{
  let ts=crate::province_create::spans(raw)?;let mut out=Vec::new();let mut i=0;
  while i<ts.len(){
   let(a,b)=ts[i];let key=&raw[a..b];if !reference_id(key)||i+2>=ts.len()||&raw[ts[i+1].0..ts[i+1].1]!="="{return Err("Unsupported character field".into());}
@@ -813,7 +815,7 @@ fn clone_fields(raw:&str)->Result<Vec<(&str,&str,bool)>,String>{
  }
  Ok(out)
 }
-fn clone_label(v:&str)->bool{
+pub(crate) fn clone_label(v:&str)->bool{
  reference_id(v)||(v.len()<=512&&v.starts_with('"')&&v.ends_with('"')&&!v.contains(['\r','\n','\0']))
 }
 fn clone_traits(raw:&str)->Result<(),String>{
@@ -920,6 +922,12 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
   if r.inherit_technologies{let known=initial_reference_catalog(source,"set_technology")?;let grants=clone_technology_grants(raw,&known)?;history.extend_from_slice(grants.as_bytes());}
   if !r.inherit_ideas.is_empty(){let known=initial_reference_catalog(source,"add_ideas")?;let grants=clone_selected_ideas(raw,&r.inherit_ideas,&known)?;history.extend_from_slice(grants.as_bytes());}
   if !r.clone_characters.is_empty(){let(definition,grants)=clone_selected_characters(source,raw,&histories,tag,&r.clone_characters)?;history.extend_from_slice(grants.as_bytes());files.insert(format!("common/characters/zz_editor_{tag}.txt"),definition.into_bytes());}
+ }
+ if let Some(choice)=&r.clone_land_oob{
+  let script=crate::country_oob::prepare(source,tag,&r.template,&choice.stem,choice.destination,&transfers)?;
+  let stem=format!("{tag}_editor_land");
+  files.get_mut(&format!("history/countries/{tag} - Editor.txt")).ok_or("Missing generated country history")?.extend_from_slice(format!("set_oob = \"{stem}\"\n").as_bytes());
+  files.insert(format!("history/units/{stem}.txt"),script.into_bytes());
  }
  let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
  let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
