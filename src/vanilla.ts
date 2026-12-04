@@ -9,7 +9,7 @@ import type {DependencyReport} from './country-dependency-report';
 import {validateCountryCreate,validateCreationTexts,creationPaths,creationStateEdits,creationTransfers,validateTerritoryIds,validatePoliticalIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
 import {patchInitialReferences,referenceDraft,isOob,type RefDraft,type RefChange} from './country-initial-refs';
 import {popularityEntries} from './country-popularity';
-import {patchPolitics,politicsDraft,politicsValue,type PoliticsDraft,type PoliticsChange} from './country-politics';
+import {patchPolitics,politicsDraft,politicsValue,politicsIdeologyReferences,type PoliticsDraft,type PoliticsChange} from './country-politics';
 import {planTerritory,type TerritoryAction} from './country-territory';
 import type {TerritoryRow} from './country-territory-panel';
 import {flagDraft,sameFlagBytes,type FlagSet} from './country-flags';
@@ -215,7 +215,7 @@ function mount(b:Bundle,local:boolean){
  const stateNameCatalogs=new Map<GameLanguage,NameCatalog>(),vpNameCatalogs=new Map<GameLanguage,NameCatalog>(),regionNameCatalogs=new Map<GameLanguage,NameCatalog>();
  let politicalTags:string[]=[];
  let ideologyDrafts:IdeologyDraft[]=[];let ideologySource:ReturnType<typeof sourceIdeologyIds>|undefined;
- function applyIdeologyDrafts(entries:readonly EditReplacement<IdeologyDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyDrafts:undefined,e=>e.after);if(ready.length!==1||!ideologySource)throw Error('Invalid ideology transaction');const registry=validateIdeologyDrafts(ideologySource,ready[0]);for(const d of countryDraftsList()){const r=d.plan.request;const keys=[r.ideology,...(r.popularity?popularityEntries(r.popularity).map(e=>e.key):[])];if(keys.some(k=>!registry.resolve('ideology',k)))throw Error('Ideology is referenced by '+r.tag); }ideologyDrafts=ready[0];}
+ function applyIdeologyDrafts(entries:readonly EditReplacement<IdeologyDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyDrafts:undefined,e=>e.after);if(ready.length!==1||!ideologySource)throw Error('Invalid ideology transaction');const registry=validateIdeologyDrafts(ideologySource,ready[0]);for(const d of countryDraftsList()){const r=d.plan.request;const keys=[r.ideology,...(r.popularity?popularityEntries(r.popularity).map(e=>e.key):[])];if(keys.some(k=>!registry.resolve('ideology',k)))throw Error('Ideology is referenced by '+r.tag); }for(const d of countryPoliticsDrafts){if(politicsIdeologyReferences(d.changes).some(k=>!registry.resolve('ideology',k)))throw Error('Ideology is referenced by '+d.tag);}ideologyDrafts=ready[0];}
  function stageIdeologies(source:ReturnType<typeof sourceIdeologyIds>,drafts:IdeologyDraft[]){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Ideology editing unavailable');ideologySource=source;if(edits.commit<IdeologyDraft[]>([{id:1,before:ideologyDrafts,after:drafts.map(d=>({...d,types:d.types.map(ty=>({...ty}))}))}],applyIdeologyDrafts))refreshAfterTransaction();}
  // Rebuild from live draft identities, so undo/redo and rename never leave stale options.
  const effectiveCountryTags=()=>countryRegistry(politicalTags,countryDraftsList().map(d=>d.plan.request)).ids('country');
