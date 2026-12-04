@@ -420,7 +420,7 @@ function mount(b:Bundle,local:boolean){
  function canReconfigureCountry(){return !!createdCountry&&canEdit&&capitalLoaded&&!exporting&&!envBusy&&!rasterBusy&&!stateLifecycleChanged()&&!newProvince&&!mergedProvince;}
  function createdCountryEntry():CountryEntry|undefined{
   if(!createdCountry)return undefined;const r=createdCountry.plan.request,p=creationPaths(r);
-  return {tag:r.tag,tagPath:p.tagPath,definition:p.definition,history:p.history,sharedWith:[],issues:[]};
+  return {tag:r.tag,registration:'normal',tagPath:p.tagPath,definition:p.definition,history:p.history,sharedWith:[],issues:[]};
  }
  function applyNewCountry(entries:readonly EditReplacement<CreatedCountry|undefined>[]){
   const ready=prepareReplacements(entries,id=>id===1?createdCountry:undefined,e=>e);
