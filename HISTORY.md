@@ -376,3 +376,7 @@
 
 ## R12 / I10-5b — ideology draft creation (2026-12-04)
 - Compared wiki mirrors and pinned KR/TFR/TNO ideology definitions. Added independent group/type draft creation, update/removal, RGB, plain English localisation, shared identity registry, country creation reference list and native validation/export. Country draft dependencies block removal of a referenced group. Synthetic frontend/native tests added; CI pending. I10-5a frontend/native passed, Windows packaging running at last check. No engine or GUI verification. Existing source groups read-only and one type per new group in this slice.
+
+## I10-5b-fix — Windows CI regression (2026-12-04)
+- CI run 47301195267: frontend model tests passed; full TypeScript build failed on two unused callback indices (TS6133). Renamed them to `_i` without changing catalog filtering.
+- Rust compiled; 91 tests passed and `new_ideology_ids_and_native_files` failed with `Invalid country source folder`. Canonicalized the synthetic temporary root to match both native export entry points and preserve the existing containment/symlink checks. No production validation relaxed. Windows packaging had been skipped. New CI and engine/GUI verification pending.
