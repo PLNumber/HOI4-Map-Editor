@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Selected template ideas and laws":"계승할 국가 정신·법률 (복수 선택)",
+ "Template flag variant":"원본 국기 변형",
+ "Load template ideas and flags":"원본 아이디어·국기 불러오기",
+ "Generate placeholder flag":"임시 국기 생성",
+ "Loading template assets…":"원본 에셋 불러오는 중…",
+ "Direct template ideas":"직접 부여 아이디어",
+ "Template flag variants":"원본 국기 변형",
+ "Selective inheritance only. Ideas remain shared definitions, not independent copies; check law exclusivity and country-specific conditions. A selected flag is copied into the new base and ruling-ideology flag files. No characters, OOB, events, focuses, dated or conditional effects are copied.":"선택적 계승만 지원합니다. 아이디어는 독립 복제가 아닌 기존 정의를 공유하므로 법률 배타성과 국가별 조건을 검토하세요. 선택한 국기는 신규 국가의 기본 및 집권 이념 국기로 복사됩니다. 인물·군사 배치·이벤트·국가중점·날짜별 및 조건부 효과는 복사하지 않습니다.",
  "Inherit direct starting technologies":"직접 초기 기술 계승",
  "Copy supported template settings":"지원되는 원본 국가 설정 복사",
  "Selective inheritance only: no characters, OOB, ideas, events, focuses, dated or conditional effects, or source flags are copied. Technologies require unique existing definitions. Review prerequisites and DLC conditions separately.":"선택적 계승만 지원합니다. 인물·군사 배치·아이디어·이벤트·국가중점·날짜별 및 조건부 효과·원본 국기는 복사하지 않습니다. 기술은 고유한 기존 정의가 필요하며 선행 기술과 DLC 조건은 별도로 검토하세요.",

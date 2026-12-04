@@ -418,7 +418,7 @@ function mount(b:Bundle,local:boolean){
   const r=draft.plan.request,old=new Map((before?.states??[]).map(s=>[s.before.id,s])),next=new Map((after?.states??[]).map(s=>[s.before.id,s]));
   const union=new Set([...old.keys(),...next.keys()]);
   if(before&&(capitals.indexOf(before.capital)<0||b.country_colors[r.tag]!==before.plan.request.color))throw Error('Stale country projection');
-  if(!before&&(politicalTags.includes(r.tag)||Object.hasOwn(b.country_colors,r.tag)||capitals.some(c=>c.tag===r.tag)))throw Error('New country identity collision');
+  if(!before&&(politicalTags.includes(r.tag)||Object.prototype.hasOwnProperty.call(b.country_colors,r.tag)||capitals.some(c=>c.tag===r.tag)))throw Error('New country identity collision');
   if(after&&capitals.some(c=>c!==before?.capital&&c.state!==null&&next.has(c.state)))throw Error('Territory contains another declared capital');
   const batch:EditReplacement<Entity|undefined>[]=[];
   for(const id of union){const a=old.get(id),z=next.get(id),base=a?.before??z?.before;if(!base||a&&z&&a.before!==z.before)throw Error('Invalid original territory state');
@@ -442,7 +442,7 @@ function mount(b:Bundle,local:boolean){
    if(!state||state.lossy_utf8||!state.base_owner||!politicalTags.includes(state.base_owner)||b.states[String(id)]!==(old.get(id)?.after??state))throw Error('Stale, unowned or edited territory state: '+id);
    return state;
   });
-  if(capitals.some(c=>c!==previous?.capital&&c.state!==null&&ids.includes(c.state))||!previous&&Object.hasOwn(b.country_colors,valid.tag))throw Error('Capital or color identity already exists');
+  if(capitals.some(c=>c!==previous?.capital&&c.state!==null&&ids.includes(c.state))||!previous&&Object.prototype.hasOwnProperty.call(b.country_colors,valid.tag))throw Error('Capital or color identity already exists');
   if(!e||!e.base_owner)throw Error('Missing capital source');
   const request:CountryCreateRequest={...valid,stateIds:ids,settings,stateSource:e.source,stateOriginal:e.raw,owner:e.base_owner,additionalStates:originals.filter(s=>s.id!==e.id).map(s=>({id:s.id,stateSource:s.source,stateOriginal:s.raw,owner:s.base_owner!}))};
   exporting=true;refreshEditButtons();

@@ -1,6 +1,6 @@
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -11,7 +11,7 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  if(!/^[A-Z0-9]{3}$/.test(input.template)||!tags.includes(input.template)||!/^[A-Za-z0-9_]{1,128}$/.test(input.ideology))throw Error('Choose a resolved template and ideology identifier');
  if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
  if(input.settings)validateCountrySettings(input.settings);
- if(input.inheritTechnologies!==undefined&&typeof input.inheritTechnologies!=='boolean')throw Error('Invalid technology inheritance option');
+ validateCloneOptions(input);
  return {...input,color:input.color.toLowerCase()};
 }
 export function validateTerritoryIds(capital:number,ids:readonly number[]):number[]{
@@ -38,13 +38,13 @@ export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/co
 export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
  if(!/^[A-Z]{3}$/.test(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
  const transfers=creationTransfers(request);if(request.settings)validateCountrySettings(request.settings);
- if(request.inheritTechnologies!==undefined&&typeof request.inheritTechnologies!=='boolean')throw Error('Invalid technology inheritance option');
+ validateCloneOptions(request);
  const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource)];
  if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
  const records=texts as Record<string,unknown>,copy:Record<string,string>={};
- for(const path of expected){const raw=records[path];if(!Object.hasOwn(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
+ for(const path of expected){const raw=records[path];if(!Object.prototype.hasOwnProperty.call(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
  if(transfers.some(s=>copy[s.stateSource]===s.stateOriginal))throw Error('State transfer missing');
- return {request:{...request,...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{})},texts:copy};
+ return {request:{...request,...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
 }
 export const TEMPLATE_SETTING_FIELDS={researchSlots:'set_research_slots',convoys:'set_convoys',stability:'set_stability',warSupport:'set_war_support',elections:'elections_allowed',electionFrequency:'election_frequency'} as const;
 export function inheritTemplateSettings(current:CountrySettings,values:Readonly<Record<string,string|null|undefined>>){
@@ -58,4 +58,15 @@ export function inheritTemplateSettings(current:CountrySettings,values:Readonly<
  const rulingParty=typeof ideology==='string'&&/^[A-Za-z0-9_]{1,128}$/.test(ideology)?ideology:undefined;
  (rulingParty?copied:skipped).push('ruling_party');
  return {settings,rulingParty,copied,skipped};
+}
+export type CloneFlag={stem:string;original:number[][]};
+export function validateCloneOptions(input:CountryCreate):void{
+ if(input.inheritTechnologies!==undefined&&typeof input.inheritTechnologies!=='boolean')throw Error('Invalid technology inheritance option');
+ if(input.inheritIdeas!==undefined&&(!Array.isArray(input.inheritIdeas)||input.inheritIdeas.length>200||new Set(input.inheritIdeas).size!==input.inheritIdeas.length||input.inheritIdeas.some(k=>typeof k!=='string'||!/^[A-Za-z0-9_.-]{1,128}$/.test(k))))throw Error('Invalid or duplicate idea selection');
+ const flag=input.flagTemplate;if(flag===undefined)return;
+ if(!flag||typeof flag.stem!=='string'||flag.stem.length>100||!(flag.stem===input.template||flag.stem.startsWith(input.template+'_')&&/^[A-Za-z0-9_]+$/.test(flag.stem))||!Array.isArray(flag.original)||flag.original.length!==3)throw Error('Invalid template flag');
+ const sizes=[[82,52],[41,26],[10,7]];
+ for(const [i,[w,h]] of sizes.entries()){
+  const b=flag.original[i];if(!Array.isArray(b)||b.length<18||b.length>1024*1024||b.some(n=>!Number.isInteger(n)||n<0||n>255)||b[12]+256*b[13]!==w||b[14]+256*b[15]!==h||b[1]!==0||![2,10].includes(b[2])||![24,32].includes(b[16])||(b[17]&192)!==0)throw Error('Invalid template flag bytes');
+ }
 }

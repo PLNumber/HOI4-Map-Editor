@@ -147,3 +147,6 @@ Copy supported undated scalar settings and optionally unique validated direct in
 
 ## I8c-2b — lexical country reference audit
 Local bounded scan of original source text and file paths; distinguish exact tokens, quoted tokens, identifier components and path candidates with location and scope/limit diagnostics. No semantic graph, draft/source-layer merge, or rename/delete authorization. Next: structured reference resolution, explicit safe clone policies for remaining assets, and validated tag lifecycle; full build/game validation pending.
+
+## I8c-2c — flag and selected idea inheritance
+Select original complete TGA variant, pin all three source byte arrays, validate dimensions and raw/RLE payload at native preparation and export, write new base/ruling-ideology flags independently. Select original direct idea/law grants; native confirms membership and unique definitions, not semantic suitability. No independent idea-definition copy. Next: explicit character and OOB dependency-safe duplication and tag lifecycle; full integration/game verification remains pending.

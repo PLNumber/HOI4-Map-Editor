@@ -24,6 +24,24 @@ fn native_tga(b:&[u8],w:u16,h:u16)->bool{
  if !dimensions(b,w,h)||b.len()!=18+w as usize*h as usize*4||b[2]!=2||b[16]!=32||b[17]!=8{return false;}
  b[..18].iter().enumerate().all(|(i,&v)|matches!(i,2|12|13|14|15|16|17)||v==0)
 }
+// Validate actual pixel payload, not just the header, before cloning original bytes.
+fn valid_copy_tga(b:&[u8],w:u16,h:u16)->bool{
+ if !dimensions(b,w,h)||b[1]!=0||!matches!(b[2],2|10)||!matches!(b[16],24|32)||b[17]&192!=0{return false;}
+ let stride=(b[16]/8)as usize;let mut at=18+b[0]as usize;let mut remaining=w as usize*h as usize;
+ if b[2]==2{return at.checked_add(remaining*stride).is_some_and(|end|end<=b.len());}
+ while remaining>0{
+  let Some(&packet)=b.get(at)else{return false;};at+=1;
+  let count=(packet as usize&127)+1;if count>remaining{return false;}
+  at+=if packet&128!=0{stride}else{count*stride};if at>b.len(){return false;}remaining-=count;
+ }
+ true
+}
+pub fn clone_original_set(source:&Path,tag:&str,stem:&str,expected:&[Vec<u8>])->Result<Vec<Vec<u8>>,String>{
+ let original=read_set(source,tag,stem)?;
+ if original.as_slice()!=expected{return Err("Template flag changed since selection".into());}
+ for (i,(_,w,h)) in SIZES.into_iter().enumerate(){if !valid_copy_tga(&original[i],w,h){return Err("Invalid template flag pixel data".into());}}
+ Ok(original)
+}
 fn read_set(source:&Path,tag:&str,stem:&str)->Result<Vec<Vec<u8>>,String>{
  if !valid_stem(tag,stem){return Err("Invalid flag variant".into());}
  let mut result=Vec::new();
@@ -66,6 +84,10 @@ pub fn prepare(source:&Path,drafts:&[FlagSet])->Result<BTreeMap<String,Vec<u8>>,
 mod tests{
  use super::*;
  fn tga(w:u16,h:u16,v:u8)->Vec<u8>{let mut b=vec![0;18+w as usize*h as usize*4];b[2]=2;b[12..14].copy_from_slice(&w.to_le_bytes());b[14..16].copy_from_slice(&h.to_le_bytes());b[16]=32;b[17]=8;b[18..].fill(v);b}
+ #[test]fn cloning_checks_complete_tga_payload(){
+  let raw=tga(82,52,7);assert!(valid_copy_tga(&raw,82,52));assert!(!valid_copy_tga(&raw[..18],82,52));
+  let mut rle=tga(10,7,0);rle.truncate(18);rle[2]=10;rle.extend([128+69,1,2,3,255]);assert!(valid_copy_tga(&rle,10,7));rle[18]=255;assert!(!valid_copy_tga(&rle,10,7));
+ }
  #[test]fn flag_set_checks_native_dimensions_and_original_bytes(){
   let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
   let root=std::env::temp_dir().join(format!("hoi4-flags-{}-{stamp}",std::process::id()));

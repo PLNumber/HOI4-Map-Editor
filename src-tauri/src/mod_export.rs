@@ -713,7 +713,9 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>}
+#[derive(Deserialize)]
+struct NewCountryFlagTemplate{stem:String,original:Vec<Vec<u8>>}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
 struct NewCountryTransfer{id:u32,state_source:String,state_original:String,owner:String}
@@ -785,6 +787,19 @@ fn clone_technology_grants(raw:&str,known:&HashSet<String>)->Result<String,Strin
  }
  out.push_str("}\n");Ok(out)
 }
+fn clone_selected_ideas(raw:&str,selected:&[String],known:&HashSet<String>)->Result<String,String>{
+ if selected.is_empty()||selected.len()>200{return Err("Invalid idea selection size".into());}
+ let(start,end)=direct_plain_block(raw,"add_ideas")?.ok_or("Template has no unique direct idea block")?;
+ let body=&raw[start..end];let ts=crate::province_create::spans(body)?;
+ let mut available=HashSet::new();
+ for(a,b)in ts{let key=&body[a..b];if !reference_id(key)||!available.insert(key){return Err("Unsupported or duplicate template idea block".into());}}
+ let mut seen=HashSet::new();let mut out=String::from("add_ideas = {\n");
+ for key in selected{
+  if !reference_id(key)||!available.contains(key.as_str())||!known.contains(key)||!seen.insert(key){return Err(format!("Unknown, duplicate or ungranted template idea: {key}"));}
+  out.push_str(&format!("\t{key}\n"));
+ }
+ out.push_str("}\n");Ok(out)
+}
 fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<String,Vec<u8>>,String>{
  if r.tag.len()!=3||!r.tag.bytes().all(|b|b.is_ascii_uppercase())||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
  let hex=r.color.strip_prefix('#').ok_or("Invalid RGB")?;
@@ -817,13 +832,13 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  let elections=if settings.elections{"yes"}else{"no"};
  let election_frequency=if settings.elections{format!(" election_frequency = {}",settings.election_frequency)}else{String::new()};
  files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = {}\nset_convoys = {}\nset_stability = {}\nset_war_support = {}\nset_politics = {{ ruling_party = {ideology} elections_allowed = {elections}{election_frequency} }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital,settings.research_slots,settings.convoys,settings.stability,settings.war_support).into_bytes());
- if r.inherit_technologies{
+ if r.inherit_technologies||!r.inherit_ideas.is_empty(){
   let mut candidates=histories.iter().filter(|(name,_)|country_history_tag(name).as_deref()==Some(r.template.as_str()));
   let(_,raw)=candidates.next().ok_or("Missing template country history")?;
   if candidates.next().is_some(){return Err("Ambiguous template country history".into());}
-  let known=initial_reference_catalog(source,"set_technology")?;
-  let grants=clone_technology_grants(raw,&known)?;
-  files.get_mut(&format!("history/countries/{tag} - Editor.txt")).ok_or("Missing generated country history")?.extend_from_slice(grants.as_bytes());
+  let history=files.get_mut(&format!("history/countries/{tag} - Editor.txt")).ok_or("Missing generated country history")?;
+  if r.inherit_technologies{let known=initial_reference_catalog(source,"set_technology")?;let grants=clone_technology_grants(raw,&known)?;history.extend_from_slice(grants.as_bytes());}
+  if !r.inherit_ideas.is_empty(){let known=initial_reference_catalog(source,"add_ideas")?;let grants=clone_selected_ideas(raw,&r.inherit_ideas,&known)?;history.extend_from_slice(grants.as_bytes());}
  }
  let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
  let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
@@ -832,7 +847,11 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  for key in [tag.to_owned(),format!("{tag}_DEF"),format!("{tag}_{ideology}"),format!("{tag}_{ideology}_DEF")]{loc_body.push_str(&format!(" {key}:0 \"{}\"\n",r.name));}
  for key in [format!("{tag}_ADJ"),format!("{tag}_{ideology}_ADJ")]{loc_body.push_str(&format!(" {key}:0 \"{}\"\n",r.adjective));}
  files.insert(format!("localisation/english/editor_{tag}_l_english.yml"),loc_body.into_bytes());
- for (dir,w,h) in [("",82,52),("medium/",41,26),("small/",10,7)]{for stem in [tag.to_owned(),format!("{tag}_{ideology}")]{files.insert(format!("gfx/flags/{dir}{stem}.tga"),new_country_flag(w,h,rgb));}}
+ let cloned_flags=if let Some(f)=&r.flag_template{Some(crate::country_flags::clone_original_set(source,&r.template,&f.stem,&f.original)?)}else{None};
+ for (i,(dir,w,h)) in [("",82,52),("medium/",41,26),("small/",10,7)].into_iter().enumerate(){
+  let bytes=cloned_flags.as_ref().map(|set|set[i].clone()).unwrap_or_else(||new_country_flag(w,h,rgb));
+  for stem in [tag.to_owned(),format!("{tag}_{ideology}")]{files.insert(format!("gfx/flags/{dir}{stem}.tga"),bytes.clone());}
+ }
  for path in files.keys(){if fs::symlink_metadata(source.join(path)).is_ok(){return Err(format!("New file collides with source: {path}"));}}
  files.extend(state_outputs);
  Ok(files)
@@ -1181,6 +1200,13 @@ mod tests{
   assert!(clone_technology_grants(&raw.replace("tech_b=1","tech_a=1"),&known).is_err());
   assert!(clone_technology_grants(&raw.replace("tech_b=1","tech_b=0"),&known).is_err());
   assert!(clone_technology_grants(&format!("{raw}set_technology={{tech_a=1}}"),&known).is_err());
+ }
+ #[test]fn selective_idea_grants_only_copy_explicit_known_ids(){
+  let raw="add_ideas={ law_a spirit_b # note\n other }\nif={add_ideas={conditional}}\nrecruit_character=AAA_person";
+  let known=HashSet::from(["law_a".to_owned(),"spirit_b".to_owned(),"conditional".to_owned()]);
+  assert_eq!(clone_selected_ideas(raw,&["spirit_b".into()],&known).unwrap(),"add_ideas = {\n\tspirit_b\n}\n");
+  for selected in [vec!["conditional".into()],vec!["other".into()],vec!["law_a".into(),"law_a".into()]]{assert!(clone_selected_ideas(raw,&selected,&known).is_err());}
+  assert!(clone_selected_ideas("add_ideas={law_a = yes}",&["law_a".into()],&known).is_err());
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));
