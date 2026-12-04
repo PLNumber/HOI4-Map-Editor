@@ -240,3 +240,6 @@ Country selector (effective original/draft tags), separate scoped group/type tar
 
 ## I10-5e4a — direct AI/diplomacy attributes
 Nine observed scalar fields, optional new-group settings and existing direct replacements; yes/no flags and nonnegative tension coefficients, journal and native composition. No inferred AI exclusivity/defaults. Dynamic faction name localisation and country AI strategy modules separate. Engine verification pending.
+
+## I10-5e4b — dynamic faction name pools
+New-group names and append-only original quoted-key pools, English localisation generation, source/hash-equivalent baseline and collision checks, shared journal and draft deletion guard. Existing names remain unchanged; existing references displayed as keys. Engine selection, multilingual names, original reorder/removal and active factions deferred.
