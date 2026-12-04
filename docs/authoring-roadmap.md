@@ -228,3 +228,6 @@ R12: 11 observed/documented group yes/no rules, optional explicit fields for new
 
 ## I10-5e2 — ideology group numeric modifiers
 R12: 14 direct numeric keys, optional new-group values and original direct scalar replacements, raw engine units, shared journal and composed native export. Signed decimals up to 6 fractional digits and absolute 10000 (editor policy). Nested, missing and unknown keys preserved; faction/AI/hidden modifiers and engine verification pending.
+
+## I10-5e3a — custom ideology icon import
+R12: new draft group/type icons including subtype extensions, local PNG/JPEG/TGA import with aspect-preserving transparent 64x64 TGA output, generated spriteTypes GFX, full payload/target/path and conservative source sprite collision checks. Shared journal and reference guards. Existing sprite replacement, national variants, DDS and game rendering pending.
