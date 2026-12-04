@@ -42,6 +42,14 @@ fn scan_text(raw:&str,path:&str,report:&mut Report){
  let tag=report.tag.clone();
  tokens(raw,|token,line,column,quoted|{if matches_tag(token,&tag){let kind=if token==tag{if quoted{"quoted_token"}else{"bare_token"}}else{"identifier_part"};report.hit(path,Some(line),Some(column),kind,token);}},true);
 }
+// Only unquoted compound identifiers may be explicitly reviewed for retention.
+pub(crate) fn reviewable_identifiers(raw:&str,tag:&str)->BTreeMap<String,usize>{
+ let mut found=BTreeMap::new();
+ tokens(raw,|token,_,_,quoted|{
+  if !quoted&&token.len()<=160&&token.contains('_')&&matches_tag(token,tag)&&!token.eq_ignore_ascii_case(tag){*found.entry(token.to_owned()).or_default()+=1;}
+ },true);
+ found
+}
 pub(crate) fn remaining_reference_count(raw:&str,tag:&str)->usize{let mut n=0;tokens(raw,|token,_,_,_|{if matches_tag(token,tag){n+=1;}},true);n}
 fn text_file(path:&Path)->bool{path.extension().and_then(|s|s.to_str()).is_some_and(|s|matches!(s.to_ascii_lowercase().as_str(),"txt"|"yml"|"yaml"|"gfx"|"asset"|"gui"|"lua"|"csv"|"json"|"map"))}
 fn relative(root:&Path,path:&Path)->String{path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\',"/")}
@@ -108,6 +116,10 @@ mod tests{
   scan_text("owner=AAA # AAA\nname=\"AAA # AAA_DEF\"\nAAAA=x NOTAAA=x event=AAA.1\n# AAA\nfoo_AAA_bar=1\né AAA", "history/states/test.txt",&mut r);
   assert_eq!(r.counts["bare_token"],3);assert_eq!(r.counts["quoted_token"],1);assert_eq!(r.counts["identifier_part"],2);
   assert_eq!(r.total_hits,6);assert_eq!(r.hits.last().unwrap().line,Some(6));assert_eq!(r.hits.last().unwrap().column,Some(4));
+ }
+ #[test]fn reviewable_identifiers_exclude_bare_quoted_and_comments(){
+  let found=reviewable_identifiers("tag=AAA AAA_focus=1 name=\"AAA_focus\" # AAA_focus\nfoo=AAA_focus other=aaa_flag","AAA");
+  assert_eq!(found.get("AAA_focus"),Some(&2));assert_eq!(found.get("aaa_flag"),Some(&1));assert_eq!(found.len(),2);
  }
  #[test]fn classification_never_authorizes_rewrite(){
   assert_eq!(classify("path","AAA","AAA"),"path_review");
