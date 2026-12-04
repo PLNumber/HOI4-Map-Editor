@@ -640,7 +640,7 @@ fn prepare_ideology_modifier_edits(source:&Path,edits:&[IdeologyModifierEdit],fi
  }Ok(())
 }
 #[derive(Deserialize)]
-pub struct IdeologyIconDraft{domain:String,id:String,bytes:Vec<u8>}
+pub struct IdeologyIconDraft{domain:String,id:String,bytes:Vec<u8>,#[serde(default)] binding:Option<OriginalIconBinding>}
 fn ideology_icon_sprite(d:&IdeologyIconDraft)->Result<String,String>{
  if !draft_ideology_id(&d.id)||!matches!(d.domain.as_str(),"ideology"|"ideology_type"){return Err("Invalid ideology icon target".into());}
  Ok(format!("GFX_ideology_{}{}",d.id,if d.domain=="ideology"{"_group"}else{""}))
@@ -656,20 +656,87 @@ fn scan_icon_sprite_collisions(folder:&Path,source:&Path,names:&HashSet<String>,
   for token in raw.split(|c:char|!c.is_ascii_alphanumeric()&&c!='_'){if names.contains(&token.to_ascii_lowercase()){return Err("Existing ideology sprite collision".into());}}
  }Ok(())
 }
+#[derive(Clone,Deserialize,serde::Serialize,PartialEq,Eq)]
+struct OriginalIconBinding{path:String,texture:String,digest:String}
+#[derive(serde::Serialize)]
+pub struct OriginalIconTarget{domain:String,id:String,binding:OriginalIconBinding}
+struct OriginalIconSlot{target:OriginalIconTarget,start:usize,end:usize}
+fn icon_digest(raw:&str)->String{use sha2::{Digest,Sha256};let digest=Sha256::digest(raw.as_bytes());digest.iter().map(|b|format!("{b:02x}")).collect()}
+fn original_icon_names(source:&Path)->Result<BTreeMap<String,(String,String)>,String>{
+ let raws=flat_country_texts(source,"common/ideologies")?;let mut counts:BTreeMap<String,Vec<(String,String)>>=BTreeMap::new();
+ for raw in raws.values(){let Some((a,b))=direct_plain_block(raw,"ideologies")?else{continue};let root=&raw[a..b];for group in direct_child_blocks(root)?{
+  if draft_ideology_id(&group){counts.entry(format!("gfx_ideology_{group}_group")).or_default().push(("ideology".into(),group.clone()));}
+  let(a,b)=direct_plain_block(root,&group)?.ok_or("Missing ideology group")?;let body=&root[a..b];if let Some((a,b))=direct_plain_block(body,"types")?{for ty in direct_child_blocks(&body[a..b])?{if draft_ideology_id(&ty){counts.entry(format!("gfx_ideology_{ty}")).or_default().push(("ideology_type".into(),ty));}}}
+ }}
+ Ok(counts.into_iter().filter_map(|(k,mut v)|if v.len()==1{Some((k,v.pop().unwrap()))}else{None}).collect())
+}
+fn read_icon_gfx(source:&Path,folder:&Path,depth:usize,out:&mut BTreeMap<String,String>,bytes:&mut usize)->Result<(),String>{
+ if depth>16{return Err("Interface scan depth exceeded".into());}
+ for entry in fs::read_dir(folder).map_err(|e|e.to_string())?{let e=entry.map_err(|e|e.to_string())?;let p=e.path();let ty=e.file_type().map_err(|e|e.to_string())?;if ty.is_symlink(){return Err("Linked interface source unsupported".into());}
+  if ty.is_dir(){read_icon_gfx(source,&p,depth+1,out,bytes)?;continue;}
+  if !p.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("gfx")){continue;}
+  let size=e.metadata().map_err(|e|e.to_string())?.len();*bytes=bytes.saturating_add(size as usize);if out.len()>=10000||*bytes>128*1024*1024||size>16*1024*1024||!ty.is_file()||!fs::canonicalize(&p).map_err(|e|e.to_string())?.starts_with(source){return Err("Invalid or excessive GFX sources".into());}
+  let relative=p.strip_prefix(source).map_err(|_|"Invalid GFX path")?.to_str().ok_or("Invalid GFX filename")?.replace('\\',"/");out.insert(relative,fs::read_to_string(p).map_err(|_|"Unsupported GFX text encoding")?);
+ }Ok(())
+}
+fn safe_original_icon_texture(source:&Path,path:&str)->bool{
+ if !path.starts_with("gfx/")||path.split('/').any(|p|p.is_empty()||p=="."||p==".."||!p.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b' '|b'-')))||!path.rsplit('.').next().is_some_and(|e|matches!(e.to_ascii_lowercase().as_str(),"dds"|"png"|"tga")){return false;}
+ let p=source.join(path);fs::symlink_metadata(&p).is_ok_and(|m|m.is_file()&&!m.file_type().is_symlink())&&fs::canonicalize(p).is_ok_and(|p|p.starts_with(source))
+}
+fn original_icon_slots(source:&Path)->Result<(BTreeMap<String,String>,BTreeMap<String,OriginalIconSlot>),String>{
+ let names=original_icon_names(source)?;let folder=source.join("interface");let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;if !canonical.starts_with(source)||fs::symlink_metadata(&folder).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid interface source".into());}
+ let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
+ let mut occurrences:BTreeMap<String,usize>=BTreeMap::new();let mut slots=BTreeMap::new();
+ for (path,raw) in &raws{
+  let ts=crate::province_create::spans(raw)?;let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0usize;let mut root=false;let mut digest=None;
+  for(i,&(a,b))in ts.iter().enumerate(){let value=&raw[a..b];let key=value.trim_matches('"').to_ascii_lowercase();if names.contains_key(&key){*occurrences.entry(key.clone()).or_default()+=1;}
+   match value{"{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},"}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX script")?;if depth==0{root=false;}},
+    "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")&&tok(i+9)==Some("}")&&tok(i+4)==Some("=")&&tok(i+7)==Some("=")=>{
+     let (name_index,texture_index)=match(tok(i+3),tok(i+6)){(Some("name"),Some(t)) if t.eq_ignore_ascii_case("texturefile")=>(i+5,i+8),(Some(t),Some("name")) if t.eq_ignore_ascii_case("texturefile")=>(i+8,i+5),_=>continue};
+     let Some(name)=tok(name_index).and_then(|s|s.strip_prefix('"')).and_then(|s|s.strip_suffix('"'))else{continue};let key=name.to_ascii_lowercase();let Some((domain,id))=names.get(&key)else{continue};
+     let expected=format!("GFX_ideology_{}{}",id,if domain=="ideology"{"_group"}else{""});if name!=expected{continue;}
+     let Some(texture)=tok(texture_index).and_then(|s|s.strip_prefix('"')).and_then(|s|s.strip_suffix('"'))else{continue};if !safe_original_icon_texture(source,texture){continue;}
+     let (start,end)=ts[texture_index];let hash=digest.get_or_insert_with(||icon_digest(raw)).clone();
+     slots.insert(key,OriginalIconSlot{target:OriginalIconTarget{domain:domain.clone(),id:id.clone(),binding:OriginalIconBinding{path:path.clone(),texture:texture.into(),digest:hash}},start,end});
+    },_=>{}
+   }
+  }if depth!=0{return Err("Unbalanced GFX script".into());}
+ }
+ slots.retain(|key,_|occurrences.get(key)==Some(&1));Ok((raws,slots))
+}
+#[tauri::command]
+pub async fn list_original_ideology_icons()->Result<Vec<OriginalIconTarget>,String>{
+ tauri::async_runtime::spawn_blocking(||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(|e|e.to_string())?;Ok(original_icon_slots(&source)?.1.into_values().map(|s|s.target).collect())}).await.map_err(|e|e.to_string())?
+}
+fn prepare_original_icon_edits(source:&Path,icons:&[IdeologyIconDraft],files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
+ if !icons.iter().any(|e|e.binding.is_some()){return Ok(());}
+ let (raws,slots)=original_icon_slots(source)?;let mut patches:BTreeMap<String,Vec<(usize,usize,String)>>=BTreeMap::new();let mut output=BTreeMap::new();let mut seen=HashSet::new();
+ for e in icons.iter().filter(|e|e.binding.is_some()){
+  let sprite=ideology_icon_sprite(e)?;if !seen.insert(sprite.to_ascii_lowercase())||!crate::country_flags::native_tga(&e.bytes,64,64){return Err("Invalid or duplicate original icon".into());}
+  let slot=slots.get(&sprite.to_ascii_lowercase()).ok_or("Original ideology sprite missing or ambiguous")?;
+  if slot.target.domain!=e.domain||slot.target.id!=e.id||e.binding.as_ref()!=Some(&slot.target.binding){return Err("Original ideology sprite changed since loading".into());}
+  let relative=format!("gfx/interface/ideologies/editor_{}.tga",sprite.strip_prefix("GFX_ideology_").ok_or("Invalid sprite name")?);
+  if fs::symlink_metadata(source.join(&relative)).is_ok()||files.contains_key(&relative)||output.contains_key(&relative){return Err("Ideology texture output collision".into());}
+  output.insert(relative.clone(),e.bytes.clone());patches.entry(slot.target.binding.path.clone()).or_default().push((slot.start,slot.end,format!("\"{relative}\"")));
+ }
+ for (path,mut edits) in patches{if files.contains_key(&path){return Err("GFX output collision".into());}let mut raw=raws.get(&path).ok_or("Missing original GFX source")?.clone();edits.sort_by_key(|e|std::cmp::Reverse(e.0));for(a,b,value)in edits{raw.replace_range(a..b,&value);}output.insert(path,raw.into_bytes());}
+ files.extend(output);Ok(())
+}
 fn prepare_ideology_icons(source:&Path,icons:&[IdeologyIconDraft],drafts:&[IdeologyDraft],extensions:&[IdeologyTypeExtension],files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if icons.is_empty(){return Ok(());}if icons.len()>200{return Err("Too many ideology icons".into());}
  let mut names=HashSet::new();let mut output=BTreeMap::new();let mut gfx=String::from("spriteTypes = {\n");
- for d in icons{
+ for d in icons.iter().filter(|d|d.binding.is_none()){
   let valid_target=if d.domain=="ideology"{drafts.iter().any(|x|x.id==d.id)}else{drafts.iter().any(|x|x.types.iter().any(|t|t.id==d.id))||extensions.iter().any(|e|e.kind.id==d.id)};
   let sprite=ideology_icon_sprite(d)?;if !valid_target||!names.insert(sprite.to_ascii_lowercase())||!crate::country_flags::native_tga(&d.bytes,64,64){return Err("Invalid or colliding ideology icon".into());}
   let relative=format!("gfx/interface/ideologies/editor_{}.tga",sprite.strip_prefix("GFX_ideology_").ok_or("Invalid sprite name")?);
   if fs::symlink_metadata(source.join(&relative)).is_ok()||files.contains_key(&relative)||output.contains_key(&relative){return Err("Ideology texture path collision".into());}
   gfx.push_str(&format!(" spriteType = {{\n  name = \"{sprite}\"\n  texturefile = \"{relative}\"\n }}\n"));output.insert(relative,d.bytes.clone());
  }
+ if names.is_empty(){return prepare_original_icon_edits(source,icons,files);}
  let interface=source.join("interface");let canonical=fs::canonicalize(&interface).map_err(|e|e.to_string())?;if !canonical.starts_with(source)||fs::symlink_metadata(&interface).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid interface source".into());}
  scan_icon_sprite_collisions(&canonical,source,&names,&mut 0,0)?;
  gfx.push_str("}\n");let path="interface/zz_editor_ideology_icons.gfx".to_owned();if fs::symlink_metadata(source.join(&path)).is_ok()||files.contains_key(&path){return Err("Ideology sprite file collision".into());}
- output.insert(path,gfx.into_bytes());files.extend(output);Ok(())
+ output.insert(path,gfx.into_bytes());files.extend(output);prepare_original_icon_edits(source,icons,files)
 }
 fn election_date_valid(value:&str)->bool{
  let s=if value.starts_with('"'){match value.strip_prefix('"').and_then(|s|s.strip_suffix('"')){Some(s)=>s,None=>return false}}else{value};
@@ -1605,11 +1672,25 @@ mod tests{
   let no_core=new_country_state(raw,12,"AAA","XYZ",true,false,false).unwrap();assert!(no_core.contains("owner=XYZ"));assert!(!no_core.contains("add_core_of = XYZ"));
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
  }
+ #[test]fn original_icon_retargets_only_selected_sprite(){
+  let root=std::env::temp_dir().join(format!("hoi4-original-icon-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("interface")).unwrap();fs::create_dir_all(root.join("common/ideologies")).unwrap();fs::create_dir_all(root.join("gfx/interface/ideologies")).unwrap();
+  fs::write(root.join("common/ideologies/base.txt"),"ideologies={custom={types={other={}}}}").unwrap();
+  let texture="gfx/interface/ideologies/shared.dds";fs::write(root.join(texture),b"synthetic texture").unwrap();
+  let raw=format!("\u{feff}spriteTypes = {{\r\n spriteType = {{ name = \"GFX_ideology_custom_group\" # keep\r\n texturefile = \"{texture}\" }}\r\n spriteType = {{ name = \"GFX_ideology_other\" texturefile = \"{texture}\" }}\r\n}}");
+  fs::write(root.join("interface/base.gfx"),&raw).unwrap();let root=fs::canonicalize(root).unwrap();
+  let (_,slots)=original_icon_slots(&root).unwrap();assert_eq!(slots.len(),2);let binding=slots["gfx_ideology_custom_group"].target.binding.clone();
+  let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
+  let icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom".into(),bytes,binding:Some(binding)};
+  let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&mut files).unwrap();assert_eq!(files.len(),2);
+  assert_eq!(String::from_utf8_lossy(&files["interface/base.gfx"]),raw.replacen(texture,"gfx/interface/ideologies/editor_custom_group.tga",1));assert_eq!(fs::read_to_string(root.join("interface/base.gfx")).unwrap(),raw);
+  fs::write(root.join("interface/base.gfx"),format!("{raw}\r\n# changed")).unwrap();assert!(prepare_ideology_icons(&root,&[icon],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn ideology_icons_validate_target_texture_and_sprite_collision(){
   let root=std::env::temp_dir().join(format!("hoi4-ideology-icon-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("interface")).unwrap();let root=fs::canonicalize(root).unwrap();
   let d=IdeologyDraft{id:"custom_group".into(),name:"Custom".into(),description:"Description".into(),color:"#123456".into(),rules:vec![],modifiers:vec![],types:vec![IdeologyTypeDraft{id:"custom_type".into(),name:"Type".into(),description:"Description".into()}]};
   let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
-  let mut icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom_group".into(),bytes};
+  let mut icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom_group".into(),bytes,binding:None};
   let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&mut files).unwrap();assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["interface/zz_editor_ideology_icons.gfx"]).contains("GFX_ideology_custom_group_group"));
   fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=\"GFX_ideology_custom_group_group\"}}").unwrap();assert!(prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&mut BTreeMap::new()).is_err());
   icon.domain="ideology_type".into();icon.id="custom_type".into();icon.bytes.pop();assert!(prepare_ideology_icons(&root,&[icon],&[d],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
