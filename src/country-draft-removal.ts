@@ -1,7 +1,8 @@
+import {validNewCountryTag} from './country-tag-policy.ts';
 import type {EditReplacement} from './edit-transaction.ts';
 type DraftIdentity={plan:{request:{tag:string}}};
 export function draftRemoval<T extends DraftIdentity>(current:T|undefined,tag:string,available:boolean):EditReplacement<T|undefined>{
- if(!available||!current||!(/^[A-Z]{3}$/).test(tag)||current.plan.request.tag!==tag)throw Error('New country draft is unavailable or selection is stale');
+ if(!available||!current||!validNewCountryTag(tag)||current.plan.request.tag!==tag)throw Error('New country draft is unavailable or selection is stale');
  return {id:1,before:current,after:undefined};
 }
 type Transfer<T>={before:T;after:T};

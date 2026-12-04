@@ -7,3 +7,6 @@ export function registrationKind(raw:string,nodes:readonly ScriptNode[]=parseScr
  const marker=markers[0];
  return markers.length===1&&nodes[0]===marker&&marker.operator==='='&&!marker.children&&raw.slice(marker.valueStart,marker.valueEnd)==='yes'?'dynamic':'unresolved';
 }
+
+// Editor policy: keep the observed Dnn dynamic pool reserved, even if a slot is absent.
+export function validNewCountryTag(tag:string):boolean{return /^[A-Z][A-Z0-9]{2}$/.test(tag)&&!/^D[0-9]{2}$/.test(tag);}

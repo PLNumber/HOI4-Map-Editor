@@ -1,10 +1,11 @@
+import {validNewCountryTag} from './country-tag-policy.ts';
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
 export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
- if(!/^[A-Z]{3}$/.test(input.tag)||tags.some(t=>t.toUpperCase()===input.tag))throw Error('Choose an unused three-letter uppercase tag');
+ if(!validNewCountryTag(input.tag)||tags.some(t=>t.toUpperCase()===input.tag))throw Error('Choose an unused three-character uppercase alphanumeric tag starting with a letter; D00–D99 are reserved by editor policy');
  if(!validCreationName(input.name)||!validCreationName(input.adjective))throw Error('Use plain nonempty name and adjective');
  if(!/^#[0-9a-fA-F]{6}$/.test(input.color))throw Error('Invalid RGB color');
  if(!Number.isSafeInteger(input.capital)||input.capital<=0||state?.id!==input.capital||state.lossy||!state.owner||!tags.includes(state.owner))throw Error('Choose an existing owned, lossless state');
@@ -36,7 +37,7 @@ export function creationTransfers(r:CountryCreateRequest):CreationTransfer[]{
 export type CountryCreatePlan={request:CountryCreateRequest;texts:Record<string,string>};
 export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/country_tags/zz_editor_'+r.tag+'.txt',definition:'common/countries/Editor_'+r.tag+'.txt',history:'history/countries/'+r.tag+' - Editor.txt',localisation:'localisation/english/editor_'+r.tag+'_l_english.yml'};}
 export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
- if(!/^[A-Z]{3}$/.test(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
+ if(!validNewCountryTag(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
  const transfers=creationTransfers(request);if(request.settings)validateCountrySettings(request.settings);
  validateCloneOptions(request);
  const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource),...(request.cloneCharacters?.length?[characterClonePath(request.tag)]:[]),...(request.cloneLandOob?[landOobClonePath(request.tag)]:[])];
@@ -77,11 +78,11 @@ export function validateCloneOptions(input:CountryCreate):void{
  }
 }
 export function characterCloneId(tag:string,key:string):string{
- if(!/^[A-Z]{3}$/.test(tag)||typeof key!=='string'||!/^[A-Za-z0-9_]{1,117}$/.test(key))throw Error('Invalid character clone identity');
+ if(!validNewCountryTag(tag)||typeof key!=='string'||!/^[A-Za-z0-9_]{1,117}$/.test(key))throw Error('Invalid character clone identity');
  return tag+'_editor_'+key;
 }
 export function characterClonePath(tag:string):string{
- if(!/^[A-Z]{3}$/.test(tag))throw Error('Invalid character clone tag');
+ if(!validNewCountryTag(tag))throw Error('Invalid character clone tag');
  return 'common/characters/zz_editor_'+tag+'.txt';
 }
 export type LandOobClone={stem:string;destination:number|null};
@@ -90,7 +91,7 @@ export function validateLandOobClone(template:string,choice:LandOobClone):void{
  if(choice.destination!==null&&(!Number.isSafeInteger(choice.destination)||choice.destination<=0||choice.destination>2147483647))throw Error('Choose a positive destination province or templates only');
 }
 export function landOobClonePath(tag:string):string{
- if(!/^[A-Z]{3}$/.test(tag))throw Error('Invalid OOB clone tag');
+ if(!validNewCountryTag(tag))throw Error('Invalid OOB clone tag');
  return 'history/units/'+tag+'_editor_land.txt';
 }
 export function landOobCandidates(template:string,paths:readonly string[]):string[]{

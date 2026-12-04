@@ -1,5 +1,6 @@
+import {validNewCountryTag} from './country-tag-policy.ts';
 import type {DependencyReport} from './country-dependency-report.ts';
-export function validRenameTag(tag:string):boolean{return /^[A-Z]{3}$/.test(tag);}
+export function validRenameTag(tag:string):boolean{return validNewCountryTag(tag);}
 export function draftTagTransition(before:string|undefined,after:string|undefined,occupied:readonly string[]){
  if(!before&&!after||before!==undefined&&!validRenameTag(before)||after!==undefined&&!validRenameTag(after))throw Error('Invalid draft country identity');
  const changed=before!==after;

@@ -57,7 +57,7 @@ fn flat_paths(root:&Path,dir:&str)->Result<Vec<String>,String>{
  }
  result.sort();Ok(result)
 }
-fn valid_pair(old:&str,new:&str)->bool{old!=new&&old.len()==3&&old.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit())&&new.len()==3&&new.bytes().all(|b|b.is_ascii_uppercase())}
+fn valid_pair(old:&str,new:&str)->bool{old!=new&&old.len()==3&&old.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit())&&crate::mod_export::valid_new_country_tag(new)}
 fn rename_key(raw:&str,old:&str,new:&str)->Result<String,String>{
  let ts=crate::province_create::spans(raw)?;let mut depth=0usize;let mut found=None;
  for(i,&(a,b))in ts.iter().enumerate(){
@@ -149,7 +149,9 @@ fn prepare_reviewed(root:&Path,old:&str,new:&str,retained:&[String])->Result<Pla
  let mut registration=None;
  for rel in tag_paths{
   let raw=read_text(root,&rel)?;
+  let dynamic=crate::mod_export::dynamic_country_registration(&raw)?;
   if let Some((a,b))=country_scalar_span(&raw,old)?{
+   if dynamic{return Err("Dynamic country registration cannot be renamed".into());}
    if registration.is_some(){return Err("Duplicate original country tag".into());}
    let value=&raw[a..b];let relative=value.strip_prefix('"').and_then(|v|v.strip_suffix('"')).ok_or("Unsupported country definition path")?;
    if !relative.starts_with("countries/"){return Err("Invalid country definition path".into());}

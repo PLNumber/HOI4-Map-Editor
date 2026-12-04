@@ -213,6 +213,22 @@ pub(crate) fn country_scalar_span(raw:&str,key:&str)->Result<Option<(usize,usize
  Ok(found)
 }
 fn valid_country_tag(tag:&str)->bool{tag.len()==3&&tag.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit())}
+// Conservative new-identity policy: ordinary tags may contain digits, but do not allocate the observed Dnn pool.
+pub(crate) fn valid_new_country_tag(tag:&str)->bool{
+ let b=tag.as_bytes();valid_country_tag(tag)&&b[0].is_ascii_uppercase()&&!(b[0]==b'D'&&b[1].is_ascii_digit()&&b[2].is_ascii_digit())
+}
+pub(crate) fn dynamic_country_registration(raw:&str)->Result<bool,String>{
+ let Some((a,b))=country_scalar_span(raw,"dynamic_tags")? else{return Ok(false);};
+ let spans=crate::province_create::spans(raw)?;
+ if spans.first().map(|&(x,y)|&raw[x..y])!=Some("dynamic_tags")||&raw[a..b]!="yes"{return Err("Unsupported dynamic_tags marker".into());}
+ Ok(true)
+}
+#[cfg(test)]
+mod tag_policy_tests{
+ use super::*;
+ #[test] fn ordinary_numeric_policy(){for t in ["AAA","PD2","G01","AB9"]{assert!(valid_new_country_tag(t));}for t in ["D00","D99","1AB","123","ab1","A/B","A","ABCD",""]{assert!(!valid_new_country_tag(t));}}
+ #[test] fn dynamic_marker_validation(){assert_eq!(dynamic_country_registration("# dynamic_tags=yes\nAAA=\"countries/A.txt\"").unwrap(),false);assert_eq!(dynamic_country_registration("\u{feff}# header\r\ndynamic_tags=yes\r\nD01=\"countries/A.txt\"").unwrap(),true);for raw in ["dynamic_tags=no","dynamic_tags=yes dynamic_tags=yes","AAA=\"countries/A.txt\" dynamic_tags=yes","dynamic_tags={yes}"]{assert!(dynamic_country_registration(raw).is_err());}}
+}
 pub(crate) fn country_history_tag(name:&str)->Option<String>{
  let stem=Path::new(name).file_stem()?.to_str()?;
  let tag=stem.get(..3)?.to_ascii_uppercase();
@@ -845,7 +861,7 @@ fn clone_role(raw:&str,role:&str)->Result<(),String>{
  Ok(())
 }
 fn clone_character_id(tag:&str,key:&str)->Result<String,String>{
- if tag.len()!=3||!tag.bytes().all(|b|b.is_ascii_uppercase())||key.is_empty()||key.len()>117||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid character clone identity".into());}
+ if !valid_new_country_tag(tag)||key.is_empty()||key.len()>117||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid character clone identity".into());}
  Ok(format!("{tag}_editor_{key}"))
 }
 fn clone_character_definition(key:&str,body:&str,new_id:&str)->Result<String,String>{
@@ -883,11 +899,12 @@ fn clone_selected_characters(source:&Path,template_history:&str,histories:&BTree
  out.push_str("}\n");Ok((out,grants))
 }
 fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<String,Vec<u8>>,String>{
- if r.tag.len()!=3||!r.tag.bytes().all(|b|b.is_ascii_uppercase())||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
+ if !valid_new_country_tag(&r.tag)||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
  let hex=r.color.strip_prefix('#').ok_or("Invalid RGB")?;
  if hex.len()!=6||!hex.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid RGB".into());}
  let rgb=[u8::from_str_radix(&hex[0..2],16).map_err(|_|"Invalid RGB")?,u8::from_str_radix(&hex[2..4],16).map_err(|_|"Invalid RGB")?,u8::from_str_radix(&hex[4..6],16).map_err(|_|"Invalid RGB")?];
  let tags=flat_country_texts(source,"common/country_tags")?;
+ for raw in tags.values(){if dynamic_country_registration(raw)?&&country_scalar_span(raw,&r.template)?.is_some(){return Err("Dynamic tag cannot be a country creation template".into());}}
  let histories=flat_country_texts(source,"history/countries")?;
  let states=flat_country_texts(source,"history/states")?;
  for raw in tags.values().chain(histories.values()).chain(states.values()){if new_country_tag_exists(raw,&r.tag)?{return Err("New tag already appears in original sources".into());}}

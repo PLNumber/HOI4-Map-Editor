@@ -74,7 +74,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const creationLegend=document.createElement('legend');creationLegend.textContent=options.label('Create country (session draft)');
  const creationForm=document.createElement('form');const creationNote=document.createElement('p');creationNote.setAttribute('role','status');
  function creationInput(text:string,type:string){const label=document.createElement('label');label.style.display='block';label.textContent=options.label(text)+' ';const input=document.createElement('input');input.type=type;input.required=true;label.append(input);creationForm.append(label);return input;}
- const newTag=creationInput('New country tag','text');newTag.maxLength=3;
+ const newTag=creationInput('New country tag','text');newTag.maxLength=3;newTag.title=options.label('New tag policy: three uppercase letters/digits, first a letter, D00–D99 reserved');
  const newName=creationInput('Country name','text');newName.maxLength=100;
  const newAdjective=creationInput('Country adjective','text');newAdjective.maxLength=100;
  const newColor=creationInput('Country color','color');newColor.value='#527ca0';
@@ -224,7 +224,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  renameButton.addEventListener('click',async()=>{
   const source=dependencyTag,target=renameTag.value.trim();
   if(!source||dependencyBusy)return;
-  if(!validRenameTag(target)||source===target){renameResult.textContent=options.label('Choose a different three-letter uppercase tag');return;}
+  if(!validRenameTag(target)||source===target){renameResult.textContent=options.label('Choose a different valid three-character tag');return;}
   if(entries.some(e=>e.tag===target)){renameResult.textContent=options.label('Target country tag already exists');return;}
   const id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();renameResult.textContent=options.label('Scanning both country tags…');
   try{
