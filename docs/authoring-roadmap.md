@@ -195,3 +195,6 @@ Session map with stable numeric journal slots; explicit draft selection for rena
 
 ## R10 / I10-3b — shared state political edits
 See [R10](research/10-shared-state-country-authoring.md). Compose disjoint tag-specific core/claim additions on one original state file; allow one ownership transfer, protect other declared capitals. Native revalidates individual plans and composed output. Recompute projected states on journal changes. CI pending; actual game and GUI verification still required. Next I10-4 initial history and language expansion.
+
+## R11 / I10-4a — initial politics for newly created countries
+See [R11](research/11-country-initial-politics.md). Add explicit custom-group popularity distribution, exact 100% validation, optional last election date, observed ideology ID list and supported template copy. Old default remains. Native export independently validates source catalog and date. Existing political history editor unchanged. CI pending; direct grants and multilingual creation follow.

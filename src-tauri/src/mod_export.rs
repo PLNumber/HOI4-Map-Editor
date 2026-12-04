@@ -729,7 +729,7 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,#[serde(default)]dormant:bool,template:String,#[serde(default)]cultures:Option<NewCountryCultures>,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]core_ids:Option<Vec<u32>>,#[serde(default)]claim_ids:Vec<u32>,#[serde(default)]political_states:Vec<NewCountryTransfer>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,#[serde(default)]dormant:bool,template:String,#[serde(default)]cultures:Option<NewCountryCultures>,ideology:String,#[serde(default)]popularity:Option<String>,#[serde(default)]last_election:Option<String>,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]core_ids:Option<Vec<u32>>,#[serde(default)]claim_ids:Vec<u32>,#[serde(default)]political_states:Vec<NewCountryTransfer>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
 struct NewCountryCultures{graphical_culture:String,graphical_culture2d:String}
@@ -971,7 +971,9 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
   if r.cultures.is_some(){return Err("Explicit cultures require independent country creation".into());}
   template_cultures(source,&tags,&r.template)?
  };
- if !ideology_groups(source)?.contains(&r.ideology){return Err("Unknown or ambiguous ruling ideology".into());}
+ let known_ideologies=ideology_groups(source)?;if !known_ideologies.contains(&r.ideology){return Err("Unknown or ambiguous ruling ideology".into());}
+ let popularity=match &r.popularity{Some(value)=>popularity_values(value,&known_ideologies)?.into_iter().map(|(k,v)|format!("{k} = {v}")).collect::<Vec<_>>().join(" "),None=>format!("{} = 100",r.ideology)};
+ let last_election=match &r.last_election{Some(value) if value.bytes().all(|b|b.is_ascii_digit()||b==b'.')&&election_date_valid(value)=>format!(" last_election = \"{value}\""),Some(_)=>return Err("Invalid last election date".into()),None=>String::new()};
  // Conservatively reject any explicit capital reference to the transferred state, even in a conditional or date.
  for raw in histories.values(){let ts=crate::province_create::spans(raw)?;for group in ts.windows(3){if &raw[group[0].0..group[0].1]=="capital"&&&raw[group[1].0..group[1].1]=="="&&raw[group[2].0..group[2].1].parse::<u32>().is_ok_and(|id|territory.contains(&id)){return Err("State is an existing declared capital".into());}}}
  let mut ids:BTreeMap<u32,usize>=BTreeMap::new();
@@ -985,7 +987,7 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  files.insert(format!("common/countries/{definition}"),format!("graphical_culture = {culture}\ngraphical_culture_2d = {culture2d}\ncolor = rgb {{ {} {} {} }}\n",rgb[0],rgb[1],rgb[2]).into_bytes());
  let elections=if settings.elections{"yes"}else{"no"};
  let election_frequency=if settings.elections{format!(" election_frequency = {}",settings.election_frequency)}else{String::new()};
- files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = {}\nset_convoys = {}\nset_stability = {}\nset_war_support = {}\nset_politics = {{ ruling_party = {ideology} elections_allowed = {elections}{election_frequency} }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital,settings.research_slots,settings.convoys,settings.stability,settings.war_support).into_bytes());
+ files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = {}\nset_convoys = {}\nset_stability = {}\nset_war_support = {}\nset_politics = {{ ruling_party = {ideology} elections_allowed = {elections}{election_frequency}{last_election} }}\nset_popularities = {{ {popularity} }}\n",r.capital,settings.research_slots,settings.convoys,settings.stability,settings.war_support).into_bytes());
  if r.inherit_technologies||!r.inherit_ideas.is_empty()||!r.clone_characters.is_empty(){
   let mut candidates=histories.iter().filter(|(name,_)|country_history_tag(name).as_deref()==Some(r.template.as_str()));
   let(_,raw)=candidates.next().ok_or("Missing template country history")?;

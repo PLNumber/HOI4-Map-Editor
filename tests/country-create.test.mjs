@@ -51,3 +51,12 @@ test('independent core and claim plans preserve distinct ownership-transfer sour
  assert.deepEqual(creationTransfers(r),[]);assert.deepEqual(creationStateEdits(r),[extra]);assert.deepEqual(validateCreationTexts(r,output).texts,output);assert.throws(()=>validateCreationTexts(r,identity));assert.throws(()=>creationStateEdits({...r,politicalStates:[]}));assert.throws(()=>creationStateEdits({...r,coreIds:[13,13]}));assert.throws(()=>validatePoliticalIds([0]));
  assert.deepEqual(creationStateEdits({...request,coreIds:[],claimIds:[]}),creationTransfers(request));
 });
+
+import {validateCreationPolitics} from '../src/country-create.ts';
+test('new country popularity and election date are optional, validated independently of ruling group',()=>{
+ const base={ideology:'custom'};
+ assert.doesNotThrow(()=>validateCreationPolitics(base));
+ assert.doesNotThrow(()=>validateCreationPolitics({...base,popularity:'custom=27.5,other=72.5',lastElection:'1936.2.29'},new Set(['custom','other'])));
+ for(const popularity of ['custom=99','custom=101','custom=50,custom=50','custom=50,other=50\nfoo=1','custom=50,missing=50'])assert.throws(()=>validateCreationPolitics({...base,popularity},new Set(['custom','other'])));
+ for(const lastElection of ['1935.2.29','1936.13.1','1936.1.1\n','"1936.1.1"'])assert.throws(()=>validateCreationPolitics({...base,lastElection}));
+});

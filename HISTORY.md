@@ -367,3 +367,6 @@
 
 ## R10 / I10-3b — shared state political edits (2026-12-04)
 - Cross-checked wiki preserved copy and community effect documentation against three TFR reference state files. Added shared political state grouping, stable composition order, native revalidation, and session projection recomposition on undo/reconfigure. One ownership transfer maximum per state; no independent edit of reserved state files. Synthetic tests authored; CI pending. Previous I10-3a frontend/native/Windows package CI passed. No Windows GUI or engine tests performed.
+
+## R11 / I10-4a — new country initial politics (2026-12-04)
+- Compared preserved wiki/effect documentation with TFR CAL and USB initial history. Added optional explicit ideology popularity (exact 100%), last election date and source-derived ideology catalog loading to new country form; reused native validators and preserved default behavior. Supported template copy includes valid direct date and popularity. Model tests added; existing Rust validators reused; CI pending. I10-3b frontend and Rust passed at last check; Windows packaging was running. Actual game and GUI validation pending.

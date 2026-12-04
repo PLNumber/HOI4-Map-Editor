@@ -1,8 +1,9 @@
+import {popularityEntries,validPopularity,validElectionDate} from './country-popularity.ts';
 import {validNewCountryTag} from './country-tag-policy.ts';
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
 export type CreationCultures={graphicalCulture:string;graphicalCulture2d:string};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;dormant?:boolean;template:string;cultures?:CreationCultures;ideology:string;stateIds?:number[];coreIds?:number[];claimIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;dormant?:boolean;template:string;cultures?:CreationCultures;ideology:string;popularity?:string;lastElection?:string;stateIds?:number[];coreIds?:number[];claimIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -17,8 +18,12 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  else if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
  validatePoliticalIds(input.coreIds??[]);validatePoliticalIds(input.claimIds??[]);
  if(input.settings)validateCountrySettings(input.settings);
- validateCloneOptions(input);
+ validateCloneOptions(input);validateCreationPolitics(input);
  return {...input,color:input.color.toLowerCase()};
+}
+export function validateCreationPolitics(input:CountryCreate,known?:ReadonlySet<string>):void{
+ if(input.popularity!==undefined){if(typeof input.popularity!=='string')throw Error('Invalid popularity allocation');const entries=popularityEntries(input.popularity);if(!validPopularity(input.popularity,known??new Set(entries.map(e=>e.key))))throw Error('Popularity must total exactly 100 percent with unique ideology IDs');}
+ if(input.lastElection!==undefined&&(typeof input.lastElection!=='string'||!/^[0-9.]+$/.test(input.lastElection)||!validElectionDate(input.lastElection)))throw Error('Invalid last election date (year.month.day)');
 }
 export function validatePoliticalIds(ids:readonly number[]):number[]{
  if(!Array.isArray(ids)||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0||id>2147483647))throw Error('Choose up to 100 unique positive state IDs');
@@ -56,7 +61,7 @@ export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/co
 export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
  if(!validNewCountryTag(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
  const transfers=creationStateEdits(request);if(request.settings)validateCountrySettings(request.settings);
- validateCreationCultures(request);validateCloneOptions(request);
+ validateCreationCultures(request);validateCloneOptions(request);validateCreationPolitics(request);
  const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource),...(request.cloneCharacters?.length?[characterClonePath(request.tag)]:[]),...(request.cloneLandOob?[landOobClonePath(request.tag)]:[])];
  if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
  const records=texts as Record<string,unknown>,copy:Record<string,string>={};
