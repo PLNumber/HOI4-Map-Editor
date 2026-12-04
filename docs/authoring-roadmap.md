@@ -246,3 +246,6 @@ New-group names and append-only original quoted-key pools, English localisation 
 
 ## I10-6a — character catalog and identity registry
 See [R13 character authoring](research/13-character-authoring.md). Read-only source and country-draft character definitions, role multiplicity, portrait/name references, unknown fields and direct initial recruitment references; filter/pagination, duplicate identity and partial-source diagnostics. Add leader-trait source inventory roots. Next I10-6b independent character drafts with native export and effective recruitment catalog. Trait authoring and full role/conditional editors separate.
+
+## I10-6b — independent named character drafts
+Create/remove and rename draft display names, reserved generated English keys, source/draft registry integration, journal, native character/history/localisation collision checks and separate native files. Existing names and role/recruitment editing deferred. Next I10-6c leader role and subtype linkage. No automatic country ownership; initial recruitment separate.
