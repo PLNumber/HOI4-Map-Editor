@@ -713,7 +713,7 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>}
 #[derive(Deserialize)]
 struct NewCountryFlagTemplate{stem:String,original:Vec<Vec<u8>>}
 #[derive(Deserialize)]
@@ -800,6 +800,86 @@ fn clone_selected_ideas(raw:&str,selected:&[String],known:&HashSet<String>)->Res
  }
  out.push_str("}\n");Ok(out)
 }
+// Only plain, explicitly supported character definitions can be independently cloned.
+fn clone_fields(raw:&str)->Result<Vec<(&str,&str,bool)>,String>{
+ let ts=crate::province_create::spans(raw)?;let mut out=Vec::new();let mut i=0;
+ while i<ts.len(){
+  let(a,b)=ts[i];let key=&raw[a..b];if !reference_id(key)||i+2>=ts.len()||&raw[ts[i+1].0..ts[i+1].1]!="="{return Err("Unsupported character field".into());}
+  let(a,b)=ts[i+2];let value=&raw[a..b];
+  if value=="{"{let mut depth=1usize;let mut j=i+3;while j<ts.len(){match &raw[ts[j].0..ts[j].1]{"{"=>depth+=1,"}"=>depth-=1,_=>{}}if depth==0{break;}j+=1;}
+   if depth!=0{return Err("Unbalanced character block".into());}
+   out.push((key,&raw[b..ts[j].0],true));i=j+1;
+  }else{if matches!(value,"}"|"="){return Err("Invalid character scalar".into());}out.push((key,value,false));i+=3;}
+ }
+ Ok(out)
+}
+fn clone_label(v:&str)->bool{
+ reference_id(v)||(v.len()<=512&&v.starts_with('"')&&v.ends_with('"')&&!v.contains(['\r','\n','\0']))
+}
+fn clone_traits(raw:&str)->Result<(),String>{
+ let mut seen=HashSet::new();for(a,b)in crate::province_create::spans(raw)?{let k=&raw[a..b];if !reference_id(k)||!seen.insert(k){return Err("Unsupported character trait list".into());}}Ok(())
+}
+fn clone_portraits(raw:&str)->Result<(),String>{
+ let mut seen=HashSet::new();for(k,v,block)in clone_fields(raw)?{
+  if !block||!matches!(k,"civilian"|"army"|"navy")||!seen.insert(k){return Err("Unsupported portrait role".into());}
+  let mut sizes=HashSet::new();for(size,value,nested)in clone_fields(v)?{if nested||!matches!(size,"small"|"large")||!sizes.insert(size)||!clone_label(value){return Err("Unsupported portrait reference".into());}}
+ }
+ Ok(())
+}
+fn clone_role(raw:&str,role:&str)->Result<(),String>{
+ let mut seen=HashSet::new();for(k,v,block)in clone_fields(raw)?{
+  if !seen.insert(k){return Err("Duplicate character role field".into());}
+  let valid=match k{
+   "traits" if block=>{clone_traits(v)?;true},
+   "ideology" if !block&&role=="country_leader"=>reference_id(v),
+   "desc"|"expire" if !block=>clone_label(v),
+   "skill"|"attack_skill"|"defense_skill"|"planning_skill"|"logistics_skill"|"maneuvering_skill"|"coordination_skill" if !block&&role!="country_leader"=>v.parse::<u32>().is_ok_and(|n|n<=100),
+   _=>false
+  };
+  if !valid{return Err(format!("Unsupported character role field: {role}.{k}"));}
+ }
+ if role=="country_leader"&&!seen.contains("ideology"){return Err("Leader ideology missing".into());}
+ if role!="country_leader"&&!seen.contains("skill"){return Err("Commander skill missing".into());}
+ Ok(())
+}
+fn clone_character_id(tag:&str,key:&str)->Result<String,String>{
+ if tag.len()!=3||!tag.bytes().all(|b|b.is_ascii_uppercase())||key.is_empty()||key.len()>117||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid character clone identity".into());}
+ Ok(format!("{tag}_editor_{key}"))
+}
+fn clone_character_definition(key:&str,body:&str,new_id:&str)->Result<String,String>{
+ let mut single=HashSet::new();let mut roles=0usize;let mut has_name=false;
+ for(k,v,block)in clone_fields(body)?{
+  match k{
+   "name" if !block&&clone_label(v)&&single.insert(k)=>has_name=true,
+   "can_be_captured" if !block&&matches!(v,"yes"|"no")&&single.insert(k)=>{},
+   "portraits" if block&&single.insert(k)=>clone_portraits(v)?,
+   "country_leader"|"corps_commander"|"field_marshal"|"navy_leader" if block=>{if k!="country_leader"&&!single.insert(k){return Err("Duplicate commander role".into());}clone_role(v,k)?;roles+=1;},
+   _=>return Err(format!("Unsupported character field: {key}.{k}"))
+  }
+ }
+ if roles==0||roles>32{return Err("Character requires supported leader or commander roles".into());}
+ // A missing name normally resolves from its identifier; retain the old localisation key.
+ let name=if has_name{String::new()}else{format!("\n\t\tname = {key}\n")};
+ Ok(format!("\t{new_id} = {{{name}{body}\n\t}}\n"))
+}
+fn clone_selected_characters(source:&Path,template_history:&str,histories:&BTreeMap<String,String>,tag:&str,selected:&[String])->Result<(String,String),String>{
+ if selected.is_empty()||selected.len()>100{return Err("Invalid character selection size".into());}
+ let recruited=direct_recruits(template_history)?;
+ let sources=flat_country_texts(source,"common/characters")?;
+ let mut definitions:BTreeMap<String,Vec<(&str,&str)>>=BTreeMap::new();
+ for raw in sources.values(){if let Some((a,b))=direct_plain_block(raw,"characters")?{for(key,body)in reference_children(&raw[a..b])?{definitions.entry(key.to_ascii_lowercase()).or_default().push((key,body));}}}
+ let mut used=HashSet::new();let mut out=String::from("characters = {\n");let mut grants=String::new();
+ for key in selected{
+  let new_id=clone_character_id(tag,key)?;let folded=new_id.to_ascii_lowercase();
+  if !recruited.contains_key(key)||!used.insert(folded.clone())||definitions.contains_key(&folded){return Err(format!("Character not directly recruited or clone identity collides: {key}"));}
+  let defs=definitions.get(&key.to_ascii_lowercase()).ok_or("Missing character definition")?;
+  if defs.len()!=1||defs[0].0!=key{return Err(format!("Ambiguous character definition: {key}"));}
+  for raw in histories.values(){if new_country_tag_exists(raw,&new_id)?{return Err(format!("Clone identity already referenced: {new_id}"));}}
+  out.push_str(&clone_character_definition(key,defs[0].1,&new_id)?);
+  grants.push_str(&format!("recruit_character = {new_id}\n"));
+ }
+ out.push_str("}\n");Ok((out,grants))
+}
 fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<String,Vec<u8>>,String>{
  if r.tag.len()!=3||!r.tag.bytes().all(|b|b.is_ascii_uppercase())||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
  let hex=r.color.strip_prefix('#').ok_or("Invalid RGB")?;
@@ -832,13 +912,14 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  let elections=if settings.elections{"yes"}else{"no"};
  let election_frequency=if settings.elections{format!(" election_frequency = {}",settings.election_frequency)}else{String::new()};
  files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = {}\nset_convoys = {}\nset_stability = {}\nset_war_support = {}\nset_politics = {{ ruling_party = {ideology} elections_allowed = {elections}{election_frequency} }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital,settings.research_slots,settings.convoys,settings.stability,settings.war_support).into_bytes());
- if r.inherit_technologies||!r.inherit_ideas.is_empty(){
+ if r.inherit_technologies||!r.inherit_ideas.is_empty()||!r.clone_characters.is_empty(){
   let mut candidates=histories.iter().filter(|(name,_)|country_history_tag(name).as_deref()==Some(r.template.as_str()));
   let(_,raw)=candidates.next().ok_or("Missing template country history")?;
   if candidates.next().is_some(){return Err("Ambiguous template country history".into());}
   let history=files.get_mut(&format!("history/countries/{tag} - Editor.txt")).ok_or("Missing generated country history")?;
   if r.inherit_technologies{let known=initial_reference_catalog(source,"set_technology")?;let grants=clone_technology_grants(raw,&known)?;history.extend_from_slice(grants.as_bytes());}
   if !r.inherit_ideas.is_empty(){let known=initial_reference_catalog(source,"add_ideas")?;let grants=clone_selected_ideas(raw,&r.inherit_ideas,&known)?;history.extend_from_slice(grants.as_bytes());}
+  if !r.clone_characters.is_empty(){let(definition,grants)=clone_selected_characters(source,raw,&histories,tag,&r.clone_characters)?;history.extend_from_slice(grants.as_bytes());files.insert(format!("common/characters/zz_editor_{tag}.txt"),definition.into_bytes());}
  }
  let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
  let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
@@ -1207,6 +1288,15 @@ mod tests{
   assert_eq!(clone_selected_ideas(raw,&["spirit_b".into()],&known).unwrap(),"add_ideas = {\n\tspirit_b\n}\n");
   for selected in [vec!["conditional".into()],vec!["other".into()],vec!["law_a".into(),"law_a".into()]]{assert!(clone_selected_ideas(raw,&selected,&known).is_err());}
   assert!(clone_selected_ideas("add_ideas={law_a = yes}",&["law_a".into()],&known).is_err());
+ }
+ #[test]fn character_clone_rejects_unsupported_effects_and_preserves_supported_roles(){
+  let body="portraits={army={large=\"gfx/leaders/AAA/test.png\"}} corps_commander={skill=3 attack_skill=2 traits={infantry_officer}}";
+  let cloned=clone_character_definition("AAA_general",body,"XYZ_editor_AAA_general").unwrap();
+  assert!(cloned.contains("name = AAA_general"));assert!(cloned.contains(body));assert!(cloned.contains("XYZ_editor_AAA_general ="));
+  assert!(clone_character_definition("AAA_general",&format!("{body} advisor={{slot=political_advisor}}"),"XYZ_editor_AAA_general").is_err());
+  assert!(clone_character_definition("AAA_general","corps_commander={skill=3 id=1}","XYZ_editor_AAA_general").is_err());
+  assert!(clone_character_definition("AAA_general","country_leader={ideology=custom traits={foo}} country_leader={ideology=other}","XYZ_editor_AAA_general").is_ok());
+  assert!(clone_character_id("XYZ","a/b").is_err());assert_eq!(clone_character_id("XYZ","AAA_general").unwrap(),"XYZ_editor_AAA_general");
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

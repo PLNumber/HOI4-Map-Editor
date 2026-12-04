@@ -150,3 +150,6 @@ Local bounded scan of original source text and file paths; distinguish exact tok
 
 ## I8c-2c — flag and selected idea inheritance
 Select original complete TGA variant, pin all three source byte arrays, validate dimensions and raw/RLE payload at native preparation and export, write new base/ruling-ideology flags independently. Select original direct idea/law grants; native confirms membership and unique definitions, not semantic suitability. No independent idea-definition copy. Next: explicit character and OOB dependency-safe duplication and tag lifecycle; full integration/game verification remains pending.
+
+## I8c-2d-1 — independent simple character definition cloning
+Explicit selected original direct recruits, unique new IDs, allowlisted leader/commander definition copying, native independent character file and new recruitment effects. Existing name/portrait/trait/ideology references remain shared. Reject unsupported roles/effects; no complete semantic graph or deep asset copy. Next: independent OOB clone with explicit division templates, location mapping, unit and character reference checks; then broader tag lifecycle. Full build/game validation pending.
