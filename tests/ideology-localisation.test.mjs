@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ideologyLocLanguage,ideologyLocKeys,ideologyLocSlots,stageIdeologyLoc} from '../src/ideology-localisation.ts';
+const raw='ideologies={custom={types={subtype={}}} other={}}';
+const source={groups:['custom','other'],types:['subtype']};
+const path='localisation/english/ideologies_l_english.yml';
+test('only existing unique plain group/type keys are editable',()=>{const keys=ideologyLocKeys(source,raw,'custom');assert.deepEqual([...keys],['custom','custom_noun','custom_desc','subtype','subtype_desc']);const files=new Map([[path,'\ufeffl_english:\r\n custom:0 "Custom"\r\n custom_desc:0 "§YFormatted§!"\r\n subtype_desc:0 "Description"\r\n other:0 "Other"\r\n']]);const slots=ideologyLocSlots(files,'english',keys);assert.deepEqual(slots.map(s=>s.key),['custom','subtype_desc']);files.set('localisation/english/MOD_ideologies_l_english.yml','l_english:\n custom:0 "$OTHER$"');assert.deepEqual(ideologyLocSlots(files,'english',keys).map(s=>s.key),['subtype_desc']);});
+test('ambiguous generated key and stale source protection',()=>{const keys=ideologyLocKeys({groups:['custom','custom_desc'],types:['subtype']},raw,'custom');assert.ok(!keys.has('custom_desc'));const edit={path,language:'english',key:'custom',original:'Custom',value:'Changed'};const a=stageIdeologyLoc([],edit);assert.equal(a.length,1);assert.throws(()=>stageIdeologyLoc(a,{...edit,original:'Different'}));assert.deepEqual(stageIdeologyLoc(a,{...edit,value:'Custom'}),[]);assert.equal(ideologyLocLanguage('localisation/english/../ideologies_l_english.yml'),undefined);});
