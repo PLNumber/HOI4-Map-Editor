@@ -380,3 +380,6 @@
 ## I10-5b-fix — Windows CI regression (2026-12-04)
 - CI run 47301195267: frontend model tests passed; full TypeScript build failed on two unused callback indices (TS6133). Renamed them to `_i` without changing catalog filtering.
 - Rust compiled; 91 tests passed and `new_ideology_ids_and_native_files` failed with `Invalid country source folder`. Canonicalized the synthetic temporary root to match both native export entry points and preserve the existing containment/symlink checks. No production validation relaxed. Windows packaging had been skipped. New CI and engine/GUI verification pending.
+
+## I10-5c — multiple draft ideology types (2026-12-04)
+- Rechecked three pinned reference definitions; extended R12 before implementation. New group drafts now store an ordered list of individual type IDs/names/descriptions; browser adds/removes rows, journal deep-copies lists, native emits one types block and English localisation for each. Group references remain distinct from types. Frontend and native reject duplicate identity/generated keys, empty or excessive lists and unsafe names. Synthetic model/native tests expanded. Existing original groups, full localisation collision inventory, icons, rules/modifiers and game/GUI validation remain pending. I10-5b-fix CI was pending at implementation; new CI not yet verified.
