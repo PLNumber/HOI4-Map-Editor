@@ -469,3 +469,6 @@
 
 ## I10-6i4–6 — triggered character events and civil-war transfer (2026-12-05)
 - R13/TFR USA event/effect scan and HOI4DOC/Effect wiki rechecked. Added optional hidden triggered country event per independent character (registered target, event recipient including an existing dynamic country, or simple civil-war breakaway); explicit event call ID, initial origin validation, native event namespace/path and registry checks, shared journal, Korean UI, TS/Rust tests. Fixed generated clone recruitment order and generated history preview. I10-6i3 frontend CI passed, native running at start. Integrated CI/game validation pending; no automatic event invocation, arbitrary conditional scripting, creation of dynamic countries or multi-faction war builder.
+
+## I10-6i6 — cross-domain export regression (2026-12-05)
+- Added synthetic native integration fixture covering independent character definition, generated country initial assignment before politics, runtime event export, missing initial assignment rejection, namespace collision rejection and original history preservation. Updated roadmap with bounded implementation and pending scope. Latest integrated CI and engine validation pending.

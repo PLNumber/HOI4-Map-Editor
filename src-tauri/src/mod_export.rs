@@ -2065,6 +2065,33 @@ mod tests{
   assert!(valid_initial_history("add_manpower","-2147483647"));assert!(!valid_initial_history("add_manpower","2147483648"));assert!(!valid_initial_history("set_convoys","-1"));assert!(!valid_initial_history("set_research_slots","2.5"));assert!(!valid_initial_history("set_political_power","var:x"));
   assert!(patch_country_politics(&format!("{raw}\nset_research_slots=3"),&changes,&ideologies).is_err());
  }
+ #[test]fn integrated_generated_country_character_runtime(){
+  let root=std::env::temp_dir().join(format!("hoi4-character-runtime-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  for p in ["common/characters","common/country_tags","history/countries","localisation/english","events"]{fs::create_dir_all(root.join(p)).unwrap();}
+  fs::write(root.join("common/characters/base.txt"),"characters={BBB_old={name=BBB_old}}").unwrap();
+  fs::write(root.join("common/country_tags/base.txt"),"BBB = \"countries/BBB.txt\"").unwrap();
+  let source_history="capital=2\nset_politics={ruling_party=neutrality}\n";
+  fs::write(root.join("history/countries/BBB.txt"),source_history).unwrap();
+  let root=fs::canonicalize(root).unwrap();
+  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![],military:None,advisors:vec![],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None})};
+  let drafts=vec![character];let path="history/countries/AAA - Editor.txt";
+  let original="capital=1\nset_politics={ruling_party=neutrality}\n";
+  let mut generated=BTreeMap::from([(path.into(),original.as_bytes().to_vec()),("common/country_tags/zz_editor_AAA.txt".into(),b"AAA = \"countries/Editor_AAA.txt\"".to_vec())]);
+  let mut output=prepare_character_drafts(&root,&drafts,&generated,&BTreeMap::new(),&[],&[]).unwrap();
+  let changes=vec![CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_new".into(),enabled:true}];
+  let modified=patch_country_references(original,&changes).unwrap();
+  let refs=vec![CountryReferenceDraft{tag:"AAA".into(),path:path.into(),original:original.into(),modified:modified.clone(),changes}];
+  let mut existing=BTreeMap::new();merge_country_references(&root,&refs,&mut existing,&drafts,&mut generated).unwrap();
+  assert_eq!(generated[path],modified.as_bytes());assert!(existing.is_empty());assert!(modified.find("recruit_character").unwrap()<modified.find("set_politics").unwrap());
+  assert!(prepare_character_runtime_events(&root,&drafts,&[],&generated,&[],&mut output).is_err());
+  prepare_character_runtime_events(&root,&drafts,&refs,&generated,&[],&mut output).unwrap();
+  let event_path="events/zz_editor_char_aaa_new.txt";
+  assert!(String::from_utf8_lossy(&output[event_path]).contains("target_country = BBB character = AAA_new"));
+  assert_eq!(fs::read_to_string(root.join("history/countries/BBB.txt")).unwrap(),source_history);
+  fs::write(root.join("events/collision.txt"),"add_namespace = editor_char_aaa_new").unwrap();
+  assert!(prepare_character_runtime_events(&root,&drafts,&refs,&generated,&[],&mut BTreeMap::new()).is_err());
+  fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn character_runtime_scope_and_validation(){
   let mut r=CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None};
   let(ns,text)=character_runtime_event("AAA_new",&r).unwrap();assert_eq!(ns,"editor_char_aaa_new");assert!(text.contains("set_nationality = { target_country = BBB character = AAA_new }"));

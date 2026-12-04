@@ -261,3 +261,6 @@ Six vanilla slots, repeated distinct slots per independent character, original c
 
 ## I10-6f1 — independent country leader/advisor trait drafts
 Twelve observed direct numeric modifiers, random=no, independent name/description localisation and native files, effective source/draft trait catalog, leader/advisor role assignment and deletion guards. Unit leader traits and full modifier discovery, existing trait edits and engine checks deferred.
+
+## I10-6i — initial and runtime character recruitment (bounded)
+I10-6i1–3 connect independent characters to existing/generated ordinary and dormant country histories with initial effect ordering, journal and native baseline/identity guards. I10-6i4–5 add triggered-only nationality transfer events, event-recipient scope for already-created dynamic countries, and a simple single-character civil-war breakaway event. I10-6i6 adds synthetic cross-domain export regression tests. See R13. Full event authoring, multi-side/dynamic country creation, original character editing, event chains and actual engine/Windows GUI verification are not complete. Do not treat I10-6i as fully verified while CI or engine tests remain pending.
