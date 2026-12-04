@@ -43,3 +43,11 @@ test('dormant registration produces no state replacement and rejects incompatibl
  assert.deepEqual(creationTransfers(r),[]);assert.equal(validateCountryCreate(r,tags,state).dormant,true);assert.deepEqual(validateCreationTexts(r,identity).texts,identity);
  assert.throws(()=>validateCreationTexts(r,texts));assert.throws(()=>creationTransfers({...r,stateIds:[12]}));assert.throws(()=>creationTransfers({...r,additionalStates:[extra]}));assert.throws(()=>validateCountryCreate({...r,cloneLandOob:{stem:'AAA_1936',destination:null}},tags,state));assert.throws(()=>validateCountryCreate(r,tags,undefined));
 });
+
+
+import {creationStateEdits,validatePoliticalIds} from '../src/country-create.ts';
+test('independent core and claim plans preserve distinct ownership-transfer sources',()=>{
+ const r={...request,dormant:true,stateIds:[],coreIds:[13],claimIds:[13],politicalStates:[extra]};const identity=Object.fromEntries(Object.values(paths).map(p=>[p,'new text']));const output={...identity,[extra.stateSource]:'core and claim only'};
+ assert.deepEqual(creationTransfers(r),[]);assert.deepEqual(creationStateEdits(r),[extra]);assert.deepEqual(validateCreationTexts(r,output).texts,output);assert.throws(()=>validateCreationTexts(r,identity));assert.throws(()=>creationStateEdits({...r,politicalStates:[]}));assert.throws(()=>creationStateEdits({...r,coreIds:[13,13]}));assert.throws(()=>validatePoliticalIds([0]));
+ assert.deepEqual(creationStateEdits({...request,coreIds:[],claimIds:[]}),creationTransfers(request));
+});

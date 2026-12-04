@@ -358,3 +358,6 @@
 ## I10-2a — dormant country creation (2026-12-04)
 - Based on R08/R09, added an explicit registration-only country mode across browser, TypeScript plan validation and Rust export. No original state replacement, ownership or core change in this mode. Existing declared capital is still required and native source/owner/ID checked. Starting land OOB clone blocked in dormant mode; actual activation remains a later script workflow. Existing territorial creation and single-draft journal retained.
 - Synthetic model/native tests added; CI not yet run for this commit, no Windows GUI or HOI4 engine validation. No reference assets copied. Independent core/claim and optional capital not implemented in this slice.
+
+## I10-2b — independent core and claim authoring (2026-12-04)
+- Added separate core and claim state lists and optional automatic cores on transferred states, including core/claim-only state overrides for dormant tags. Native validates exact source, ID/path uniqueness and independent references; non-transfer edits preserve ownership/controller. Reconfigure/undo uses the existing journal, integrated export verifies every affected state. Retain required declared capital and one staged country. Tests added; CI and actual game/GUI verification pending.

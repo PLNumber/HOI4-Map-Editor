@@ -186,3 +186,6 @@ See [TFR American civil war analysis](research/09-tfr-american-civil-war.md). On
 
 ## I10-2a — dormant ordinary country registration
 Add explicit no-initial-territory creation/reconfiguration mode, retaining a valid declared existing owned capital but producing no state overrides or cores. Native validates pinned capital source, unique state ID and owner, and rejects conflicting transfer/OOB inputs. Existing territorial creation behavior retained. Independent core/claim authoring and fully optional capital are deferred to a separate validated slice; multi-country staging remains next foundation. Frontend and Rust tests authored; CI and game validation pending.
+
+## I10-2b — independent initial core and claim edits
+Explicit core and claim ID lists, optional automatic cores for transferred states, independent political state sources for dormant and starting countries. Preserve ownership/controller on non-transfer edits; retain capital transfer safeguard and exact native source/export validation. State reservations cover all touched states and undo/reconfigure restores the original versions. Existing declared capital required; one staged identity remains. CI and game validation pending. Next I10-3 multi-country staging.

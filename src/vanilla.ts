@@ -2,7 +2,7 @@ import type {NativeRenamePreview} from './country-rename';
 import {draftTagTransition} from './country-lifecycle';
 import {draftRemoval,draftTerritoryChanges} from './country-draft-removal';
 import type {DependencyReport} from './country-dependency-report';
-import {validateCountryCreate,validateCreationTexts,creationPaths,creationTransfers,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
+import {validateCountryCreate,validateCreationTexts,creationPaths,creationStateEdits,creationTransfers,validateTerritoryIds,validatePoliticalIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
 import {patchInitialReferences,referenceDraft,isOob,type RefDraft,type RefChange} from './country-initial-refs';
 import {popularityEntries} from './country-popularity';
 import {patchPolitics,politicsDraft,politicsValue,type PoliticsDraft,type PoliticsChange} from './country-politics';
@@ -428,7 +428,7 @@ function mount(b:Bundle,local:boolean){
   const {before,after}=ready[0];if(!before&&!after)throw Error('Invalid country lifecycle');
   const oldTag=before?.plan.request.tag,newTag=after?.plan.request.tag;
   draftTagTransition(oldTag,newTag,[...politicalTags,...Object.keys(b.country_colors),...capitals.map(c=>c.tag)]);
-  const next=new Set((after?.states??[]).map(s=>s.before.id));
+  const next=new Set(after?creationTransfers(after.plan.request).map(s=>s.id):[]);
   if(before&&(capitals.indexOf(before.capital)<0||b.country_colors[before.plan.request.tag]!==before.plan.request.color))throw Error('Stale country projection');
   if(after&&capitals.some(c=>c!==before?.capital&&c.state!==null&&next.has(c.state)))throw Error('Territory contains another declared capital');
   const batch=draftTerritoryChanges(before?.states??[],after?.states??[],id=>b.states[String(id)]);
@@ -450,21 +450,24 @@ function mount(b:Bundle,local:boolean){
   const valid=validateCountryCreate(input,politicalTags,e?{id:e.id,owner:e.base_owner,lossy:e.lossy_utf8}:undefined);
   const settings=validateCountrySettings(input.settings??DEFAULT_COUNTRY_SETTINGS);
   const old=new Map((previous?.states??[]).map(s=>[s.before.id,s]));
-  const originals=ids.map(id=>{const state=originalStates.get(id);
+  const coreIds=validatePoliticalIds(input.coreIds??ids),claimIds=validatePoliticalIds(input.claimIds??[]);
+  const editIds=[...new Set([...ids,...coreIds,...claimIds])];
+  const originals=editIds.map(id=>{const state=originalStates.get(id);
    if(!state||state.lossy_utf8||!state.base_owner||!politicalTags.includes(state.base_owner)||b.states[String(id)]!==(old.get(id)?.after??state))throw Error('Stale, unowned or edited territory state: '+id);
    return state;
   });
   if(capitals.some(c=>c!==previous?.capital&&c.state!==null&&ids.includes(c.state))||!previous&&Object.prototype.hasOwnProperty.call(b.country_colors,valid.tag))throw Error('Capital or color identity already exists');
   if(!e||!e.base_owner)throw Error('Missing capital source');
-  const request:CountryCreateRequest={...valid,stateIds:ids,settings,stateSource:e.source,stateOriginal:e.raw,owner:e.base_owner,additionalStates:originals.filter(s=>s.id!==e.id).map(s=>({id:s.id,stateSource:s.source,stateOriginal:s.raw,owner:s.base_owner!}))};
+  const request:CountryCreateRequest={...valid,stateIds:ids,coreIds,claimIds,settings,stateSource:e.source,stateOriginal:e.raw,owner:e.base_owner,additionalStates:originals.filter(s=>ids.includes(s.id)&&s.id!==e.id).map(s=>({id:s.id,stateSource:s.source,stateOriginal:s.raw,owner:s.base_owner!})),politicalStates:originals.filter(s=>!ids.includes(s.id)).map(s=>({id:s.id,stateSource:s.source,stateOriginal:s.raw,owner:s.base_owner!}))};
   exporting=true;refreshEditButtons();
   try{
    const plan=validateCreationTexts(request,await invoke<unknown>('plan_new_country',{request}));
    if(createdCountry!==previous||!previous&&hasSessionChanges()||originals.some(s=>b.states[String(s.id)]!==(old.get(s.id)?.after??s)))throw Error('Session changed while preparing country');
    if(previous&&JSON.stringify(plan)===JSON.stringify(previous.plan))return;
    const states=originals.map(before=>{const raw=plan.texts[before.source],parsed=directFields(raw,before.id),prior=directFields(before.raw,before.id);
-    if(parsed.history.filter(f=>f.key==='owner').length!==1||parsed.history.find(f=>f.key==='owner')?.value!==request.tag||!parsed.history.some(f=>f.key==='add_core_of'&&f.value===request.tag)||parsed.fields.find(f=>f.key==='provinces')?.value!==prior.fields.find(f=>f.key==='provinces')?.value)throw Error('Invalid prepared state transfer: '+before.id);
-    const after:Entity={...before,...parsed,raw,base_owner:request.tag};return {before,after};
+    const owner=ids.includes(before.id)?request.tag:before.base_owner;
+    if(parsed.history.filter(f=>f.key==='owner').length!==1||parsed.history.find(f=>f.key==='owner')?.value!==owner||parsed.history.some(f=>f.key==='add_core_of'&&f.value===request.tag)!==coreIds.includes(before.id)||parsed.history.some(f=>f.key==='add_claim_by'&&f.value===request.tag)!==claimIds.includes(before.id)||parsed.fields.find(f=>f.key==='provinces')?.value!==prior.fields.find(f=>f.key==='provinces')?.value)throw Error('Invalid prepared state political edit: '+before.id);
+    const after:Entity={...before,...parsed,raw,base_owner:owner};return {before,after};
    });
    const paths=creationPaths(request),capital=capitalDefinition(plan.texts[paths.history],paths.history,new Set(Object.values(b.states).map(s=>s.id)));
    if(capital.tag!==request.tag||capital.state!==request.capital)throw Error('Invalid prepared capital');
@@ -1545,7 +1548,7 @@ function mount(b:Bundle,local:boolean){
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];
-  if(createdCountry)lines.push('New country: '+createdCountry.plan.request.tag+' · '+createdCountry.plan.request.name+' · '+createdCountry.plan.request.capital+' · '+createdCountry.states.length+' states · '+Object.keys(createdCountry.plan.texts).filter(p=>!creationTransfers(createdCountry!.plan.request).some(s=>s.stateSource===p)).join(', ')+' · six TGA flags');
+  if(createdCountry)lines.push('New country: '+createdCountry.plan.request.tag+' · '+createdCountry.plan.request.name+' · '+createdCountry.plan.request.capital+' · '+createdCountry.states.length+' states · '+Object.keys(createdCountry.plan.texts).filter(p=>!creationStateEdits(createdCountry!.plan.request).some(s=>s.stateSource===p)).join(', ')+' · six TGA flags');
   for(const d of countryReferenceDrafts)for(const c of d.changes)lines.push(d.path+' · '+c.kind+' · '+(isOob(c.kind)?'→ ':c.enabled?'+ ':'− ')+c.key);
   for(const d of countryPoliticsDrafts)for(const c of d.changes)lines.push(d.path+' · '+d.tag+' · '+(c.date??t('Undated initial history'))+' · '+c.field+' → '+c.value);
   for(const d of countryFlagDrafts)lines.push('gfx/flags/'+d.stem+'.tga · 82×52 / 41×26 / 10×7');

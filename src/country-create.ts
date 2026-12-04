@@ -2,7 +2,7 @@ import {validNewCountryTag} from './country-tag-policy.ts';
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
 export type CreationCultures={graphicalCulture:string;graphicalCulture2d:string};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;dormant?:boolean;template:string;cultures?:CreationCultures;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;dormant?:boolean;template:string;cultures?:CreationCultures;ideology:string;stateIds?:number[];coreIds?:number[];claimIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -15,9 +15,14 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  if(input.dormant!==undefined&&typeof input.dormant!=='boolean')throw Error('Invalid initial territory mode');
  if(input.dormant){if(input.stateIds?.length||input.cloneLandOob)throw Error('Dormant country cannot transfer territory or clone starting land OOB');}
  else if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
+ validatePoliticalIds(input.coreIds??[]);validatePoliticalIds(input.claimIds??[]);
  if(input.settings)validateCountrySettings(input.settings);
  validateCloneOptions(input);
  return {...input,color:input.color.toLowerCase()};
+}
+export function validatePoliticalIds(ids:readonly number[]):number[]{
+ if(!Array.isArray(ids)||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0||id>2147483647))throw Error('Choose up to 100 unique positive state IDs');
+ return [...ids].sort((a,b)=>a-b);
 }
 export function validateTerritoryIds(capital:number,ids:readonly number[]):number[]{
  if(!Number.isSafeInteger(capital)||capital<=0||!ids.length||ids.length>100||!ids.includes(capital)||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0||id>2147483647))throw Error('Choose 1–100 unique states including the capital');
@@ -30,7 +35,7 @@ export function validateCountrySettings(s:CountrySettings):CountrySettings{
  return {...s};
 }
 export type CreationTransfer={id:number;stateSource:string;stateOriginal:string;owner:string};
-export type CountryCreateRequest=CountryCreate&{stateSource:string;stateOriginal:string;owner:string;additionalStates?:CreationTransfer[]};
+export type CountryCreateRequest=CountryCreate&{stateSource:string;stateOriginal:string;owner:string;additionalStates?:CreationTransfer[];politicalStates?:CreationTransfer[]};
 export function creationTransfers(r:CountryCreateRequest):CreationTransfer[]{
  if(r.dormant!==undefined&&typeof r.dormant!=='boolean')throw Error('Invalid initial territory mode');
  if(r.dormant){if(!Number.isSafeInteger(r.capital)||r.capital<=0||r.capital>2147483647||r.stateIds?.length||r.additionalStates?.length||r.cloneLandOob)throw Error('Dormant country cannot transfer territory or clone starting land OOB');return [];}
@@ -40,18 +45,24 @@ export function creationTransfers(r:CountryCreateRequest):CreationTransfer[]{
  if(new Set(states.map(s=>s.stateSource.toLowerCase())).size!==states.length||states.some(s=>!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(s.stateSource)||!s.stateOriginal||!/^[A-Z0-9]{3}$/.test(s.owner)))throw Error('Invalid or duplicate creation sources');
  return states.map(s=>({...s}));
 }
+export function creationStateEdits(r:CountryCreateRequest):CreationTransfer[]{
+ const transfers=creationTransfers(r),ids=new Set(transfers.map(s=>s.id)),cores=validatePoliticalIds(r.coreIds??[...ids]),claims=validatePoliticalIds(r.claimIds??[]),extra=new Set([...cores,...claims].filter(id=>!ids.has(id)));
+ const rows=r.politicalStates??[];if(!Array.isArray(rows)||rows.length!==extra.size||rows.some(s=>!extra.delete(s.id))||extra.size)throw Error('Political state sources differ from selected core/claim IDs');
+ const all=[...transfers,...rows];if(new Set(all.map(s=>s.stateSource.toLowerCase())).size!==all.length||all.some(s=>!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(s.stateSource)||!s.stateOriginal||!/^[A-Z0-9]{3}$/.test(s.owner)))throw Error('Invalid or duplicate political state sources');
+ return all.map(s=>({...s}));
+}
 export type CountryCreatePlan={request:CountryCreateRequest;texts:Record<string,string>};
 export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/country_tags/zz_editor_'+r.tag+'.txt',definition:'common/countries/Editor_'+r.tag+'.txt',history:'history/countries/'+r.tag+' - Editor.txt',localisation:'localisation/english/editor_'+r.tag+'_l_english.yml'};}
 export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
  if(!validNewCountryTag(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
- const transfers=creationTransfers(request);if(request.settings)validateCountrySettings(request.settings);
+ const transfers=creationStateEdits(request);if(request.settings)validateCountrySettings(request.settings);
  validateCreationCultures(request);validateCloneOptions(request);
  const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource),...(request.cloneCharacters?.length?[characterClonePath(request.tag)]:[]),...(request.cloneLandOob?[landOobClonePath(request.tag)]:[])];
  if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
  const records=texts as Record<string,unknown>,copy:Record<string,string>={};
  for(const path of expected){const raw=records[path];if(!Object.prototype.hasOwnProperty.call(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
  if(transfers.some(s=>copy[s.stateSource]===s.stateOriginal))throw Error('State transfer missing');
- return {request:{...request,...(request.cultures?{cultures:{...request.cultures}}:{}),...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.cloneCharacters?{cloneCharacters:[...request.cloneCharacters]}:{}),...(request.cloneLandOob?{cloneLandOob:{...request.cloneLandOob}}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
+ return {request:{...request,...(request.cultures?{cultures:{...request.cultures}}:{}),...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.politicalStates?{politicalStates:request.politicalStates.map(s=>({...s}))}:{}),...(request.coreIds?{coreIds:[...request.coreIds]}:{}),...(request.claimIds?{claimIds:[...request.claimIds]}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.cloneCharacters?{cloneCharacters:[...request.cloneCharacters]}:{}),...(request.cloneLandOob?{cloneLandOob:{...request.cloneLandOob}}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
 }
 export const TEMPLATE_SETTING_FIELDS={researchSlots:'set_research_slots',convoys:'set_convoys',stability:'set_stability',warSupport:'set_war_support',elections:'elections_allowed',electionFrequency:'election_frequency'} as const;
 export function inheritTemplateSettings(current:CountrySettings,values:Readonly<Record<string,string|null|undefined>>){
