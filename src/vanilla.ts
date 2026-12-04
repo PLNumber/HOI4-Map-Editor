@@ -407,13 +407,13 @@ function mount(b:Bundle,local:boolean){
   const before=countryColorDraft,after=colorDraft(raw,before,{tag:entry.tag,field,value});
   if(edits.commit([{id:1,before,after}],applyCountryColor))refreshAfterTransaction();
  }
- async function planOriginalRename(oldTag:string,newTag:string):Promise<NativeRenamePreview>{
+ async function planOriginalRename(oldTag:string,newTag:string,retainedIds:string[]=[]):Promise<NativeRenamePreview>{
   if(!canCreateCountry()||!politicalTags.includes(oldTag)||politicalTags.includes(newTag))throw Error('Rename requires an unchanged original country session');
-  exporting=true;refreshEditButtons();try{return await invoke<NativeRenamePreview>('plan_country_rename',{oldTag,newTag});}finally{exporting=false;refreshEditButtons();}
+  exporting=true;refreshEditButtons();try{return await invoke<NativeRenamePreview>('plan_country_rename',{oldTag,newTag,retainedIds});}finally{exporting=false;refreshEditButtons();}
  }
- async function exportOriginalRename(oldTag:string,newTag:string,digest:string):Promise<string>{
+ async function exportOriginalRename(oldTag:string,newTag:string,digest:string,retainedIds:string[]=[]):Promise<string>{
   if(!canCreateCountry()||!politicalTags.includes(oldTag)||politicalTags.includes(newTag))throw Error('Rename requires an unchanged original country session');
-  exporting=true;refreshEditButtons();try{return await invoke<string>('export_country_rename',{oldTag,newTag,digest});}finally{exporting=false;refreshEditButtons();}
+  exporting=true;refreshEditButtons();try{return await invoke<string>('export_country_rename',{oldTag,newTag,digest,retainedIds});}finally{exporting=false;refreshEditButtons();}
  }
  function canCreateCountry(){return canEdit&&capitalLoaded&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!newProvince&&!mergedProvince;}
  function canReconfigureCountry(){return !!createdCountry&&canEdit&&capitalLoaded&&!exporting&&!envBusy&&!rasterBusy&&!stateLifecycleChanged()&&!newProvince&&!mergedProvince;}
