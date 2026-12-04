@@ -29,3 +29,19 @@ test('runtime requires a unique matching initial country',()=>{
  assert.throws(()=>validateRuntimeInitialAssignments([draft],[]));
  assert.throws(()=>validateRuntimeInitialAssignments([draft],[{...refs[0],tag:'BBB'}]));
 });
+
+import {referenceDraft,referenceCatalog,validateIndependentRecruitments} from '../src/country-initial-refs.ts';
+test('all character roles, traits, initial assignment and runtime event compose',()=>{
+ const all={...d,leaders:[{ideology:'test_neutral',traits:['test_country_trait']}],military:{role:'corps_commander',skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:['test_unit_trait']},advisors:[{slot:'political_advisor',cost:100,canBeFired:true,traits:['test_country_trait']}],runtime:{kind:'transfer',from:'AAA',target:'BBB'}};
+ const types=[{id:'test_neutral',group:'neutrality'}],traits=['test_country_trait'],units=[{id:'test_unit_trait',types:['land'],origin:'draft',path:'common/unit_leader/test.txt',kind:'personality_trait'}];
+ const drafts=stageCharacterDraft([],[],all.id,all,types,traits,units);
+ const src=characterDraftSource(drafts),row=parseCharacterSource(src)[0];
+ assert.equal(row.roles.country_leader,1);assert.equal(row.roles.corps_commander,1);assert.equal(row.roles.advisor,1);
+ assert.ok(row.raw.includes('traits = { test_unit_trait }'));assert.ok(characterDraftLocalisation(drafts).includes('EDITOR_ADV_AAA_new_political_advisor'));
+ const raw='capital=1\nset_politics={ruling_party=neutrality}',path='history/countries/AAA - Editor.txt';
+ const ref=referenceDraft('AAA',path,raw,raw,undefined,{kind:'recruit_character',key:all.id,enabled:true},referenceCatalog([src.raw],'recruit_character'));
+ validateIndependentRecruitments(drafts,[ref]);validateRuntimeInitialAssignments(drafts,[ref]);
+ assert.ok(ref.modified.indexOf('recruit_character')<ref.modified.indexOf('set_politics'));assert.ok(characterRuntimeEvent(all.id,all.runtime).includes('target_country = BBB'));
+ assert.throws(()=>validateCharacterDrafts([],drafts,types,[],units));assert.throws(()=>validateCharacterDrafts([],drafts,types,traits,[]));assert.throws(()=>validateIndependentRecruitments([],[ref],drafts));
+ assert.throws(()=>validateRuntimeInitialAssignments(drafts,[{...ref,changes:[...ref.changes,...ref.changes]}]));
+});

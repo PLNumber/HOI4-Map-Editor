@@ -1,5 +1,6 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Generated runtime event":"생성된 인물 이벤트 스크립트",
  "Triggered character event":"호출형 인물 이벤트",
  "Runtime event type":"이벤트 유형",
  "No runtime event":"이벤트 없음",

@@ -19,5 +19,5 @@ export function characterRuntimeEvent(id:string,r:CharacterRuntime):string{
  return 'add_namespace = '+namespace+'\ncountry_event = {\n id = '+event+'\n hidden = yes\n is_triggered_only = yes\n immediate = {\n  '+r.from+' = {\n   if = { limit = { '+condition+' }\n    '+body+'\n   }\n  }\n }\n}\n';
 }
 export function validateRuntimeInitialAssignments(drafts:readonly {id:string;runtime?:CharacterRuntime}[],references:readonly {tag:string;changes:readonly {kind:string;key:string;enabled:boolean}[]}[]):void{
- for(const d of drafts){if(!d.runtime)continue;const origins=references.filter(r=>r.changes.some(c=>c.kind==='recruit_character'&&c.key===d.id&&c.enabled));if(origins.length!==1||origins[0].tag!==d.runtime.from)throw Error('Runtime event requires initial recruitment by '+d.runtime.from+': '+d.id);}
+ for(const d of drafts){if(!d.runtime)continue;const origins=references.flatMap(r=>r.changes.filter(c=>c.kind==='recruit_character'&&c.key===d.id&&c.enabled).map(()=>r.tag));if(origins.length!==1||origins[0]!==d.runtime.from)throw Error('Runtime event requires initial recruitment by '+d.runtime.from+': '+d.id);}
 }

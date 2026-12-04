@@ -896,8 +896,8 @@ fn prepare_character_runtime_events(source:&Path,drafts:&[CharacterDraft],refs:&
  let mut pending=BTreeMap::new();let mut namespaces=HashSet::new();
  for d in drafts{let Some(r)=&d.runtime else{continue;};let(namespace,script)=character_runtime_event(&d.id,r)?;
   if known.get(&r.from)!=Some(&1)||r.kind=="transfer"&&known.get(&r.target)!=Some(&1)||r.kind=="civil_war"&&!groups.contains(&r.target){return Err("Unknown or ambiguous runtime country/ideology".into());}
-  let assigned:Vec<_>=refs.iter().filter(|row|row.changes.iter().any(|c|c.kind=="recruit_character"&&c.enabled&&c.key==d.id)).collect();
-  if assigned.len()!=1||assigned[0].tag!=r.from{return Err("Runtime event requires initial recruitment by its origin country".into());}
+  let assigned:Vec<_>=refs.iter().flat_map(|row|row.changes.iter().filter(|c|c.kind=="recruit_character"&&c.enabled&&c.key==d.id).map(move |_|row.tag.as_str())).collect();
+  if assigned.len()!=1||assigned[0]!=r.from.as_str(){return Err("Runtime event requires initial recruitment by its origin country".into());}
   let name=format!("zz_{namespace}.txt");let path=format!("events/{name}");
   if !namespaces.insert(namespace)||originals.keys().any(|n|n.eq_ignore_ascii_case(&name))||fs::symlink_metadata(source.join(&path)).is_ok()||generated.contains_key(&path)||output.contains_key(&path){return Err("Runtime event path collision".into());}
   pending.insert(path,script.into_bytes());
@@ -1293,12 +1293,12 @@ pub(crate) fn oob_catalog(source:&Path)->Result<HashSet<String>,String>{
 }
 fn direct_recruits(raw:&str)->Result<BTreeMap<String,(usize,usize)>,String>{
  let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
- let mut depth=0usize;let mut found=BTreeMap::new();
+ let mut depth=0usize;let mut found=BTreeMap::new();let mut folded=HashSet::new();
  for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
   "{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced country script")?,
   "recruit_character" if depth==0&&i.checked_sub(1).and_then(token)!=Some("=")=>{
    let key=token(i+2).ok_or("Missing character reference")?;
-   if token(i+1)!=Some("=")||!reference_id(key)||token(i+3)==Some("{")||found.insert(key.to_owned(),(a,ts[i+2].1)).is_some(){return Err("Unsupported or duplicate direct recruitment".into());}
+   if token(i+1)!=Some("=")||!reference_id(key)||token(i+3)==Some("{")||!folded.insert(key.to_ascii_lowercase())||found.insert(key.to_owned(),(a,ts[i+2].1)).is_some(){return Err("Unsupported or duplicate direct recruitment".into());}
   },_=>{}
  }}
  if depth!=0{return Err("Unbalanced country script".into());}Ok(found)
@@ -1346,7 +1346,7 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
   if c.kind=="recruit_character"{
    let nodes=direct_recruits(&next)?;
    if c.enabled{
-    if nodes.contains_key(&c.key){return Err("Character already recruited".into());}
+    if nodes.keys().any(|key|key.eq_ignore_ascii_case(&c.key)){return Err("Character already recruited".into());}
     let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};let at=recruitment_insert_at(&next)?;next.insert_str(at,&format!("{nl}recruit_character = {}{nl}",c.key));
    }else{
     let &(a,b)=nodes.get(&c.key).ok_or("Missing direct recruitment")?;if next[a..b].contains('#'){return Err("Recruit has embedded comment".into());}next.replace_range(a..b,"");
@@ -2067,17 +2067,25 @@ mod tests{
  }
  #[test]fn integrated_generated_country_character_runtime(){
   let root=std::env::temp_dir().join(format!("hoi4-character-runtime-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
-  for p in ["common/characters","common/country_tags","history/countries","localisation/english","events"]{fs::create_dir_all(root.join(p)).unwrap();}
+  for p in ["common/characters","common/country_tags","common/ideologies","common/country_leader","common/unit_leader","common/ideas","history/countries","localisation/english","events"]{fs::create_dir_all(root.join(p)).unwrap();}
   fs::write(root.join("common/characters/base.txt"),"characters={BBB_old={name=BBB_old}}").unwrap();
   fs::write(root.join("common/country_tags/base.txt"),"BBB = \"countries/BBB.txt\"").unwrap();
   let source_history="capital=2\nset_politics={ruling_party=neutrality}\n";
   fs::write(root.join("history/countries/BBB.txt"),source_history).unwrap();
+  fs::write(root.join("common/ideologies/base.txt"),"ideologies={neutrality={types={test_neutral={}}}}").unwrap();
+  fs::write(root.join("common/country_leader/base.txt"),"leader_traits={base_trait={}}").unwrap();
+  fs::write(root.join("common/unit_leader/base.txt"),"leader_traits={base_unit={type=land}}").unwrap();
   let root=fs::canonicalize(root).unwrap();
-  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![],military:None,advisors:vec![],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None})};
+  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()]}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()]}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None})};
   let drafts=vec![character];let path="history/countries/AAA - Editor.txt";
   let original="capital=1\nset_politics={ruling_party=neutrality}\n";
   let mut generated=BTreeMap::from([(path.into(),original.as_bytes().to_vec()),("common/country_tags/zz_editor_AAA.txt".into(),b"AAA = \"countries/Editor_AAA.txt\"".to_vec())]);
-  let mut output=prepare_character_drafts(&root,&drafts,&generated,&BTreeMap::new(),&[],&[]).unwrap();
+  let trait_files=BTreeMap::from([("common/country_leader/zz_editor_country_traits.txt".into(),b"leader_traits={test_country_trait={random=no}}".to_vec()),("common/unit_leader/zz_editor_unit_traits.txt".into(),b"leader_traits={test_unit_trait={type=land trait_type=personality_trait}}".to_vec())]);
+  let mut output=prepare_character_drafts(&root,&drafts,&generated,&trait_files,&[],&[]).unwrap();
+  let definitions=String::from_utf8_lossy(&output["common/characters/zz_editor_independent_characters.txt"]);
+  for expected in ["country_leader = {","ideology = test_neutral","corps_commander = {","traits = { test_unit_trait }","advisor = {","traits = { test_country_trait }"]{assert!(definitions.contains(expected));}
+  assert!(String::from_utf8_lossy(&output["localisation/english/editor_independent_characters_l_english.yml"]).contains("EDITOR_ADV_AAA_new_political_advisor"));
+  assert!(prepare_character_drafts(&root,&drafts,&generated,&BTreeMap::new(),&[],&[]).is_err());
   let changes=vec![CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_new".into(),enabled:true}];
   let modified=patch_country_references(original,&changes).unwrap();
   let refs=vec![CountryReferenceDraft{tag:"AAA".into(),path:path.into(),original:original.into(),modified:modified.clone(),changes}];
@@ -2091,6 +2099,11 @@ mod tests{
   fs::write(root.join("events/collision.txt"),"add_namespace = editor_char_aaa_new").unwrap();
   assert!(prepare_character_runtime_events(&root,&drafts,&refs,&generated,&[],&mut BTreeMap::new()).is_err());
   fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn direct_recruitment_rejects_case_variants(){
+  assert!(direct_recruits("recruit_character=AAA_new recruit_character=aaa_NEW").is_err());
+  let changes=[CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_new".into(),enabled:true}];
+  assert!(patch_country_references("recruit_character=aaa_NEW",&changes).is_err());
  }
  #[test]fn character_runtime_scope_and_validation(){
   let mut r=CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None};

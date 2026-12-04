@@ -472,3 +472,6 @@
 
 ## I10-6i6 — cross-domain export regression (2026-12-05)
 - Added synthetic native integration fixture covering independent character definition, generated country initial assignment before politics, runtime event export, missing initial assignment rejection, namespace collision rejection and original history preservation. Updated roadmap with bounded implementation and pending scope. Latest integrated CI and engine validation pending.
+
+## I10-6j — character integration audit (2026-12-05)
+- Rechecked I10-6i runtime scope documentation. Added case-insensitive duplicate recruit rejection to both layers, exact runtime assignment count, generated event raw preview and all-role/country-trait/unit-trait/initial-assignment/runtime export integration fixtures. Previous latest CI still running at audit start; current CI and Windows GUI/game validation pending. No engine compatibility claim.

@@ -39,3 +39,8 @@ test('new country assignment protects the exact generated history baseline',()=>
  assert.throws(()=>validateGeneratedRecruitmentBaseline([d],'AAA',{[path]:raw+'\ncapital=2'}));
  assert.doesNotThrow(()=>validateGeneratedRecruitmentBaseline([],'AAA',undefined));
 });
+
+test('initial recruitment rejects ambiguous case variants',()=>{
+ assert.throws(()=>initialReferences('recruit_character=AAA_new recruit_character=aaa_NEW','recruit_character'));
+ assert.throws(()=>patchInitialReferences('recruit_character=aaa_NEW',[{kind:'recruit_character',key:'AAA_new',enabled:true}]));
+});
