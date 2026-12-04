@@ -974,6 +974,20 @@ fn valid_original_portrait(value:&str)->bool{
  if let Some(g)=v.strip_prefix("GFX_"){return !g.is_empty()&&g.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'));}
  quoted&&v.starts_with("gfx/")&&v.len()>4&&v[4..].bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'/'|b' '|b'-'))
 }
+fn original_trait_role(field:&str)->Option<&str>{let (role,key)=field.split_once('.')?;if key=="traits"&&matches!(role,"country_leader"|"advisor"|"corps_commander"|"field_marshal"|"navy_leader"|"scientist"){Some(role)}else{None}}
+fn original_trait_ids(value:&str)->Result<Vec<&str>,String>{
+ let ids:Vec<_>=value.split_whitespace().collect();let mut seen=HashSet::new();if ids.len()>64||ids.iter().any(|id|!scientist_id(id)||!seen.insert(id.to_ascii_lowercase())){return Err("Invalid or duplicate original trait ID".into());}Ok(ids)
+}
+fn check_original_trait_refs(source:&Path,changes:&[OriginalCharacterChange])->Result<(),String>{
+ for c in changes{let Some(role)=original_trait_role(&c.field)else{continue};let ids=original_trait_ids(&c.value)?;if ids.is_empty(){continue;}
+  match role{
+   "country_leader"|"advisor"=>{let known=advisor_trait_catalog(source)?;if ids.iter().any(|id|!known.contains(*id)){return Err("Unknown original country trait".into());}},
+   "scientist"=>{let known=scientist_catalog(source,"common/scientist_traits")?;if ids.iter().any(|id|!known.contains(*id)){return Err("Unknown original scientist trait".into());}},
+   _=>{let known=unit_trait_catalog(source,None)?;if ids.iter().any(|id|!known.get(*id).is_some_and(|types|unit_fits(types,role))){return Err("Unknown or incompatible original military trait".into());}}
+  }
+ }Ok(())
+}
+
 fn patch_original_character(raw:&str,changes:&[OriginalCharacterChange])->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
  for c in changes{
@@ -981,6 +995,13 @@ fn patch_original_character(raw:&str,changes:&[OriginalCharacterChange])->Result
   let(a,b)=direct_plain_block(&next,"characters")?.ok_or("Missing character root")?;let (x,y)=direct_plain_block(&next[a..b],&c.id)?.ok_or("Missing character")?;let mut offset=a+x;let mut end=a+y;
   let field=c.field.as_str();
   let slot=original_portrait_slot(field);if slot.is_none()&&c.bytes.is_some(){return Err("Unexpected portrait payload".into());}
+  if let Some(role)=original_trait_role(field){
+   let(x,y)=direct_plain_block(&next[offset..end],role)?.ok_or("Missing or ambiguous original role")?;let start=offset+x;let end=offset+y;
+   let(x,y)=direct_plain_block(&next[start..end],"traits")?.ok_or("Missing or ambiguous trait list")?;let body=&next[start+x..start+y];
+   if body.contains('#'){return Err("Commented trait list is not editable".into());}original_trait_ids(body)?;
+   let ids=original_trait_ids(&c.value)?;let value=if ids.is_empty(){" ".to_owned()}else{format!(" {} ",ids.join(" "))};
+   next.replace_range(start+x..start+y,&value);continue;
+  }
   let (key,value)=if let Some((category,size))=slot{
    let(x,y)=direct_plain_block(&next[offset..end],"portraits")?.ok_or("Missing portrait block")?;end=offset+y;offset+=x;
    let(x,y)=direct_plain_block(&next[offset..end],category)?.ok_or("Missing portrait category")?;end=offset+y;offset+=x;
@@ -1014,7 +1035,7 @@ fn prepare_original_character_edits(source:&Path,drafts:&[OriginalCharacterDraft
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());
   if name.contains(['/','\\',':','\0'])||!name.to_ascii_lowercase().ends_with(".txt")||total>40*1024*1024||!paths.insert(d.path.to_ascii_lowercase())||d.changes.is_empty()||d.changes.len()>2000||originals.get(name)!=Some(&d.original)||d.original==d.modified{return Err("Invalid or stale original character draft".into());}
   if d.changes.iter().any(|c|counts.get(&c.id.to_ascii_lowercase())!=Some(&1)){return Err("Ambiguous original character ID".into());}
-  let expected=patch_original_character(&d.original,&d.changes)?;if expected!=d.modified{return Err("Unexpected original character edit".into());}
+  check_original_trait_refs(source,&d.changes)?;let expected=patch_original_character(&d.original,&d.changes)?;if expected!=d.modified{return Err("Unexpected original character edit".into());}
   for c in &d.changes{if original_portrait_slot(&c.field).is_some(){let path=original_portrait_path(c)?;let bytes=c.bytes.as_ref().ok_or("Missing portrait bytes")?;portrait_total=portrait_total.saturating_add(bytes.len());if portrait_total>16*1024*1024||fs::symlink_metadata(source.join(&path)).is_ok()||country_files.keys().chain(other_files.keys()).chain(output.keys()).chain(pending.keys()).any(|p|p.eq_ignore_ascii_case(&path)){return Err("Portrait output collision or size limit".into());}pending.insert(path,bytes.clone());}else if c.field=="name"{let key=format!("EDITOR_EXISTING_CHARACTER_{}",c.id);if !keys.insert(key.to_ascii_lowercase()){return Err("Duplicate character name key".into());}loc.push_str(&format!(" {key}:0 \"{}\"\n",c.value));}}
   if country_files.keys().chain(other_files.keys()).chain(output.keys()).any(|p|p.eq_ignore_ascii_case(&d.path)){return Err("Character file output collision".into());}
   pending.insert(d.path.clone(),expected.into_bytes());
@@ -2444,6 +2465,14 @@ mod tests{
  }
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
   let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into()),traits:vec![]},CountryLeaderDraft{ideology:"socialist".into(),expire:None,traits:vec![]}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None,traits:vec![]}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None,traits:vec![]},CountryLeaderDraft{ideology:"conservative".into(),expire:None,traits:vec![]}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
+ }
+ #[test]fn original_unique_role_trait_lists(){
+  let raw="characters={AAA_old={corps_commander={skill=2 traits={old} unknown={a=b}}}}";
+  let mut c=OriginalCharacterChange{id:"AAA_old".into(),field:"corps_commander.traits".into(),value:"new_trait other_trait".into(),bytes:None};
+  assert_eq!(patch_original_character(raw,std::slice::from_ref(&c)).unwrap(),raw.replace("traits={old}","traits={ new_trait other_trait }"));
+  c.value="".into();assert_eq!(patch_original_character(raw,std::slice::from_ref(&c)).unwrap(),raw.replace("traits={old}","traits={ }"));
+  c.value="one ONE".into();assert!(patch_original_character(raw,std::slice::from_ref(&c)).is_err());
+  c.value="one".into();assert!(patch_original_character(&raw.replace("traits={old}","traits={old # keep\n}"),std::slice::from_ref(&c)).is_err());
  }
  #[test]fn original_character_edit_preserves_script_and_separate_loc(){
   let root=std::env::temp_dir().join(format!("hoi4-original-character-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));

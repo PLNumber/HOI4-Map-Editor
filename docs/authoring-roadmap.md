@@ -276,3 +276,6 @@ One active draft per session: new category or extension, slot ID/capacity, previ
 
 ## I10-6k5 — scientist role
 Independent characters support optional scientist role, multiple source-defined specialization skill overrides and original scientist trait references, UI, journal and native export. Existing edits, trait creation, special projects/facilities, conditional availability and game verification separate. See R13.
+
+## I10-6k6a — original character trait editing
+Unique direct existing plain traits lists for country leader/advisor/military/scientist; original-only trait resolution, branch guard, journal/native exact replay. Commented or repeated/structured lists and new-role insertion/removal remain separate. No engine verification.

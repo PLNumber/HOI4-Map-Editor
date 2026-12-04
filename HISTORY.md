@@ -497,3 +497,6 @@
 
 ## I10-6k5 — independent scientist role (2026-12-05)
 - Rechecked pinned vanilla GER/USA/SOV and four mod character files, custom specialization and scientist trait definitions. Added source-driven unique catalogs, optional scientist role, multiple explicit skill overrides, original scientist trait assignment, separate UI fields, journal cloning and independent Rust serialization/validation. Prior advisor category frontend passed; native pending at start. Synthetic tests added. Existing scientist edits, custom trait/specialization creation, conditional eligibility and actual game testing pending. Latest CI pending.
+
+## I10-6k6a — existing character trait lists (2026-12-05)
+- Reused R13 role and trait source analysis. Existing unique country leader, advisor, commander and scientist direct plain trait lists can be replaced or cleared, with original-only catalog validation, military branch compatibility, exact replay, journal and per-field restore. Repeated roles, commented/structured lists, absent fields and new draft trait references are intentionally unsupported. Synthetic TS/Rust tests added. Previous scientist frontend CI passed, native pending at start; current CI and game checks pending. Role insertion/removal follows separately.

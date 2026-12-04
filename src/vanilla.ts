@@ -2,7 +2,7 @@ import {cloneScientist,scientistDefinitionIds,type ScientistCatalog} from './cha
 import {cloneUnitGrowth} from './unit-trait-growth';
 import {cloneUnitUnlock} from './unit-trait-unlock';
 import {mountUnitTraitBrowser} from './unit-trait-browser';
-import {parseUnitTraitSource,effectiveUnitTraits,validateUnitTraits,type UnitTraitRecord,type UnitTraitDraft} from './unit-trait-create';
+import {parseUnitTraitSource,effectiveUnitTraits,validateUnitTraits,unitTraitFits,type UnitTraitRecord,type UnitTraitDraft} from './unit-trait-create';
 import {stageIdeologyLoc,type IdeologyLocEdit} from './ideology-localisation';
 import {stageIdeologyColor,type IdeologyColorEdit} from './ideology-color';
 import {stageIdeologyRule,type IdeologyRuleEdit} from './ideology-rules';
@@ -17,7 +17,7 @@ import {mountCountryTraitBrowser} from './country-trait-browser';
 import {validateCountryTraits,effectiveCountryTraits,type CountryTraitDraft} from './country-trait-create';
 import {countryLeaderTraitIds} from './character-advisor';
 import {validateCharacterRuntime,validateRuntimeInitialAssignments} from './character-runtime';
-import {stageOriginalCharacter,validateOriginalCharacterDrafts,type OriginalCharacterDraft,type OriginalCharacterChange} from './character-original-edit';
+import {stageOriginalCharacter,validateOriginalCharacterDrafts,originalTraitRole,originalTraitIds,type OriginalCharacterDraft,type OriginalCharacterChange} from './character-original-edit';
 import {advisorSlotCatalog,type AdvisorSlotRecord} from './character-advisor';
 import {planAdvisorCategory,type AdvisorCategoryDraft,type IdeaTagSource} from './advisor-category-create';
 import {mountAdvisorCategoryEditor} from './advisor-category-browser';
@@ -257,7 +257,7 @@ function mount(b:Bundle,local:boolean){
  function applyIdeologyRules(entries:readonly EditReplacement<IdeologyRuleEdit[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyRuleEdits:undefined,e=>e.after);if(ready.length!==1)throw Error('Invalid ideology rule transaction');ideologyRuleEdits=ready[0];}
  function editIdeologyRule(edit:IdeologyRuleEdit){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Ideology editing unavailable');const after=stageIdeologyRule(ideologyRuleEdits,edit);if(JSON.stringify(after)===JSON.stringify(ideologyRuleEdits))return;if(edits.commit([{id:1,before:ideologyRuleEdits,after}],applyIdeologyRules))refreshAfterTransaction();}
  let originalCharacterDrafts:OriginalCharacterDraft[]=[];
- function applyOriginalCharacterDrafts(entries:readonly EditReplacement<OriginalCharacterDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?originalCharacterDrafts:undefined,e=>e.after);if(ready.length!==1)throw Error('Invalid original character transaction');validateOriginalCharacterDrafts(ready[0]);originalCharacterDrafts=ready[0];}
+ function applyOriginalCharacterDrafts(entries:readonly EditReplacement<OriginalCharacterDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?originalCharacterDrafts:undefined,e=>e.after);if(ready.length!==1)throw Error('Invalid original character transaction');validateOriginalCharacterDrafts(ready[0]);for(const d of ready[0])for(const c of d.changes){const role=originalTraitRole(c.field);if(!role)continue;const ids=originalTraitIds(c.value);if(role==='country_leader'||role==='advisor'){if(ids.some(id=>originalCountryTraitIds.filter(x=>x.toLowerCase()===id.toLowerCase()).length!==1||!originalCountryTraitIds.includes(id)))throw Error('Unknown or ambiguous original country trait');}else if(role==='scientist'){if(ids.some(id=>!loadedScientists?.traits.includes(id)))throw Error('Unknown original scientist trait');}else{for(const id of ids){const rows=originalUnitTraits.filter(x=>x.id.toLowerCase()===id.toLowerCase());if(rows.length!==1||rows[0].id!==id||!unitTraitFits(rows[0].types,role))throw Error('Unknown or incompatible original military trait');}}}originalCharacterDrafts=ready[0];}
  function editOriginalCharacter(path:string,original:string,change:OriginalCharacterChange|null,id:string,field:string){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Character editing unavailable');const before=originalCharacterDrafts,after=stageOriginalCharacter(before,path,original,change,id,field);if(JSON.stringify(before)!==JSON.stringify(after)&&edits.commit([{id:1,before,after}],applyOriginalCharacterDrafts))refreshAfterTransaction();}
  let loadedAdvisorSlots:AdvisorSlotRecord[]=[];
  let advisorCategoryDraft:AdvisorCategoryDraft|null=null;let advisorTagSources:IdeaTagSource[]=[];

@@ -4,7 +4,7 @@ import {originalCharacterFields,stageOriginalCharacter,patchOriginalCharacter,va
 const raw='\uFEFFcharacters={\r\n AAA_old={name=AAA_old # keep\r\n gender=male corps_commander={skill=2 attack_skill=3 traits={old} hidden={skill=5}} unknown={a=b}}\r\n BBB_old={name=BBB_old}\r\n}';
 const path='common/characters/AAA.txt';
 test('original character edits preserve unknown roles and exact surrounding source',()=>{
- assert.deepEqual(originalCharacterFields(raw,'AAA_old').map(x=>x.field),['name','gender','corps_commander.skill','corps_commander.attack_skill']);
+ assert.deepEqual(originalCharacterFields(raw,'AAA_old').map(x=>x.field),['name','gender','corps_commander.skill','corps_commander.attack_skill','corps_commander.traits']);
  let d=stageOriginalCharacter([],path,raw,{id:'AAA_old',field:'name',value:'New Name'},'AAA_old','name');
  d=stageOriginalCharacter(d,path,raw,{id:'AAA_old',field:'corps_commander.skill',value:'7'},'AAA_old','corps_commander.skill');
  assert.equal(d[0].modified,raw.replace('name=AAA_old','name=EDITOR_EXISTING_CHARACTER_AAA_old').replace('skill=2','skill=7'));validateOriginalCharacterDrafts(d);
@@ -27,4 +27,14 @@ test('original portrait replacement preserves other shared references and restor
  const next=stageOriginalCharacter([],path,raw,{id:'AAA_old',field,value:'',bytes},'AAA_old',field);
  assert.equal(next[0].modified,raw.replace('small=GFX_shared','small="gfx/leaders/editor_characters/aaa_old_army_small.tga"'));
  bytes[2]=10;validateOriginalCharacterDrafts(next);assert.deepEqual(stageOriginalCharacter(next,path,raw,null,'AAA_old',field),[]);
+});
+
+test('original unique role trait lists replace and clear without modifying other role content',()=>{
+ const change={id:'AAA_old',field:'corps_commander.traits',value:'new_trait other_trait'};
+ const result=patchOriginalCharacter(raw,[change]);assert.equal(result,raw.replace('traits={old}','traits={ new_trait other_trait }'));
+ assert.equal(patchOriginalCharacter(raw,[{...change,value:''}]),raw.replace('traits={old}','traits={ }'));
+ assert.throws(()=>patchOriginalCharacter(raw.replace('traits={old}','traits={old # keep\n}'),[change]));
+ assert.throws(()=>patchOriginalCharacter(raw.replace('traits={old}','traits={old} traits={old}'),[change]));
+ assert.throws(()=>patchOriginalCharacter(raw,[{...change,value:'one ONE'}]));
+ assert.throws(()=>patchOriginalCharacter(raw,[{...change,value:'one }'}]));
 });
