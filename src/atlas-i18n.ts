@@ -1,5 +1,9 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Edit original character":"기존 인물 편집",
+ "Character field":"인물 속성",
+ "Character value":"속성 값",
+ "Name creates a separate English localisation key. Only existing unique direct fields are editable.":"이름은 별도 영문 현지화 키를 생성합니다. 기존의 유일한 직접 속성만 수정할 수 있습니다.",
  "Character portraits":"인물 초상화",
  "large":"대형",
  "small":"소형",

@@ -478,3 +478,6 @@
 
 ## I10-6k1 — custom character portraits (2026-12-05)
 - R13 pinned vanilla/Red Flood/Great War Redux portrait syntax and wiki rechecked. Independent character six optional slots, PNG/JPEG/TGA import, aspect-fit preview and separate native TGA output, journal copy and native size/path collision checks. Synthetic TS/Rust tests added. Prior I10-6j frontend passed; native pending at start. Existing character editing and actual game display pending; latest CI pending.
+
+## I10-6k2 — existing character scalar editing (2026-12-05)
+- R13 character wiki verified. Original character name (isolated English localisation), gender, existing military skills; exact source spans, per-field restore, journal, native same-path replay and collision checks. TS/Rust regression fixtures. Previous portrait CI still running at start. Original traits/roles/portraits and game tests pending.
