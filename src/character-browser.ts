@@ -6,7 +6,7 @@ import {CHARACTER_ROLES,characterCatalog,directCharacterRecruitments,type Charac
 import {characterDraftSource,stageCharacterDraft,type CharacterDraft} from './character-create.ts';
 import {type CountryLeaderDraft,type LeaderIdeologyType} from './character-leader.ts';
 import {MILITARY_ROLES,COMMON_SKILLS,LAND_SKILLS,NAVAL_SKILLS,militarySkillKeys,type MilitaryRole,type MilitarySkill,type MilitaryDraft} from './character-military.ts';
-import {ADVISOR_SLOTS,ADVISOR_LEDGERS,needsAdvisorLedger,type AdvisorDraft,type AdvisorSlot,type AdvisorLedger,type AdvisorSlotRecord} from './character-advisor.ts';
+import {ADVISOR_LEDGERS,needsAdvisorLedger,type AdvisorDraft,type AdvisorSlot,type AdvisorLedger,type AdvisorSlotRecord} from './character-advisor.ts';
 type Options={originalEdits:()=>readonly OriginalCharacterDraft[];applyOriginal:(path:string,original:string,change:OriginalCharacterChange|null,id:string,field:string)=>void;countries:()=>readonly string[];loadUnitTraits:()=>Promise<UnitTraitRecord[]>;loadAdvisorTraits:()=>Promise<string[]>;loadAdvisorSlots:()=>Promise<AdvisorSlotRecord[]>;loadLeaderTypes:()=>Promise<LeaderIdeologyType[]>;drafts:()=>readonly CharacterDraft[];editable:()=>boolean;apply:(sourceIds:readonly string[],drafts:CharacterDraft[])=>void;label:(s:string)=>string;paths:()=>readonly string[];read:(path:string)=>Promise<string>;generated:()=>readonly {path:string;raw:string}[];ready:()=>boolean};
 export function mountCharacterBrowser(anchor:HTMLElement,o:Options){
  const button=document.createElement('button');button.type='button';button.textContent=o.label('Characters');anchor.after(button);
