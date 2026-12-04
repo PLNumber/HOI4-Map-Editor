@@ -430,3 +430,6 @@
 
 ## I10-6c — country leader roles (2026-12-04)
 - R13 vanilla and mod role study and wiki confirmation. Added repeated leader role rows for independent characters, subtype/parent-group validation across original and draft ideologies/extensions, optional expiry, native generation and dependency guard. Synthetic tests added. Prior character creation frontend passed; native pending at start. Existing leader edits, traits and recruitment remain deferred. Latest integrated CI/game validation pending.
+
+## I10-6d — military commander roles (2026-12-04)
+- R13 compared 309 direct military blocks across six vanilla/mod samples. Added optional branch-specific military roles to independent character drafts, explicit five stats, Korean controls, deep-copied journal and native discriminated role validation/export, synthetic tests. Previous frontend passed; latest CI/native/game verification pending. Skill 1–10 is editor policy, not a verified engine cap. Original characters, traits, visibility and recruitment remain deferred.
