@@ -231,3 +231,6 @@ R12: 14 direct numeric keys, optional new-group values and original direct scala
 
 ## I10-5e3a — custom ideology icon import
 R12: new draft group/type icons including subtype extensions, local PNG/JPEG/TGA import with aspect-preserving transparent 64x64 TGA output, generated spriteTypes GFX, full payload/target/path and conservative source sprite collision checks. Shared journal and reference guards. Existing sprite replacement, national variants, DDS and game rendering pending.
+
+## I10-5e3b — existing ideology sprite replacement
+R12 updated reference snapshot; unique original plain spriteType retargeting via source digest, exact texture span and separate new texture, no duplicate sprite registration or shared texture overwrite. Native lazy catalog and combined draft journal. Original image decoding, animated/complex sprites, country variants and engine display remain pending.
