@@ -193,7 +193,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    label.append(check,document.createTextNode(' '+c.path+' · '+c.token+' × '+c.count));reviewBox.append(label);
   }
  }
- function syncNativeRename(){reviewBox.disabled=dependencyBusy;const target=renameTag.value.trim();nativeRenameButton.disabled=dependencyBusy||!options.canRenameOriginal()||!dependencyTag||!validRenameTag(target)||target===dependencyTag||entries.some(e=>e.tag===target);nativeRenameExport.disabled=dependencyBusy||!canExportRename(nativeRenamePlan,dependencyTag,target,options.canRenameOriginal());}
+ function syncNativeRename(){reviewBox.disabled=dependencyBusy;const target=renameTag.value.trim();nativeRenameButton.disabled=dependencyBusy||!options.canRenameOriginal()||!dependencyTag||!validRenameTag(target)||target===dependencyTag||entries.some(e=>e.tag===target);nativeRenameExport.disabled=dependencyBusy||!canExportRename(nativeRenamePlan,dependencyTag,target,options.canRenameOriginal(),[...retainedIds]);}
  renameTag.addEventListener('input',()=>{dependencyRequest++;nativeRenamePlan=undefined;clearReview();renameResult.textContent='';syncNativeRename();});
  const renameResult=document.createElement('pre');renameResult.style.whiteSpace='pre-wrap';renameResult.style.maxHeight='300px';renameResult.style.overflow='auto';renameResult.style.overflowWrap='anywhere';
  const dependencyResults=document.createElement('pre');dependencyResults.style.maxHeight='300px';dependencyResults.style.overflow='auto';dependencyResults.style.whiteSpace='pre-wrap';dependencyResults.style.overflowWrap='anywhere';
@@ -242,7 +242,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  });
  nativeRenameExport.addEventListener('click',async()=>{
   const old=dependencyTag,target=renameTag.value.trim(),p=nativeRenamePlan;
-  if(dependencyBusy||!canExportRename(p,old,target,options.canRenameOriginal()))return;
+  if(dependencyBusy||!canExportRename(p,old,target,options.canRenameOriginal(),[...retainedIds]))return;
   if(!window.confirm(options.label('Export a separate country rename mod? Original files and current atlas stay unchanged.')+'\n'+old+' → '+target))return;
   const id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();
   try{const path=await options.exportRename(old,target,p.digest,[...retainedIds]);if(id===dependencyRequest&&dialog.open){renameResult.textContent=options.label('Rename package exported')+': '+path;nativeRenamePlan=undefined;}}
