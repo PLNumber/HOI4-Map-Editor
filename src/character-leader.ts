@@ -1,6 +1,7 @@
 import {parseScript} from './script-document.ts';
 import {sourceIdeologyIds,validateIdeologyDrafts,type IdeologyDraft,type IdeologyTypeExtension} from './ideology-create.ts';
-export type CountryLeaderDraft={ideology:string;expire?:string};
+import {validateCountryTraitRefs} from './country-trait-create.ts';
+export type CountryLeaderDraft={ideology:string;expire?:string;traits?:string[]};
 export type LeaderIdeologyType={id:string;group:string};
 export function leaderIdeologyTypes(raws:readonly string[],drafts:readonly IdeologyDraft[],extensions:readonly IdeologyTypeExtension[]):LeaderIdeologyType[]{
  const registry=validateIdeologyDrafts(sourceIdeologyIds(raws),drafts,extensions);
@@ -15,12 +16,12 @@ export function validLeaderExpiry(s:string):boolean{
  const [y,m,d,h]=s.split('.').map(Number);const days=[31,y%4===0&&(y%100!==0||y%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];
  return y>=1&&m>=1&&m<=12&&d>=1&&d<=days[m-1]&&(h===undefined||h>=1&&h<=24);
 }
-export function validateCountryLeaderRoles(roles:readonly CountryLeaderDraft[],types?:readonly LeaderIdeologyType[]):void{
+export function validateCountryLeaderRoles(roles:readonly CountryLeaderDraft[],types?:readonly LeaderIdeologyType[],traitIds?:readonly string[]):void{
  if(!Array.isArray(roles)||roles.length>16)throw Error('Invalid country leader roles');const seen=new Set<string>();const groups=new Set<string>();
- for(const r of roles){if(!/^[A-Za-z0-9_]{1,128}$/.test(r.ideology)||seen.has(r.ideology.toLowerCase())||(r.expire!==undefined&&!validLeaderExpiry(r.expire)))throw Error('Invalid or duplicate country leader role');seen.add(r.ideology.toLowerCase());
+ for(const r of roles){if(!/^[A-Za-z0-9_]{1,128}$/.test(r.ideology)||seen.has(r.ideology.toLowerCase())||(r.expire!==undefined&&!validLeaderExpiry(r.expire)))throw Error('Invalid or duplicate country leader role');seen.add(r.ideology.toLowerCase());validateCountryTraitRefs(r.traits??[],traitIds);
   if(types){const t=types.find(t=>t.id===r.ideology);if(!t||groups.has(t.group.toLowerCase()))throw Error('Unknown subtype or duplicate leader ideology group');groups.add(t.group.toLowerCase());}
  }
 }
 export function countryLeaderText(roles:readonly CountryLeaderDraft[]):string{
- validateCountryLeaderRoles(roles);return roles.map(r=>'  country_leader = {\n   ideology = '+r.ideology+'\n'+(r.expire?'   expire = "'+r.expire+'"\n':'')+'  }\n').join('');
+ validateCountryLeaderRoles(roles);return roles.map(r=>'  country_leader = {\n   ideology = '+r.ideology+'\n'+(r.expire?'   expire = "'+r.expire+'"\n':'')+(r.traits?.length?'   traits = { '+r.traits.join(' ')+' }\n':'')+'  }\n').join('');
 }
