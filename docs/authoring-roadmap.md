@@ -204,3 +204,6 @@ Introduce domain-namespaced source/draft identities and exact resolution; connec
 
 ## R12 / I10-5b — independent ideology creation and registration
 See [R12](research/12-ideology-authoring.md). Added separate ideology browser, group and one type, color and English localisation, journal, registry, native combined export and new country ruling/popularity reference support. Original group editing, additional types, icons, rules and original-country politics integration remain pending. CI and game verification pending.
+
+## I10-5c — multiple draft ideology types
+R12 extended with pinned reference multiplicity observations. Ordered independent type rows, per-type English name/description, shared registry and native serializer; minimum one type, editor bounds 256/group and 2000 total. Original groups remain read-only. Full CI, GUI and engine verification pending.
