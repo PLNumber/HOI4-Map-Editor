@@ -10,14 +10,14 @@ export function advisorToken(id:string,slot:AdvisorSlot):string{
  if(!/^[A-Za-z][A-Za-z0-9_]{0,95}$/.test(id)||!ADVISOR_SLOTS.includes(slot))throw Error('Invalid advisor identity');
  return 'EDITOR_ADV_'+id+'_'+slot;
 }
-export function countryLeaderTraitIds(raws:readonly string[]):string[]{
+export function countryLeaderTraitIds(raws:readonly string[],includeAmbiguous=false):string[]{
  const counts=new Map<string,{id:string;n:number}>();
  for(const raw of raws)for(const root of parseScript(raw).filter(n=>n.key==='leader_traits')){
   if(root.operator!=='='||!root.children||raw[root.valueStart]!=='{')throw Error('Unsupported leader_traits root');
   for(const n of root.children){if(!n.key||!ident(n.key)||n.operator!=='='||!n.children||raw[n.valueStart]!=='{')throw Error('Unsupported country leader trait definition');
    const k=n.key.toLowerCase(),old=counts.get(k);counts.set(k,{id:n.key,n:(old?.n??0)+1});}
  }
- return [...counts.values()].filter(x=>x.n===1).map(x=>x.id).sort((a,b)=>a.localeCompare(b));
+ return [...counts.values()].flatMap(x=>includeAmbiguous?Array.from({length:x.n},()=>x.id):x.n===1?[x.id]:[]).sort((a,b)=>a.localeCompare(b));
 }
 export function validateAdvisorDrafts(roles:readonly AdvisorDraft[],traitIds?:readonly string[]):void{
  if(!Array.isArray(roles)||roles.length>ADVISOR_SLOTS.length)throw Error('Invalid advisor roles');const slots=new Set<string>(),known=traitIds===undefined?undefined:new Set(traitIds);
