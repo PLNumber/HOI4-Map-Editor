@@ -7,7 +7,7 @@ const MAX_BYTES:u64=512*1024*1024;
 const MAX_FILE:u64=16*1024*1024;
 const MAX_HITS:usize=3000;
 #[derive(Serialize)]
-pub(crate) struct Hit{pub(crate) path:String,pub(crate) line:Option<usize>,pub(crate) column:Option<usize>,pub(crate) kind:&'static str,pub(crate) token:String}
+pub(crate) struct Hit{pub(crate) path:String,pub(crate) line:Option<usize>,pub(crate) column:Option<usize>,pub(crate) kind:&'static str,pub(crate) token:String,classification:&'static str}
 #[derive(Serialize)]
 pub struct Report{tag:String,roots:Vec<String>,missing:Vec<String>,files:usize,text_files:usize,bytes:u64,pub(crate) total_hits:usize,counts:BTreeMap<&'static str,usize>,pub(crate) hits:Vec<Hit>,pub(crate) issue_count:usize,pub(crate) issues:Vec<String>,pub(crate) truncated:bool,pub(crate) limited:bool}
 impl Report{
@@ -15,8 +15,15 @@ impl Report{
  fn issue(&mut self,path:&str,msg:&str){self.issue_count+=1;if self.issues.len()<200{self.issues.push(format!("{path}: {msg}"));}}
  fn hit(&mut self,path:&str,line:Option<usize>,column:Option<usize>,kind:&'static str,token:&str){
   self.total_hits+=1;*self.counts.entry(kind).or_default()+=1;
-  if self.hits.len()<MAX_HITS{self.hits.push(Hit{path:path.into(),line,column,kind,token:token.chars().take(160).collect()});}else{self.truncated=true;}
+  if self.hits.len()<MAX_HITS{self.hits.push(Hit{path:path.into(),line,column,kind,token:token.chars().take(160).collect(),classification:classify(kind,token,&self.tag)});}else{self.truncated=true;}
  }
+}
+// Classification is advisory: no lexical match alone authorizes a rewrite.
+fn classify(kind:&str,token:&str,tag:&str)->&'static str{
+ if kind=="path"{return "path_review";}
+ if token==tag{return if kind=="quoted_token"{"quoted_review"}else{"literal_review"};}
+ if token.eq_ignore_ascii_case(tag){return "case_variant_review";}
+ "identifier_review"
 }
 fn word(b:u8)->bool{b.is_ascii_alphanumeric()||b==b'_'}
 fn matches_tag(token:&str,tag:&str)->bool{token.split('_').any(|s|s.eq_ignore_ascii_case(tag))}
@@ -101,6 +108,13 @@ mod tests{
   scan_text("owner=AAA # AAA\nname=\"AAA # AAA_DEF\"\nAAAA=x NOTAAA=x event=AAA.1\n# AAA\nfoo_AAA_bar=1\né AAA", "history/states/test.txt",&mut r);
   assert_eq!(r.counts["bare_token"],3);assert_eq!(r.counts["quoted_token"],1);assert_eq!(r.counts["identifier_part"],2);
   assert_eq!(r.total_hits,6);assert_eq!(r.hits.last().unwrap().line,Some(6));assert_eq!(r.hits.last().unwrap().column,Some(4));
+ }
+ #[test]fn classification_never_authorizes_rewrite(){
+  assert_eq!(classify("path","AAA","AAA"),"path_review");
+  assert_eq!(classify("bare_token","AAA","AAA"),"literal_review");
+  assert_eq!(classify("quoted_token","AAA","AAA"),"quoted_review");
+  assert_eq!(classify("identifier_part","aaa","AAA"),"case_variant_review");
+  assert_eq!(classify("identifier_part","AAA_focus","AAA"),"identifier_review");
  }
  #[test]fn bounded_report_retains_total(){let mut r=Report::new("AAA");for _ in 0..MAX_HITS+1{r.hit("a",None,None,"path","AAA");}assert_eq!(r.hits.len(),MAX_HITS);assert!(r.truncated);assert_eq!(r.total_hits,MAX_HITS+1);}
  #[test]fn scan_reads_text_and_asset_paths(){
