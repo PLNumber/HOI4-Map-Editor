@@ -547,16 +547,18 @@ fn patch_country_popularity(raw:&str,value:&str,ideologies:&HashSet<String>)->Re
  let desired=popularity_values(value,ideologies)?;
  let(start,end)=direct_plain_block(raw,"set_popularities")?.ok_or("Existing popularity block required")?;
  let body=&raw[start..end];let ts=crate::province_create::spans(body)?;
- if ts.len()!=desired.len()*3{return Err("Popularity keys must remain unchanged".into());}
- let mut old_total=0u32;let mut patches=Vec::new();
- for (i,(key,value)) in desired.iter().enumerate(){
+ if ts.is_empty()||ts.len()%3!=0||ts.len()/3>desired.len(){return Err("Original popularity keys must remain unchanged".into());}
+ let old_count=ts.len()/3;let mut old_total=0u32;let mut patches=Vec::new();
+ for (i,(key,value)) in desired.iter().take(old_count).enumerate(){
   let(ka,kb)=ts[i*3];let(oa,ob)=ts[i*3+1];let(va,vb)=ts[i*3+2];
   if &body[ka..kb]!=*key||&body[oa..ob]!="="{return Err("Popularity keys or order changed".into());}
   let old=&body[va..vb];old_total=old_total.checked_add(popularity_units(old).ok_or("Unsupported original popularity")?).ok_or("Popularity overflow")?;
   if old!=*value{patches.push((start+va,start+vb,*value));}
  }
- if old_total!=1000000||patches.is_empty(){return Err("Original popularity must total 100; changes must be nonempty".into());}
- let mut next=raw.to_owned();for(a,b,v)in patches.into_iter().rev(){next.replace_range(a..b,v);}Ok(next)
+ if old_total!=1000000||(patches.is_empty()&&old_count==desired.len()){return Err("Original popularity must total 100; changes must be nonempty".into());}
+ let mut next=raw.to_owned();
+ if old_count<desired.len(){let nl=if raw.contains("\r\n"){"\r\n"}else{"\n"};let mut added=String::from(nl);for (key,value) in desired.iter().skip(old_count){added.push_str(&format!("\t{key} = {value}{nl}"));}next.insert_str(end,&added);}
+ for(a,b,v)in patches.into_iter().rev(){next.replace_range(a..b,v);}Ok(next)
 }
 fn initial_history_field(field:&str)->bool{
  matches!(field,"set_research_slots"|"set_convoys"|"set_political_power"|"add_political_power"|"add_manpower"|"army_experience"|"navy_experience"|"air_experience")
@@ -1373,6 +1375,17 @@ mod tests{
   assert_eq!(patch_country_politics(&raw.replace("capital=1","capital=2"),&changes,&ideologies).unwrap(),expected.replace("capital=1","capital=2"));
   assert!(patch_country_politics(&format!("{raw}\nset_stability=0.2"),&changes,&ideologies).is_err());
   assert!(patch_country_politics(raw,&[CountryPoliticsChange{date:None,field:"set_stability".into(),value:"1.5".into()}],&ideologies).is_err());
+ }
+ #[test]fn append_popularity_preserves_original_spans_and_date_scopes(){
+  let ideologies=HashSet::from(["custom".to_owned(),"other".to_owned(),"new_group".to_owned(),"fourth".to_owned()]);
+  let raw="\u{feff}set_popularities={custom=40 # keep\r\n other=60}\r\n1939.1.1={set_popularities={custom=100}}\r\n";
+  let expected=raw.replace("custom=40 #","custom=25 #").replace("other=60}","other=50\r\n\tnew_group = 25\r\n\tfourth = 0\r\n}");
+  assert_eq!(patch_country_popularity(raw,"custom=25,other=50,new_group=25,fourth=0",&ideologies).unwrap(),expected);
+  assert!(patch_country_popularity(raw,"custom=75,new_group=25",&ideologies).is_err());
+  assert!(patch_country_popularity(raw,"custom=25,other=50,new_type=25",&ideologies).is_err());
+  assert!(patch_country_popularity(raw,"custom=25,other=50,new_group=24",&ideologies).is_err());
+  let dated=CountryPoliticsChange{date:Some("1939.1.1".into()),field:"set_popularities".into(),value:"custom=70,new_group=30".into()};
+  assert_eq!(patch_country_politics(raw,&[dated],&ideologies).unwrap(),raw.replace("custom=100}","custom=70\n\tnew_group = 30\n}"));
  }
  #[test]fn popularity_and_election_dates_preserve_native_source(){
   let raw="\u{feff}set_politics={last_election=\"1933.3.5\"}\r\nset_popularities={custom=27.5 # keep\r\n other=72.5 third=0}\r\n1939.1.1={set_popularities={custom=100}}\r\n";
