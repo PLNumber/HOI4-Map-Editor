@@ -6,7 +6,7 @@ const ROOTS:&[(&str,&str)]=&[
  ("common/buildings","Buildings"),("common/resources","Resources"),("common/state_category","State categories"),
  ("common/terrain","Terrain"),("common/strategic_locations","Strategic locations"),
  ("common/countries","Country definitions"),("common/country_tags","Country tags"),
- ("common/bookmarks","Bookmarks"),("common/ideologies","Ideologies"),("common/technologies","Technologies"),("common/ideas","Ideas"),("common/characters","Characters"),("history/units","Unit history"),("localisation","Localisation")];
+ ("common/bookmarks","Bookmarks"),("common/ideologies","Ideologies"),("common/technologies","Technologies"),("common/ideas","Ideas"),("common/characters","Characters"),("common/country_leader","Country leader traits"),("common/unit_leader","Unit leader traits"),("history/units","Unit history"),("localisation","Localisation")];
 const MAX_TEXT:u64=16*1024*1024;
 #[derive(Serialize)]
 pub struct Source {path:String,category:String,bytes:u64,text:bool}
@@ -63,6 +63,6 @@ pub async fn read_vanilla_source(path:String)->Result<String,String>{
 #[cfg(test)]
 mod tests{
  use super::*;
- #[test]fn scope(){assert!(allowed("map/railways.txt"));assert!(allowed("history/states/1-test.txt"));assert!(allowed("history/units/test.txt"));assert!(allowed("common/characters/test.txt"));assert!(allowed("common/technologies/test.txt"));assert!(allowed("common/ideas/test.txt"));assert!(allowed("common/ideologies/test.txt"));assert!(!allowed("history/unitsx/test.txt"));assert!(!allowed("mapx/file.txt"));}
+ #[test]fn scope(){assert!(allowed("map/railways.txt"));assert!(allowed("history/states/1-test.txt"));assert!(allowed("history/units/test.txt"));assert!(allowed("common/characters/test.txt"));assert!(allowed("common/country_leader/test.txt"));assert!(allowed("common/unit_leader/test.txt"));assert!(allowed("common/technologies/test.txt"));assert!(allowed("common/ideas/test.txt"));assert!(allowed("common/ideologies/test.txt"));assert!(!allowed("history/unitsx/test.txt"));assert!(!allowed("mapx/file.txt"));}
  #[test]fn local_read(){let root=std::env::temp_dir().join(format!("hoi4-inventory-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("map")).unwrap();fs::write(root.join("map/a.txt"),"1 2").unwrap();fs::write(root.join("map/a.bmp"),[0u8;4]).unwrap();let result=inventory(&root).unwrap();assert_eq!(result.files.len(),2);assert_eq!(safe_text(&root,"map/a.txt").unwrap(),"1 2");assert!(safe_text(&root,"map/a.bmp").is_err());assert!(safe_text(&root,"map/../a.txt").is_err());fs::remove_dir_all(root).unwrap();}
 }
