@@ -159,6 +159,7 @@ const K:Record<string,string>={
  "Existing direct fields only; dated and conditional effects are preserved. Additive effects show deltas, not final totals.":"기존 직접 항목만 변경하며 날짜별·조건부 효과를 보존합니다. 증감 명령은 최종 보유량이 아닌 변화량입니다.",
  "last_election":"마지막 선거일",
  "set_popularities":"정당별 지지도 (%)",
+ "Add ideology to popularity":"정당 지지도에 이념 추가",
  "Total popularity":"전체 지지도",
  "Initial politics":"초기 정치 설정",
  "Load ideologies":"이념 불러오기",
