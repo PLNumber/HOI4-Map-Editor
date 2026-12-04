@@ -225,3 +225,6 @@ R12: append independently authored subtype records to unique existing types bloc
 
 ## I10-5e1 — ideology group rules
 R12: 11 observed/documented group yes/no rules, optional explicit fields for new drafts, existing direct scalar edits only, shared journal and same-path native composition with original RGB/subtype changes. Unknown keys and omitted rules preserved; no runtime semantics claimed. Tests and engine validation pending.
+
+## I10-5e2 — ideology group numeric modifiers
+R12: 14 direct numeric keys, optional new-group values and original direct scalar replacements, raw engine units, shared journal and composed native export. Signed decimals up to 6 fractional digits and absolute 10000 (editor policy). Nested, missing and unknown keys preserved; faction/AI/hidden modifiers and engine verification pending.
