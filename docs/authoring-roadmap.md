@@ -273,3 +273,6 @@ R13 follow-up: pure source-span draft planner, new category or bounded extension
 
 ## I10-6k4b2 — integrated advisor category draft
 One active draft per session: new category or extension, slot ID/capacity, preview, apply/remove/undo/redo, effective character role selection and native source-span replay with baseline and collision validation. Source-only modification; no localisation/GUI layout generation or game verification. Next scientist role research and authoring.
+
+## I10-6k5 — scientist role
+Independent characters support optional scientist role, multiple source-defined specialization skill overrides and original scientist trait references, UI, journal and native export. Existing edits, trait creation, special projects/facilities, conditional availability and game verification separate. See R13.

@@ -494,3 +494,6 @@
 
 ## I10-6k4b2 — advisor category editor and native export (2026-12-05)
 - Previous I10-6k4b1 frontend CI passed; native was still running at start. Connected one editable category draft per session to a separate dialog, effective advisor catalog and chronological journal, dependency guard for assigned characters, export preview and native exact-source replay. Added native synthetic fixture for new category, repeated slots, extension, collisions and stale source. No generated localisation or game GUI layout; existing-mod import and engine/Windows GUI checks remain pending. Latest integrated CI pending.
+
+## I10-6k5 — independent scientist role (2026-12-05)
+- Rechecked pinned vanilla GER/USA/SOV and four mod character files, custom specialization and scientist trait definitions. Added source-driven unique catalogs, optional scientist role, multiple explicit skill overrides, original scientist trait assignment, separate UI fields, journal cloning and independent Rust serialization/validation. Prior advisor category frontend passed; native pending at start. Synthetic tests added. Existing scientist edits, custom trait/specialization creation, conditional eligibility and actual game testing pending. Latest CI pending.

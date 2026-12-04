@@ -6,7 +6,7 @@ const ROOTS:&[(&str,&str)]=&[
  ("common/buildings","Buildings"),("common/resources","Resources"),("common/state_category","State categories"),
  ("common/terrain","Terrain"),("common/strategic_locations","Strategic locations"),
  ("common/countries","Country definitions"),("common/country_tags","Country tags"),
- ("common/bookmarks","Bookmarks"),("common/ideologies","Ideologies"),("common/technologies","Technologies"),("common/ideas","Ideas"),("common/idea_tags","Idea slots"),("common/characters","Characters"),("common/country_leader","Country leader traits"),("common/unit_leader","Unit leader traits"),("history/units","Unit history"),("localisation","Localisation")];
+ ("common/bookmarks","Bookmarks"),("common/ideologies","Ideologies"),("common/technologies","Technologies"),("common/ideas","Ideas"),("common/idea_tags","Idea slots"),("common/characters","Characters"),("common/scientist_traits","Scientist traits"),("common/special_projects/specialization","Scientist specializations"),("common/country_leader","Country leader traits"),("common/unit_leader","Unit leader traits"),("history/units","Unit history"),("localisation","Localisation")];
 const MAX_TEXT:u64=16*1024*1024;
 #[derive(Serialize)]
 pub struct Source {path:String,category:String,bytes:u64,text:bool}
