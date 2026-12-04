@@ -1,6 +1,6 @@
 //! Conservative existing-country migration. The lexical audit is a blocker,
 //! not permission to globally replace arbitrary IDs or text.
-use crate::{country_dependencies::{scan,remaining_reference_count},mod_export::{country_scalar_span,country_history_tag,direct_plain_block,create_file},country_flags::valid_copy_tga};
+use crate::{country_dependencies::{scan,remaining_reference_count,reviewable_identifiers},mod_export::{country_scalar_span,country_history_tag,direct_plain_block,create_file},country_flags::valid_copy_tga};
 use serde::Serialize;
 use sha2::{Digest,Sha256};
 use std::{collections::{BTreeMap,BTreeSet},fs,io::Read,path::Path,time::{SystemTime,UNIX_EPOCH}};
@@ -8,10 +8,12 @@ const MAX_FILE:u64=16*1024*1024;
 const MAX_PACKAGE:usize=160*1024*1024;
 const MAX_FILES:usize=5000;
 #[derive(Serialize)]
-pub struct RenamePreview{source:String,target:String,files:Vec<String>,file_count:usize,history_files:usize,blockers:Vec<String>,blocker_count:usize,digest:Option<String>}
+struct ReviewCandidate{id:String,path:String,token:String,count:usize,retained:bool}
+#[derive(Serialize)]
+pub struct RenamePreview{source:String,target:String,files:Vec<String>,file_count:usize,history_files:usize,blockers:Vec<String>,blocker_count:usize,digest:Option<String>,review_candidates:Vec<ReviewCandidate>}
 struct Plan{preview:RenamePreview,files:BTreeMap<String,Vec<u8>>,bytes:usize}
 impl Plan{
- fn new(old:&str,new:&str)->Self{Self{preview:RenamePreview{source:old.into(),target:new.into(),files:vec![],file_count:0,history_files:0,blockers:vec![],blocker_count:0,digest:None},files:BTreeMap::new(),bytes:0}}
+ fn new(old:&str,new:&str)->Self{Self{preview:RenamePreview{source:old.into(),target:new.into(),files:vec![],file_count:0,history_files:0,blockers:vec![],blocker_count:0,digest:None,review_candidates:vec![]},files:BTreeMap::new(),bytes:0}}
  fn block(&mut self,message:String){self.preview.blocker_count+=1;if self.preview.blockers.len()<250{self.preview.blockers.push(message);}}
  fn add(&mut self,path:String,bytes:Vec<u8>,changed:bool)->Result<(),String>{
   safe_relative(&path)?;self.bytes=self.bytes.checked_add(bytes.len()).ok_or("Package size overflow")?;
@@ -25,6 +27,8 @@ impl Plan{
   let mut h=Sha256::new();
   h.update(self.preview.source.as_bytes());h.update(self.preview.target.as_bytes());
   for(path,bytes)in &self.files{h.update((path.len() as u64).to_le_bytes());h.update(path.as_bytes());h.update((bytes.len() as u64).to_le_bytes());h.update(bytes);}
+  // Pin each explicit retention decision even if that file has no output patch.
+  for c in self.preview.review_candidates.iter().filter(|c|c.retained){h.update(c.id.as_bytes());}
   self.preview.digest=Some(h.finalize().iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join(""));
  }
 }
@@ -116,7 +120,21 @@ fn flag_target(path:&str,old:&str,new:&str)->Option<(String,String,u16,u16)>{
  if stem.len()>100||!(stem==old||stem.starts_with(&format!("{old}_")))||!stem.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return None;}
  Some((format!("gfx/flags/{dir}{new}{}.tga",&stem[old.len()..]),stem.into(),w,h))
 }
-fn prepare(root:&Path,old:&str,new:&str)->Result<Plan,String>{
+fn review_scope(path:&str)->bool{
+ ["events/","decisions/","common/decisions/","common/national_focus/","common/ideas/","common/characters/","common/scripted_effects/","common/scripted_triggers/"].iter().any(|prefix|path.starts_with(*prefix))&&path.ends_with(".txt")
+}
+fn review_id(old:&str,new:&str,path:&str,raw:&str,token:&str)->String{
+ let mut h=Sha256::new();
+ for value in [old,new,path,raw,token]{h.update((value.len() as u64).to_le_bytes());h.update(value.as_bytes());}
+ h.finalize().iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("")
+}
+#[cfg(test)]
+fn prepare(root:&Path,old:&str,new:&str)->Result<Plan,String>{prepare_reviewed(root,old,new,&[])}
+fn prepare_reviewed(root:&Path,old:&str,new:&str,retained:&[String])->Result<Plan,String>{
+ if retained.len()>1000||retained.iter().any(|s|s.len()!=64||!s.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f'))){return Err("Invalid retention decision IDs".into());}
+ let requested:BTreeSet<_>=retained.iter().cloned().collect();
+ if requested.len()!=retained.len(){return Err("Duplicate retention decisions".into());}
+ let mut used=BTreeSet::new();
  let canonical=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let root=canonical.as_path();
  if !valid_pair(old,new){return Err("Choose distinct valid country tags".into());}
@@ -181,10 +199,20 @@ fn prepare(root:&Path,old:&str,new:&str)->Result<Plan,String>{
   if rel!="common/countries/colors.txt"&&!allowed_state&&!allowed_script&&!country_loc_path(&rel){p.block(format!("Unsupported reference file: {rel}"));continue;}
   let raw=read_text(root,&rel)?;
   let next=if rel=="common/countries/colors.txt"{direct_plain_block(&raw,old)?.ok_or("Unsupported country color block")?;rename_key(&raw,old,new)?}else if allowed_state{patch_state(&raw,old,new)?}else if country_loc_path(&rel){patch_loc(&raw,old,new)?}else{patch_typed_references(&raw,old,new,false)?};
-  let unresolved=remaining_reference_count(&next,old);
+  let mut unresolved=remaining_reference_count(&next,old);
+  if allowed_script&&review_scope(&rel){
+   for(token,count)in reviewable_identifiers(&next,old){
+    if p.preview.review_candidates.len()>=1000{p.block("Retention review candidate limit exceeded".into());break;}
+    let id=review_id(old,new,&rel,&raw,&token);
+    let retained=requested.contains(&id);
+    if retained{used.insert(id.clone());unresolved=unresolved.checked_sub(count).ok_or("Invalid review count")?;}
+    p.preview.review_candidates.push(ReviewCandidate{id,path:rel.clone(),token,count,retained});
+   }
+  }
   if unresolved>0{p.block(format!("{unresolved} unresolved reference candidates: {rel}"));}
   if next!=raw{p.add(rel,next.into_bytes(),true)?;}
  }
+ if used!=requested{p.block("Stale or unsupported retention decisions; review current source again".into());}
  if flag_counts.get(old)!=Some(&3){p.block("Original country requires a complete three-size base flag set".into());}
  for(stem,n)in flag_counts{if n!=3{p.block(format!("Incomplete three-size flag variant: {stem}"));}}
  p.finish();Ok(p)
@@ -205,12 +233,12 @@ fn write_package(data:&Path,root:&Path,plan:Plan)->Result<String,String>{
  if result.is_err(){let _=fs::remove_dir_all(&package);}result
 }
 #[tauri::command]
-pub async fn plan_country_rename(old_tag:String,new_tag:String)->Result<RenamePreview,String>{
- tauri::async_runtime::spawn_blocking(move||{let(_,root)=crate::vanilla_loader::export_roots()?;Ok(prepare(&root,&old_tag,&new_tag)?.preview)}).await.map_err(|e|e.to_string())?
+pub async fn plan_country_rename(old_tag:String,new_tag:String,retained_ids:Option<Vec<String>>)->Result<RenamePreview,String>{
+ tauri::async_runtime::spawn_blocking(move||{let(_,root)=crate::vanilla_loader::export_roots()?;Ok(prepare_reviewed(&root,&old_tag,&new_tag,&retained_ids.unwrap_or_default())?.preview)}).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-pub async fn export_country_rename(old_tag:String,new_tag:String,digest:String)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(move||{let(data,root)=crate::vanilla_loader::export_roots()?;let plan=prepare(&root,&old_tag,&new_tag)?;
+pub async fn export_country_rename(old_tag:String,new_tag:String,digest:String,retained_ids:Option<Vec<String>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{let(data,root)=crate::vanilla_loader::export_roots()?;let plan=prepare_reviewed(&root,&old_tag,&new_tag,&retained_ids.unwrap_or_default())?;
   if plan.preview.digest.as_deref()!=Some(digest.as_str()){return Err("Rename plan changed or unresolved references remain; preview again".into());}
   write_package(&data,&root,plan)
  }).await.map_err(|e|e.to_string())?
@@ -236,6 +264,19 @@ mod tests{
   for(rel,raw)in [("common/country_tags/00.txt","AAA=\"countries/Test.txt\"\nBBB=\"countries/Other.txt\""),("common/countries/Test.txt","color=rgb {1 2 3}"),("common/countries/Other.txt","color=rgb {4 5 6}"),("common/countries/colors.txt","AAA={color=rgb {1 2 3}}"),("history/countries/AAA - Test.txt","capital=1"),("history/countries/BBB - Other.txt","capital=2"),("history/states/1-Test.txt","state={id=1 provinces={1} history={owner=AAA add_core_of=AAA}}"),("localisation/english/countries_l_english.yml","l_english:\n AAA:0 \"Test\"\n AAA_DEF:0 \"Test\"")]{let path=root.join(rel);fs::create_dir_all(path.parent().unwrap()).unwrap();fs::write(path,raw).unwrap();}
   for(dir,w,h)in [("",82u16,52u16),("medium/",41,26),("small/",10,7)]{let path=root.join(format!("gfx/flags/{dir}AAA.tga"));fs::create_dir_all(path.parent().unwrap()).unwrap();let mut b=vec![0;18+w as usize*h as usize*4];b[2]=2;b[12..14].copy_from_slice(&w.to_le_bytes());b[14..16].copy_from_slice(&h.to_le_bytes());b[16]=32;b[17]=8;fs::write(path,b).unwrap();}
   root
+ }
+ #[test]fn explicit_retention_is_scoped_pinned_and_never_accepts_bare_or_quoted(){
+  let root=fixture();fs::create_dir_all(root.join("events")).unwrap();let path=root.join("events/review.txt");
+  fs::write(&path,"foo=AAA_focus\n# AAA_focus\ntag=AAA").unwrap();
+  let plan=prepare(&root,"AAA","XYZ").unwrap();assert!(plan.preview.digest.is_none());assert_eq!(plan.preview.review_candidates.len(),1);
+  let id=plan.preview.review_candidates[0].id.clone();
+  let approved=prepare_reviewed(&root,"AAA","XYZ",&[id.clone()]).unwrap();assert!(approved.preview.digest.is_some(),"{:?}",approved.preview.blockers);
+  assert_eq!(std::str::from_utf8(&approved.files["events/review.txt"]).unwrap(),"foo=AAA_focus\n# AAA_focus\ntag=XYZ");
+  fs::write(&path,"foo=AAA_focus\n# changed\ntag=AAA").unwrap();assert!(prepare_reviewed(&root,"AAA","XYZ",&[id]).unwrap().preview.digest.is_none());
+  fs::write(&path,"foo=AAA_focus name=\"AAA_focus\" other=AAA").unwrap();
+  let p=prepare(&root,"AAA","XYZ").unwrap();let id=p.preview.review_candidates[0].id.clone();
+  assert!(prepare_reviewed(&root,"AAA","XYZ",&[id]).unwrap().preview.digest.is_none());
+  fs::remove_dir_all(root).unwrap();
  }
  #[test]fn native_plan_replaces_all_country_history_and_blocks_unresolved(){
   let root=fixture();let p=prepare(&root,"AAA","XYZ").unwrap();
