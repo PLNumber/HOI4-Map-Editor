@@ -1,5 +1,6 @@
 import type {NativeRenamePreview} from './country-rename';
 import {draftTagTransition} from './country-lifecycle';
+import {draftRemoval,draftTerritoryChanges} from './country-draft-removal';
 import type {DependencyReport} from './country-dependency-report';
 import {validateCountryCreate,validateCreationTexts,creationPaths,creationTransfers,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
 import {patchInitialReferences,referenceDraft,isOob,type RefDraft,type RefChange} from './country-initial-refs';
@@ -211,7 +212,7 @@ function mount(b:Bundle,local:boolean){
  const buildingDefinitions=()=>buildingCatalogReady?catalog.get('Buildings')??[]:[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
- mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>createdCountry?.plan.texts[path]??(path===COLOR_PATH?countryColorDraft?.modified:(effectiveCountryHistory(path)??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory,applyPolitics:editCountryPolitics,applyReference:editCountryReference,canCreate:canCreateCountry,createCountry:stageNewCountry,createdCountry:createdCountryEntry,createdCountryInput:()=>createdCountry?.plan.request,canReconfigure:canReconfigureCountry,scanDependencies:tag=>invoke<DependencyReport>('scan_country_dependencies',{tag}),canRenameOriginal:canCreateCountry,planRename:planOriginalRename,exportRename:exportOriginalRename});
+ mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>createdCountry?.plan.texts[path]??(path===COLOR_PATH?countryColorDraft?.modified:(effectiveCountryHistory(path)??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory,applyPolitics:editCountryPolitics,applyReference:editCountryReference,canCreate:canCreateCountry,createCountry:stageNewCountry,createdCountry:createdCountryEntry,createdCountryInput:()=>createdCountry?.plan.request,canReconfigure:canReconfigureCountry,removeCountryDraft,scanDependencies:tag=>invoke<DependencyReport>('scan_country_dependencies',{tag}),canRenameOriginal:canCreateCountry,planRename:planOriginalRename,exportRename:exportOriginalRename});
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
@@ -427,19 +428,18 @@ function mount(b:Bundle,local:boolean){
   const {before,after}=ready[0];if(!before&&!after)throw Error('Invalid country lifecycle');
   const oldTag=before?.plan.request.tag,newTag=after?.plan.request.tag;
   draftTagTransition(oldTag,newTag,[...politicalTags,...Object.keys(b.country_colors),...capitals.map(c=>c.tag)]);
-  const old=new Map((before?.states??[]).map(s=>[s.before.id,s])),next=new Map((after?.states??[]).map(s=>[s.before.id,s]));
-  const union=new Set([...old.keys(),...next.keys()]);
+  const next=new Set((after?.states??[]).map(s=>s.before.id));
   if(before&&(capitals.indexOf(before.capital)<0||b.country_colors[before.plan.request.tag]!==before.plan.request.color))throw Error('Stale country projection');
   if(after&&capitals.some(c=>c!==before?.capital&&c.state!==null&&next.has(c.state)))throw Error('Territory contains another declared capital');
-  const batch:EditReplacement<Entity|undefined>[]=[];
-  for(const id of union){const a=old.get(id),z=next.get(id),base=a?.before??z?.before;if(!base||a&&z&&a.before!==z.before)throw Error('Invalid original territory state');
-   const expected=a?.after??base,target=z?.after??base;if(b.states[String(id)]!==expected)throw Error('Territory changed; undo conflicting edits first');
-   batch.push({id,before:expected,after:target});
-  }
+  const batch=draftTerritoryChanges(before?.states??[],after?.states??[],id=>b.states[String(id)]);
   applyReplacements(batch,true);
   if(before){capitals.splice(capitals.indexOf(before.capital),1);delete b.country_colors[before.plan.request.tag];}
   if(after){b.country_colors[after.plan.request.tag]=after.plan.request.color;capitals.push(after.capital);}
   createdCountry=after;overlayDirty=true;bordersDirty=true;
+ }
+ function removeCountryDraft(tag:string){
+  const change=draftRemoval(createdCountry,tag,canReconfigureCountry());
+  if(edits.commit<CreatedCountry|undefined>([change],applyNewCountry))refreshAfterTransaction();
  }
  async function stageNewCountry(input:CountryCreate):Promise<void>{
   const previous=createdCountry;
