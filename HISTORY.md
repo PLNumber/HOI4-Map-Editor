@@ -354,3 +354,7 @@
 
 ## R09 — TFR American civil war research (2026-12-04)
 - User requested specific American civil war analysis. Inspect pinned TFR tag, history, state, OOB, effect, event, mission and on_action sources. Record lexical counts and cross-check 69 tag registrations/history filenames and 66 OOB filenames; derive requirements for dormant identities, multi-country journals, ordered conditional transfers and reusable activation editors. New docs/research/09-tfr-american-civil-war.md and roadmap/R08 links. No runtime changes or test execution, no engine validation. Main unchanged.
+
+## I10-2a — dormant country creation (2026-12-04)
+- Based on R08/R09, added an explicit registration-only country mode across browser, TypeScript plan validation and Rust export. No original state replacement, ownership or core change in this mode. Existing declared capital is still required and native source/owner/ID checked. Starting land OOB clone blocked in dormant mode; actual activation remains a later script workflow. Existing territorial creation and single-draft journal retained.
+- Synthetic model/native tests added; CI not yet run for this commit, no Windows GUI or HOI4 engine validation. No reference assets copied. Independent core/claim and optional capital not implemented in this slice.

@@ -2,7 +2,7 @@ import {validNewCountryTag} from './country-tag-policy.ts';
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
 export type CreationCultures={graphicalCulture:string;graphicalCulture2d:string};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;cultures?:CreationCultures;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;dormant?:boolean;template:string;cultures?:CreationCultures;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -12,7 +12,9 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  if(!Number.isSafeInteger(input.capital)||input.capital<=0||state?.id!==input.capital||state.lossy||!state.owner||!tags.includes(state.owner))throw Error('Choose an existing owned, lossless state');
  validateCreationCultures(input);
  if(input.template!==''&&(!/^[A-Z0-9]{3}$/.test(input.template)||!tags.includes(input.template))||!/^[A-Za-z0-9_]{1,128}$/.test(input.ideology))throw Error('Choose a resolved template (if used) and ideology identifier');
- if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
+ if(input.dormant!==undefined&&typeof input.dormant!=='boolean')throw Error('Invalid initial territory mode');
+ if(input.dormant){if(input.stateIds?.length||input.cloneLandOob)throw Error('Dormant country cannot transfer territory or clone starting land OOB');}
+ else if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
  if(input.settings)validateCountrySettings(input.settings);
  validateCloneOptions(input);
  return {...input,color:input.color.toLowerCase()};
@@ -30,6 +32,8 @@ export function validateCountrySettings(s:CountrySettings):CountrySettings{
 export type CreationTransfer={id:number;stateSource:string;stateOriginal:string;owner:string};
 export type CountryCreateRequest=CountryCreate&{stateSource:string;stateOriginal:string;owner:string;additionalStates?:CreationTransfer[]};
 export function creationTransfers(r:CountryCreateRequest):CreationTransfer[]{
+ if(r.dormant!==undefined&&typeof r.dormant!=='boolean')throw Error('Invalid initial territory mode');
+ if(r.dormant){if(!Number.isSafeInteger(r.capital)||r.capital<=0||r.capital>2147483647||r.stateIds?.length||r.additionalStates?.length||r.cloneLandOob)throw Error('Dormant country cannot transfer territory or clone starting land OOB');return [];}
  const states=[{id:r.capital,stateSource:r.stateSource,stateOriginal:r.stateOriginal,owner:r.owner},...(r.additionalStates??[])];
  const ids=validateTerritoryIds(r.capital,states.map(s=>s.id));
  if(r.stateIds&&validateTerritoryIds(r.capital,r.stateIds).join(',')!==ids.join(','))throw Error('Territory list differs from transfer sources');

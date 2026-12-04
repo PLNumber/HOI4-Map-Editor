@@ -445,7 +445,7 @@ function mount(b:Bundle,local:boolean){
   const previous=createdCountry;
   if(previous?(!canReconfigureCountry()||previous.plan.request.template!==input.template):!canCreateCountry())throw Error('Invalid country creation or reconfiguration session');
   draftTagTransition(previous?.plan.request.tag,input.tag,[...politicalTags,...Object.keys(b.country_colors),...capitals.map(c=>c.tag)]);
-  const ids=validateTerritoryIds(input.capital,input.stateIds??[input.capital]);
+  const ids=input.dormant?[]:validateTerritoryIds(input.capital,input.stateIds??[input.capital]);
   const e=originalStates.get(input.capital);
   const valid=validateCountryCreate(input,politicalTags,e?{id:e.id,owner:e.base_owner,lossy:e.lossy_utf8}:undefined);
   const settings=validateCountrySettings(input.settings??DEFAULT_COUNTRY_SETTINGS);

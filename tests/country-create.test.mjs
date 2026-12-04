@@ -36,3 +36,10 @@ import {validateLandOobClone,landOobClonePath,landOobCandidates} from '../src/co
 test('land OOB candidates are unique flat template-tagged files',()=>{assert.deepEqual(landOobCandidates('AAA',['history/units/AAA_1936.txt','history/units/AAA_dup.txt','history/units/aaa_DUP.txt','history/units/BBB_1936.txt','history/units/sub/AAA_bad.txt']),['AAA_1936']);});
 test('land OOB selection validates filename and explicit deployment province',()=>{assert.doesNotThrow(()=>validateLandOobClone('AAA',{stem:'AAA_1936',destination:null}));assert.doesNotThrow(()=>validateLandOobClone('AAA',{stem:'AAA_1936',destination:123}));for(const choice of [{stem:'BBB_1936',destination:null},{stem:'AAA_../bad',destination:1},{stem:'AAA_1936',destination:0},{stem:'AAA_1936',destination:1.5},{stem:'AAA_1936',destination:undefined}])assert.throws(()=>validateLandOobClone('AAA',choice));});
 test('land OOB plan requires exact independent file and snapshots request',()=>{const r={...request,cloneLandOob:{stem:'AAA_1936',destination:123}},path=landOobClonePath(r.tag);assert.throws(()=>validateCreationTexts(r,texts));const p=validateCreationTexts(r,{...texts,[path]:'division_template={name="Test"}'});assert.deepEqual(p.request.cloneLandOob,r.cloneLandOob);assert.notEqual(p.request.cloneLandOob,r.cloneLandOob);assert.throws(()=>validateCreationTexts(request,{...texts,[path]:'x'}));});
+
+
+test('dormant registration produces no state replacement and rejects incompatible requests',()=>{
+ const r={...request,dormant:true,stateIds:[]};const identity=Object.fromEntries(Object.values(paths).map(p=>[p,'new text']));
+ assert.deepEqual(creationTransfers(r),[]);assert.equal(validateCountryCreate(r,tags,state).dormant,true);assert.deepEqual(validateCreationTexts(r,identity).texts,identity);
+ assert.throws(()=>validateCreationTexts(r,texts));assert.throws(()=>creationTransfers({...r,stateIds:[12]}));assert.throws(()=>creationTransfers({...r,additionalStates:[extra]}));assert.throws(()=>validateCountryCreate({...r,cloneLandOob:{stem:'AAA_1936',destination:null}},tags,state));assert.throws(()=>validateCountryCreate(r,tags,undefined));
+});

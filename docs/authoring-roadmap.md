@@ -183,3 +183,6 @@ User explicitly identifies mid-game civil-war factions as core modding functiona
 
 ## R09 — TFR multi-country civil-war research
 See [TFR American civil war analysis](research/09-tfr-american-civil-war.md). One sampled outbreak block transfers states under 69 distinct candidate country scopes; all have registration/history filenames, 66 distinct OOB references have files. 227 distinct literal states, 50 appear under multiple tags. Prioritize dormant identity and multi-country staging, then reusable ordered/conditional scope-aware script and event authoring, then civil-war scenario workspace. No automatic flattening of ordered or conditional transfers; no claim of runtime execution. I10-2 and I10-3 remain next implementation priorities.
+
+## I10-2a — dormant ordinary country registration
+Add explicit no-initial-territory creation/reconfiguration mode, retaining a valid declared existing owned capital but producing no state overrides or cores. Native validates pinned capital source, unique state ID and owner, and rejects conflicting transfer/OOB inputs. Existing territorial creation behavior retained. Independent core/claim authoring and fully optional capital are deferred to a separate validated slice; multi-country staging remains next foundation. Frontend and Rust tests authored; CI and game validation pending.

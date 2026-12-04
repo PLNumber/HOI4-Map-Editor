@@ -729,7 +729,7 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,#[serde(default)]cultures:Option<NewCountryCultures>,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,#[serde(default)]dormant:bool,template:String,#[serde(default)]cultures:Option<NewCountryCultures>,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
 struct NewCountryCultures{graphical_culture:String,graphical_culture2d:String}
@@ -745,6 +745,7 @@ struct NewCountryTransfer{id:u32,state_source:String,state_original:String,owner
 struct NewCountrySettings{research_slots:u32,convoys:u32,stability:f64,war_support:f64,elections:bool,election_frequency:u32}
 impl Default for NewCountrySettings{fn default()->Self{Self{research_slots:2,convoys:0,stability:0.5,war_support:0.5,elections:false,election_frequency:48}}}
 fn creation_transfers(r:&NewCountryRequest)->Result<Vec<(u32,&str,&str,&str)>,String>{
+ if r.dormant{if r.capital==0||r.capital>2147483647||!r.additional_states.is_empty()||!r.state_ids.is_empty()||r.clone_land_oob.is_some(){return Err("Dormant country cannot transfer territory or clone starting land OOB".into());}return Ok(Vec::new());}
  let mut result=vec![(r.capital,r.state_source.as_str(),r.state_original.as_str(),r.owner.as_str())];
  result.extend(r.additional_states.iter().map(|s|(s.id,s.state_source.as_str(),s.state_original.as_str(),s.owner.as_str())));
  if result.len()>100{return Err("Too many new-country states".into());}
@@ -933,9 +934,21 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  if histories.keys().any(|n|country_history_tag(n).as_deref()==Some(r.tag.as_str())){return Err("Country history already exists".into());}
  let transfers=creation_transfers(r)?;
  let territory:HashSet<_>=transfers.iter().map(|s|s.0).collect();
+ if r.dormant{
+  let raw=states.get(filename(&r.state_source)?).ok_or("Missing declared capital source")?;
+  if raw!=&r.state_original{return Err("Stale declared capital source".into());}
+  let(id,members)=crate::vanilla_loader::export_state_membership(raw)?;
+  if id!=r.capital||members.is_empty(){return Err("Invalid declared capital state".into());}
+  let mut count=0;for text in states.values(){if crate::vanilla_loader::export_state_membership(text)?.0==id{count+=1;}}
+  if count!=1{return Err("Ambiguous declared capital state".into());}
+  let(start,end)=direct_plain_block(raw,"state")?.ok_or("Missing state block")?;
+  let(hs,he)=direct_plain_block(&raw[start..end],"history")?.ok_or("Missing state history")?;
+  let body=&raw[start+hs..start+he];let(a,b)=country_scalar_span(body,"owner")?.ok_or("Existing direct owner required")?;
+  if &body[a..b]!=r.owner.as_str(){return Err("Declared capital owner mismatch".into());}
+ }
  let defaults=NewCountrySettings::default();let settings=r.settings.as_ref().unwrap_or(&defaults);
  if !valid_new_country_settings(settings){return Err("Invalid initial country settings".into());}
- let owners:HashSet<_>=transfers.iter().map(|s|s.3).collect();
+ let mut owners:HashSet<_>=transfers.iter().map(|s|s.3).collect();if r.dormant{owners.insert(r.owner.as_str());}
  for owner in owners{let mut count=0;for raw in tags.values(){if country_scalar_span(raw,owner)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous former owner".into());}}
  let (culture,culture2d)=if r.template.is_empty(){
   if r.inherit_technologies||!r.inherit_ideas.is_empty()||!r.clone_characters.is_empty()||r.flag_template.is_some()||r.clone_land_oob.is_some(){return Err("Independent countries cannot inherit template assets".into());}
@@ -1325,6 +1338,7 @@ mod tests{
  #[test]fn new_country_territory_and_settings_validation(){
   let mut r:NewCountryRequest=serde_json::from_value(serde_json::json!({"tag":"XYZ","name":"New","adjective":"New","color":"#aabbcc","capital":12,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":"state={id=12}","owner":"AAA","stateIds":[12,13],"additionalStates":[{"id":13,"stateSource":"history/states/13-Test.txt","stateOriginal":"state={id=13}","owner":"BBB"}]})).unwrap();
   assert_eq!(creation_transfers(&r).unwrap().len(),2);r.additional_states[0].id=12;assert!(creation_transfers(&r).is_err());r.additional_states[0].id=13;r.state_ids=vec![12];assert!(creation_transfers(&r).is_err());
+  r.dormant=true;assert!(creation_transfers(&r).is_err());r.additional_states.clear();r.state_ids.clear();assert!(creation_transfers(&r).unwrap().is_empty());r.capital=0;assert!(creation_transfers(&r).is_err());
   let mut settings=NewCountrySettings::default();assert!(valid_new_country_settings(&settings));settings.stability=1.1;assert!(!valid_new_country_settings(&settings));
  }
  #[test]fn selective_technology_clone_does_not_copy_other_effects(){
