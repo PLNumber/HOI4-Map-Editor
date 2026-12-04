@@ -1,5 +1,15 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Triggered character event":"호출형 인물 이벤트",
+ "Runtime event type":"이벤트 유형",
+ "No runtime event":"이벤트 없음",
+ "Transfer to registered country":"등록 국가로 국적 변경",
+ "Transfer to event recipient":"이벤트 수신 국가로 국적 변경",
+ "Civil war breakaway transfer":"내전 분리 국가로 인물 이동",
+ "Origin country":"초기 소속 국가",
+ "Destination or ideology":"대상 국가 또는 이념",
+ "Civil war size (%)":"내전 분리 규모 (%)",
+ "Triggered only. Assign the character to its origin at game start. Call the event explicitly; recipient mode supports a dynamic country after creation.":"호출형 이벤트입니다. 시작 시 인물을 원래 국가에 배정하세요. 명시적으로 이벤트를 호출해야 하며 수신 국가 방식은 생성된 동적 국가도 지원합니다.",
  "Keep existing script identifiers":"기존 스크립트 식별자 유지",
  "Select only identifiers you intend to preserve. They may still depend on the old country. Rebuild the plan after changing selections.":"유지하려는 식별자만 선택하세요. 기존 국가에 의존할 수 있습니다. 선택을 변경한 후 계획을 다시 생성하세요.",
  "Retention changed; prepare the rename plan again.":"유지 선택이 변경되었습니다. 태그 변경 계획을 다시 생성하세요.",

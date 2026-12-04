@@ -466,3 +466,6 @@
 
 ## I10-6i3 — new country initial recruitment (2026-12-05)
 - I10-6i2 CI 47329655943 frontend/native/Windows package passed. Connected generated static/dormant country history targets to independent recruitment UI, effective preview and native export after source regeneration; shared duplicate assignment and country baseline guard; synthetic frontend tests. Existing country creation order restriction retained. Runtime nationality, civil-war handling and new CI/game validation pending.
+
+## I10-6i4–6 — triggered character events and civil-war transfer (2026-12-05)
+- R13/TFR USA event/effect scan and HOI4DOC/Effect wiki rechecked. Added optional hidden triggered country event per independent character (registered target, event recipient including an existing dynamic country, or simple civil-war breakaway); explicit event call ID, initial origin validation, native event namespace/path and registry checks, shared journal, Korean UI, TS/Rust tests. Fixed generated clone recruitment order and generated history preview. I10-6i3 frontend CI passed, native running at start. Integrated CI/game validation pending; no automatic event invocation, arbitrary conditional scripting, creation of dynamic countries or multi-faction war builder.
