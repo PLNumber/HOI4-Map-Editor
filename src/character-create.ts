@@ -10,7 +10,7 @@ export function validCharacterId(id:string):boolean{return /^[A-Za-z][A-Za-z0-9_
 export function characterNameKey(id:string):string{if(!validCharacterId(id))throw Error('Invalid character ID');return 'EDITOR_CHARACTER_'+id;}
 export function validateCharacterDrafts(sourceIds:readonly string[],drafts:readonly CharacterDraft[],types?:readonly LeaderIdeologyType[],traitIds?:readonly string[]):void{
  if(drafts.length>500)throw Error('Too many character drafts');const seen=new Set(sourceIds.map(s=>s.toLowerCase()));const tokens=new Set<string>();
- for(const d of drafts){if(!validCharacterId(d.id)||!validCreationName(d.name)||seen.has(d.id.toLowerCase()))throw Error('Invalid or colliding character ID/name');seen.add(d.id.toLowerCase());validateCountryLeaderRoles(d.leaders??[],types);validateMilitaryDraft(d.military);validateAdvisorDrafts(d.advisors??[],traitIds);for(const a of d.advisors??[]){const key=advisorToken(d.id,a.slot).toLowerCase();if(tokens.has(key))throw Error('Duplicate advisor token');tokens.add(key);}}
+ for(const d of drafts){if(!validCharacterId(d.id)||!validCreationName(d.name)||seen.has(d.id.toLowerCase()))throw Error('Invalid or colliding character ID/name');seen.add(d.id.toLowerCase());validateCountryLeaderRoles(d.leaders??[],types,traitIds);validateMilitaryDraft(d.military);validateAdvisorDrafts(d.advisors??[],traitIds);for(const a of d.advisors??[]){const key=advisorToken(d.id,a.slot).toLowerCase();if(tokens.has(key))throw Error('Duplicate advisor token');tokens.add(key);}}
  for(const key of tokens)if(seen.has(key))throw Error('Advisor token collides with character identity');
 }
 export function characterDraftSource(drafts:readonly CharacterDraft[]):CharacterSource{
@@ -20,5 +20,5 @@ export function characterDraftLocalisation(drafts:readonly CharacterDraft[]):str
  validateCharacterDrafts([],drafts);return '\uFEFFl_english:\n'+drafts.map(d=>' '+characterNameKey(d.id)+':0 "'+d.name+'"\n'+(d.advisors??[]).map(a=>' '+advisorToken(d.id,a.slot)+':0 "'+d.name+'"\n').join('')).join('');
 }
 export function stageCharacterDraft(sourceIds:readonly string[],before:readonly CharacterDraft[],id:string,draft:CharacterDraft|null,types?:readonly LeaderIdeologyType[],traitIds?:readonly string[]):CharacterDraft[]{
- if(!validCharacterId(id)||draft&&draft.id!==id)throw Error('Character ID cannot be changed');const next=before.filter(d=>d.id!==id);if(draft)next.push({...draft,leaders:draft.leaders?.map(r=>({...r})),military:draft.military?{...draft.military}:undefined,advisors:draft.advisors?.map(a=>({...a,traits:[...a.traits]}))});validateCharacterDrafts(sourceIds,next,types,traitIds);return next;
+ if(!validCharacterId(id)||draft&&draft.id!==id)throw Error('Character ID cannot be changed');const next=before.filter(d=>d.id!==id);if(draft)next.push({...draft,leaders:draft.leaders?.map(r=>({...r,traits:r.traits?.slice()})),military:draft.military?{...draft.military}:undefined,advisors:draft.advisors?.map(a=>({...a,traits:[...a.traits]}))});validateCharacterDrafts(sourceIds,next,types,traitIds);return next;
 }
