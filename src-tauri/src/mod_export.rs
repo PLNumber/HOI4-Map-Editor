@@ -1277,6 +1277,18 @@ fn initial_reference_catalog(source:&Path,kind:&str)->Result<HashSet<String>,Str
  }
  Ok(counts.into_iter().filter(|(_,count)|*count==1).map(|(key,_)|key).collect())
 }
+// Keep newly staged initial recruits before direct politics, without moving existing effects.
+fn recruitment_insert_at(raw:&str)->Result<usize,String>{
+ if direct_plain_block(raw,"set_politics")?.is_none(){return Ok(raw.len());}
+ let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
+ let mut depth=0usize;
+ for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
+  "{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced country script")?,
+  "set_politics" if depth==0&&i.checked_sub(1).and_then(token)!=Some("=")&&token(i+1)==Some("=")&&token(i+2)==Some("{")=>return Ok(a),
+  _=>{}
+ }}
+ Err("Missing direct politics span".into())
+}
 fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
  if changes.is_empty()||changes.len()>2000{return Err("Invalid reference change count".into());}
@@ -1293,7 +1305,7 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
    let nodes=direct_recruits(&next)?;
    if c.enabled{
     if nodes.contains_key(&c.key){return Err("Character already recruited".into());}
-    let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};next.push_str(&format!("{nl}recruit_character = {}{nl}",c.key));
+    let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};let at=recruitment_insert_at(&next)?;next.insert_str(at,&format!("{nl}recruit_character = {}{nl}",c.key));
    }else{
     let &(a,b)=nodes.get(&c.key).ok_or("Missing direct recruitment")?;if next[a..b].contains('#'){return Err("Recruit has embedded comment".into());}next.replace_range(a..b,"");
    }
@@ -1995,6 +2007,14 @@ mod tests{
   assert_eq!(patch_country_politics(raw,&changes,&ideologies).unwrap(),raw.replace("slots=4","slots=6").replace("power=30","power=-10").replace("experience=2.5","experience=3.75"));
   assert!(valid_initial_history("add_manpower","-2147483647"));assert!(!valid_initial_history("add_manpower","2147483648"));assert!(!valid_initial_history("set_convoys","-1"));assert!(!valid_initial_history("set_research_slots","2.5"));assert!(!valid_initial_history("set_political_power","var:x"));
   assert!(patch_country_politics(&format!("{raw}\nset_research_slots=3"),&changes,&ideologies).is_err());
+ }
+ #[test]fn initial_recruitment_precedes_direct_politics(){
+  let raw="\u{feff}capital=1\r\nif={set_politics={}}\r\nrecruit_character=AAA_old\r\nset_politics={ruling_party=neutrality}\r\n# keep\r\n";
+  let changes=vec![CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_new".into(),enabled:true}];
+  let expected=raw.replace("\r\nset_politics={ruling_party","\r\n\r\nrecruit_character = AAA_new\r\nset_politics={ruling_party");
+  assert_eq!(patch_country_references(raw,&changes).unwrap(),expected);
+  assert!(patch_country_references("set_politics=no",&changes).is_err());
+  assert!(patch_country_references("set_politics={} set_politics={}",&changes).is_err());
  }
  #[test]fn initial_reference_spans_preserve_other_history(){
   let raw="\u{feff}capital=1\r\nset_technology={ old=1 # keep\r\n unknown=1 }\r\nadd_ideas={ law spirit }\r\nif={limit={always=yes} set_technology={ conditional=1 }}\r\n";

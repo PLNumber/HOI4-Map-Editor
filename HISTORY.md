@@ -457,3 +457,6 @@
 
 ## I10-6h3 — trait graphics (2026-12-04)
 - I10-6h2 CI 47325637884 frontend/native/Windows package all passed. Pinned vanilla/KR-derived/TNO interface research and Character modding wiki: GFX_trait_<id> vs GFX_idea_traits_strip numeric frame. Added optional unit trait icon with PNG/JPEG/TGA import, aspect-preserving 64x64 transparent TGA preview, replace/remove and journal deep copy, separate spriteType/texture native output with collision checks. Country/advisor trait draft supports optional frame 1–18 (observed vanilla and reference strip; no global strip replacement). Added model/native tests. Original artwork and GUI/game verification remain pending; current CI pending.
+
+## I10-6i1 — initial recruitment order (2026-12-04)
+- Rechecked pinned R13 country history samples and community documentation. New direct recruit additions are placed before a unique plain set_politics; existing effects unchanged; no direct politics retains previous append behavior. Ambiguous politics rejected. Matching TS/Rust span patches and synthetic regression tests. Existing staged additions using old ordering may need restaging. Previous I10-6h3 CI in progress at start; current CI and actual engine/GUI tests pending. Independent draft selection, runtime nationality and civil-war handling remain next. Vanilla history path unavailable in pinned references.

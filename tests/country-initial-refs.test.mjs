@@ -9,3 +9,12 @@ test('add/remove direct grants preserve nested history and comments',()=>{const 
 test('reject ambiguous blocks, dynamic values and embedded comments',()=>{assert.throws(()=>initialReferences(raw+'set_technology={new=1}','set_technology'));assert.throws(()=>initialReferences('add_ideas={foo=bar}','add_ideas'));assert.throws(()=>patchInitialReferences('set_technology={old # keep\n=1}',[{kind:'set_technology',key:'old',enabled:false}]));});
 test('draft restores exact original and composes with capital',()=>{const path='history/countries/AAA.txt',a=referenceDraft('AAA',path,raw,raw,undefined,{kind:'set_technology',key:'new',enabled:true},tech);const b=referenceDraft('AAA',path,raw,a.modified,a,{kind:'add_ideas',key:'spirit',enabled:false},ideas);assert.equal(patchInitialReferences(raw.replace('capital=1','capital=2'),b.changes),b.modified.replace('capital=1','capital=2'));const c=referenceDraft('AAA',path,raw,b.modified,b,{kind:'set_technology',key:'new',enabled:false},tech);assert.equal(referenceDraft('AAA',path,raw,c.modified,c,{kind:'add_ideas',key:'spirit',enabled:true},ideas),undefined);assert.throws(()=>referenceDraft('AAA',path,raw,raw,a,{kind:'add_ideas',key:'spirit',enabled:false},ideas));});
 test('unknown additions and duplicates rejected',()=>{assert.throws(()=>referenceDraft('AAA','history/countries/AAA.txt',raw,raw,undefined,{kind:'set_technology',key:'dup',enabled:true},tech));assert.throws(()=>patchInitialReferences(raw,[{kind:'add_ideas',key:'law',enabled:true}]));});
+
+test('initial recruits precede direct politics without moving existing effects',()=>{
+ const source='\ufeffcapital=1\r\nif={set_politics={}}\r\nrecruit_character=AAA_old\r\nset_politics={ruling_party=neutrality}\r\n# keep\r\n';
+ const change={kind:'recruit_character',key:'AAA_new',enabled:true};
+ assert.equal(patchInitialReferences(source,[change]),source.replace('\r\nset_politics={ruling_party','\r\n\r\nrecruit_character = AAA_new\r\nset_politics={ruling_party'));
+ assert.throws(()=>patchInitialReferences('set_politics=no',[change]));
+ assert.throws(()=>patchInitialReferences('set_politics={} set_politics={}',[change]));
+ assert.equal(patchInitialReferences('capital=1\n',[change]),'capital=1\n\nrecruit_character = AAA_new\n');
+});
