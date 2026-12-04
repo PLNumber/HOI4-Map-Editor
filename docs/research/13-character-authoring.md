@@ -1,0 +1,19 @@
+# R13 — Character authoring
+
+Reference snapshot `c397372c00d55646138b6de0ccdca10801d9db04` (private reference repository; research only). Direct structural lexical counts, not engine load validation. Local game files remain authoritative. Sample paths `common/characters/GER.txt` unless specified:
+
+| Reference | Definitions | Multiple distinct classic roles | Multiple advisor blocks | No classic role |
+|---|---:|---:|---:|---:|
+| vanilla GER | 136 | 15 | 2 | 29 |
+| vanilla USA | 72 | 13 | 0 | 10 |
+| vanilla SOV | 119 | 18 | 0 | 9 |
+| Red Flood 2815832636 | 88 | 11 | 1 | 6 |
+| Great War Redux 3365515312 | 134 | 20 | 2 | 13 |
+| Road to 56 820260968 | 191 | 48 | 2 | 25 |
+| 2204739234 | 114 | 0 | 0 | 34 |
+| Pax Britannica 2792132018 | 49 | 11 | 0 | 11 |
+
+Classic roles counted: country_leader, corps_commander, field_marshal, navy_leader, advisor. Direct scientist also observed; instance, allowed_civil_war, gender, can_be_captured and other fields must not be discarded. Portrait references use both GFX keys (vanilla USA) and quoted paths (Red Flood GER). Leader ideology references are subtype IDs (vanilla USA). Naval skill uses maneuvering/coordination, land planning/logistics. Both vanilla country_leader/00_traits.txt and unit_leader/00_traits.txt contain leader_traits roots; their namespaces must be distinct. Guessed paths for KR/TFR/TNO character files unavailable; do not infer absence from filenames. Existing I7c direct recruitment and I8c simple clone are separate, not full authoring.
+
+## I10-6a
+Read-only catalog from inventory: source and generated country-plan character texts, case-insensitive collision reporting (never silently shadow), independent identity registry, direct repeated role blocks with counts, explicit unknown direct fields, raw name and portrait references, direct undated recruit_character references, per-file parse diagnostics and incomplete scan status. Filename/prefix are not ownership. No role or country inference. Source files preserved. Trait catalogs, recruitment editing for newly authored characters, full conditional recruitment, portrait editing, native export and engine tests follow in separate slices. Bound file count/bytes; use lazy browser, filter before displaying details. Synthetic fixtures only.
