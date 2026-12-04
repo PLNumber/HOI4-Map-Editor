@@ -198,3 +198,6 @@ See [R10](research/10-shared-state-country-authoring.md). Compose disjoint tag-s
 
 ## R11 / I10-4a — initial politics for newly created countries
 See [R11](research/11-country-initial-politics.md). Add explicit custom-group popularity distribution, exact 100% validation, optional last election date, observed ideology ID list and supported template copy. Old default remains. Native export independently validates source catalog and date. Existing political history editor unchanged. CI pending; direct grants and multilingual creation follow.
+
+## I10-5a — shared effective identity registry (promoted)
+Introduce domain-namespaced source/draft identities and exact resolution; connect active country drafts to state owner/controller/core/claim selectors and territory editing on unreserved states. Prevent draft deletion/rename while direct state references survive; native export validates newly introduced direct political references against source registrations or validated country plans. This is a bounded country adapter, not a complete source overlay, dependency graph, or live event bus. New state/province lifecycle and reserved-state restrictions remain. Next: ideology definition authoring and effective ideology catalog/native validation; then direct grants and other domains. CI pending.

@@ -157,3 +157,6 @@
 
 ## Research-first breadth of authoring (2026-12-04)
 - Before each new authoring domain or materially changed operation, compare available game documentation/community wiki with pinned vanilla and representative mod source evidence. Record source paths, observed grammar and limitations, distinguish lexical/static observations from engine behavior, and use synthetic test data only. Prioritize broad basic native modding functionality; deepen core data/reference/transaction design now, defer advanced specialized UI and simulation. If an upstream wiki is inaccessible, label mirrors and secondary references explicitly.
+
+## Effective content identities (2026-12-04)
+- Newly authored content must be registered in a shared domain-specific effective catalog and become selectable by supported dependent editors without restarting or exporting. Maintain source/draft distinction and refresh after commit/undo/redo; reject ambiguous identity and dangling references, and revalidate native exports against the same effective definitions. Do not claim support for arbitrary scripted dependencies until implemented. Original-only operations must remain explicitly original-only.

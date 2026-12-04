@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ContentRegistry,countryRegistry,dependentStateIds} from '../src/content-registry.ts';
+import {planTerritory} from '../src/country-territory.ts';
+test('namespace identities and reject case collisions without silent overwrite',()=>{const r=new ContentRegistry([{domain:'country',id:'AAA',origin:'source'},{domain:'ideology',id:'AAA',origin:'draft'}]);assert.equal(r.resolve('ideology','AAA').origin,'draft');assert.equal(r.resolve('country','aaa'),undefined);assert.throws(()=>countryRegistry(['AAA'],[{tag:'aaa',name:'duplicate'}]));});
+test('effective registry exposes newly created countries to state politics and removes stale IDs',()=>{const original=['AAA'],drafts=[{tag:'X01',name:'New'}];const tags=countryRegistry(original,drafts).ids('country');const state={id:1,lossy_utf8:false,raw:'state={id=1 provinces={10} history={owner=AAA}}'};assert.ok(planTerritory([state],[1],'X01',tags,'add_core')[0].raw.includes('add_core_of = X01'));assert.throws(()=>planTerritory([state],[1],'X01',countryRegistry(original,[]).ids('country'),'add_core'));assert.deepEqual(countryRegistry(original,[{tag:'X02',name:'Renamed'}]).ids('country'),['AAA','X02']);});
+test('dependency scan covers supported direct state directives only',()=>{assert.deepEqual(dependentStateIds('X01',[{id:3,history:[{key:'add_claim_by',value:'X01'}]},{id:1,history:[{key:'owner',value:'X01'}]},{id:2,history:[{key:'1939.1.1',value:'{owner=X01}'}]}]),[1,3]);});

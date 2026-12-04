@@ -1056,6 +1056,19 @@ fn compose_country_state(parts:&[CountryStatePart<'_>])->Result<String,String>{
  for p in rest{raw=new_country_state(&raw,p.id,owner,&p.plan.request.tag,false,p.core,p.claim)?;}
  Ok(raw)
 }
+fn direct_state_country_refs(raw:&str)->Result<HashSet<(String,String)>,String>{
+ let mut refs=HashSet::new();if raw.is_empty(){return Ok(refs);}
+ let Some((a,b))=direct_plain_block(raw,"state")? else{return Ok(refs);};let Some((h,j))=direct_plain_block(&raw[a..b],"history")? else{return Ok(refs);};let body=&raw[a+h..a+j];let ts=crate::province_create::spans(body)?;let mut depth=0usize;
+ for(i,&(x,y))in ts.iter().enumerate(){let key=&body[x..y];match key{"{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced state history")?,_ if depth==0&&matches!(key,"owner"|"controller"|"add_core_of"|"add_claim_by"|"remove_core_of"|"remove_claim_by")=>{if let(Some(&(oa,ob)),Some(&(va,vb)))=(ts.get(i+1),ts.get(i+2)){let tag=&body[va..vb];if &body[oa..ob]=="="&&valid_country_tag(tag){refs.insert((key.to_owned(),tag.to_owned()));}}},_=>{}}}
+ Ok(refs)
+}
+fn validate_new_state_country_refs(source:&Path,plans:&[NewCountryPlan],changes:&[StateChange])->Result<(),String>{
+ let mut added=HashSet::new();for c in changes{if c.deleted{continue;}let before=direct_state_country_refs(&c.original)?;let after=direct_state_country_refs(&c.modified)?;for (_,tag) in after.difference(&before){added.insert(tag.clone());}}
+ if added.is_empty(){return Ok(());}
+ let tags=flat_country_texts(source,"common/country_tags")?;
+ for tag in added{if plans.iter().any(|p|p.request.tag==tag){continue;}let mut count=0;for raw in tags.values(){if country_scalar_span(raw,&tag)?.is_some(){count+=1;}}if count!=1{return Err(format!("Unresolved or ambiguous new state country reference: {tag}"));}}
+ Ok(())
+}
 fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],changes:&[StateChange],capital_changes:&[CountryCapitalChange])->Result<BTreeMap<String,Vec<u8>>,String>{
  let groups=country_state_groups(plans)?;let mut result=BTreeMap::new();let mut paths=HashSet::new();
  for plan in plans{let mut files=prepare_new_country(source,&plan.request)?;
@@ -1130,6 +1143,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   for d in &country_flags{if verified.insert(d.tag.clone()){let mut count=0;for raw in tags.values(){if country_scalar_span(raw,&d.tag)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous flag country tag".into());}}}
  }
  let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),&changes,&country_changes)?;
+ validate_new_state_country_refs(&source,new_country.as_deref().unwrap_or(&[]),&changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
  let mut countries=country_capital_files(&source,&changes,&country_changes)?;
  merge_country_politics(&source,&country_politics,&mut countries)?;
@@ -1379,6 +1393,10 @@ mod tests{
   let core_only=new_country_state(raw,12,"AAA","XYZ",false,true,true).unwrap();assert!(core_only.contains("owner=AAA # keep"));assert!(core_only.contains("controller=AAA"));assert!(core_only.contains("add_core_of = XYZ"));assert!(core_only.contains("add_claim_by = XYZ"));
   let no_core=new_country_state(raw,12,"AAA","XYZ",true,false,false).unwrap();assert!(no_core.contains("owner=XYZ"));assert!(!no_core.contains("add_core_of = XYZ"));
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
+ }
+ #[test]fn direct_state_country_references_ignore_nested_and_comments(){
+  let raw="state={id=1 provinces={10} history={owner=AAA # add_core_of=XXX\n add_core_of=BBB 1939.1.1={owner=CCC} if={add_core_of=DDD}}}";
+  let refs=direct_state_country_refs(raw).unwrap();assert_eq!(refs,HashSet::from([("owner".into(),"AAA".into()),("add_core_of".into(),"BBB".into())]));
  }
  #[test]fn country_batch_composes_shared_core_claim_state(){
   let raw="\u{feff}state={id=12 provinces={1 2} history={owner=AAA # keep\r\n controller=AAA add_core_of=AAA 1939.1.1={owner=BBB}}}";

@@ -1,3 +1,4 @@
+import {countryRegistry,dependentStateIds} from './content-registry';
 import {validateCountryBatch,composeCountryStates} from './country-batch';
 import type {NativeRenamePreview} from './country-rename';
 import {draftTagTransition} from './country-lifecycle';
@@ -211,6 +212,8 @@ function mount(b:Bundle,local:boolean){
  const localized=new Map<string,string>(),catalog=new Map<string,Definition[]>(),sourceIssues:string[]=[];
  const stateNameCatalogs=new Map<GameLanguage,NameCatalog>(),vpNameCatalogs=new Map<GameLanguage,NameCatalog>(),regionNameCatalogs=new Map<GameLanguage,NameCatalog>();
  let politicalTags:string[]=[];
+ // Rebuild from live draft identities, so undo/redo and rename never leave stale options.
+ const effectiveCountryTags=()=>countryRegistry(politicalTags,countryDraftsList().map(d=>d.plan.request)).ids('country');
  let resourceCatalogReady=false,buildingCatalogReady=false,categoryCatalogReady=false;
  const categoryDefinitions=()=>categoryCatalogReady?catalog.get('State categories')??[]:[];
  const resourceDefinitions=()=>resourceCatalogReady?catalog.get('Resources')??[]:[];
@@ -356,7 +359,7 @@ function mount(b:Bundle,local:boolean){
  }
  function editCountryTerritory(tag:string,ids:readonly number[],action:TerritoryAction):number{
   if(!canEdit||exporting||envBusy||rasterBusy||!capitalLoaded)throw Error('Territory editing unavailable');
-  const plan=planTerritory(Object.values(b.states),ids,tag,politicalTags,action);
+  const plan=planTerritory(Object.values(b.states),ids,tag,effectiveCountryTags(),action);
   const batch=plan.map(({id,before,raw})=>{
    const parsed=directFields(raw,id);
    const after={...before,...parsed,raw,base_owner:action==='owner'?parsed.history.find(f=>f.key==='owner')?.value??null:before.base_owner};
@@ -439,6 +442,7 @@ function mount(b:Bundle,local:boolean){
   for(const [stateId,{raw,owner}] of composeCountryStates([...others,...(after?[after]:[])].map(d=>d.plan))){const original=originalStates.get(stateId);if(!original)throw Error('Missing state baseline');const current=countryStateProjection.get(stateId);nextProjection.set(stateId,current?.raw===raw&&current.base_owner===owner?current:{...original,...directFields(raw,stateId),raw,base_owner:owner});}
   const rows=(projection:Map<number,Entity>)=>[...projection].map(([stateId,after])=>({before:originalStates.get(stateId)!,after}));
   const batch=draftTerritoryChanges(rows(countryStateProjection),rows(nextProjection),id=>b.states[String(id)]);
+  if(oldTag&&oldTag!==newTag){const proposed=new Map(batch.map(e=>[e.id,e.after]));const remaining=Object.values(b.states).map(e=>proposed.get(e.id)??e);const refs=dependentStateIds(oldTag,remaining);if(refs.length)throw Error('Country is still referenced by state(s): '+refs.join(', ')+'. Remove references before deleting or renaming.');}
   applyReplacements(batch,true);countryStateProjection=nextProjection;
   if(before){capitals.splice(capitals.indexOf(before.capital),1);delete b.country_colors[before.plan.request.tag];}
   if(after){b.country_colors[after.plan.request.tag]=after.plan.request.color;capitals.push(after.capital);}
@@ -620,7 +624,7 @@ function mount(b:Bundle,local:boolean){
   const buildingRaw=patchStateBuildings(resourceRaw,e.id,buildingDefinitions(),changes.buildings);
   if(changes.facilities.length&&(changes.province.state!==e.id||byId.get(changes.province.id)!==changes.province))throw Error('Province selection is stale');
   const facilityRaw=patchProvinceBuildings(buildingRaw,e.id,changes.province,buildingDefinitions(),changes.facilities);
-  const politicsRaw=patchStatePolitics(facilityRaw,e.id,politicalTags,changes.politics);
+  const politicsRaw=patchStatePolitics(facilityRaw,e.id,effectiveCountryTags(),changes.politics);
   const vpChanged=changes.vp!==undefined||Object.keys(changes.vpNames).length>0;
   if(vpChanged&&(changes.province.kind!=='land'||changes.province.state!==e.id||byId.get(changes.province.id)!==changes.province||!e.members.includes(changes.province.id)))throw Error('Province selection is stale');
   const vpRaw=changes.vp===undefined?politicsRaw:patchVictoryPoint(politicsRaw,e.id,changes.province,changes.vp);
@@ -742,7 +746,7 @@ function mount(b:Bundle,local:boolean){
      if(!input.disabled){nameInputs.set(lang,{input,initial});input.addEventListener('input',refreshDraft);}
     }
    }
-   if(!politicalTags.length)politicsStatus.textContent=t('Country tag definitions unavailable. Reopen after source loading completes.');
+   if(!effectiveCountryTags().length)politicsStatus.textContent=t('Country tag definitions unavailable. Reopen after source loading completes.');
    else{
     politicsStatus.textContent=t('Undated directives only. Ownership, control, cores and claims are independent. Dated and conditional effects remain unchanged.');
     try{for(const slot of politicalSlots(e.raw,e.id)){
@@ -754,7 +758,7 @@ function mount(b:Bundle,local:boolean){
      const isSingle=slot.key==='owner'||slot.key==='controller';
      function option(value:string,label:string){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
      option('',t(isSingle?'Not defined':'Select country'));
-     for(const tag of [...new Set([...politicalTags,...initial])].sort())option(tag,tagLabel(tag));
+     for(const tag of [...new Set([...effectiveCountryTags(),...initial])].sort())option(tag,tagLabel(tag));
      select.disabled=!!slot.issue;
      row.append(title,select);
      if(slot.issue){const msg=document.createElement('small');msg.textContent=slot.issue;row.append(msg);}
@@ -773,10 +777,10 @@ function mount(b:Bundle,local:boolean){
         const name=document.createElement('span');name.textContent=tagLabel(tag);
         const remove=document.createElement('button');remove.type='button';remove.textContent=t('Remove');remove.addEventListener('click',()=>{chosen.splice(chosen.indexOf(tag),1);renderList();refreshDraft();});item.append(name,remove);list.append(item);
        }
-       add.disabled=!politicalTags.includes(select.value)||chosen.includes(select.value);
+       add.disabled=!effectiveCountryTags().includes(select.value)||chosen.includes(select.value);
       }
       select.addEventListener('change',renderList);
-      add.addEventListener('click',()=>{if(!politicalTags.includes(select.value)||chosen.includes(select.value))return;chosen.push(select.value);select.value='';renderList();refreshDraft();});
+      add.addEventListener('click',()=>{if(!effectiveCountryTags().includes(select.value)||chosen.includes(select.value))return;chosen.push(select.value);select.value='';renderList();refreshDraft();});
       row.append(add,list);renderList();
       politicsGetters.push(()=>chosen.length===initial.length&&chosen.every(tag=>initial.includes(tag))?null:{key:slot.key,values:chosen.slice()});
      }
