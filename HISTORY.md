@@ -386,3 +386,6 @@
 
 ## I10-5d1 — existing-country ruling ideology integration (2026-12-04)
 - Rechecked R11 and pinned TFR history sources; recorded R12 follow-up before implementation. Existing-country politics catalog now includes active draft groups, not subtypes. Native merge validates against source plus validated ideology drafts. Ideology journal rejects removal with staged country politics references. Synthetic frontend/native tests cover missing draft, group vs type, preserved comments/dates/popularity. Original popularity key insertion and original group editing remain pending. Previous I10-5c frontend CI passed; native was still running at last check. New CI/GUI/game verification pending.
+
+## I10-5d2 — additive popularity allocations (2026-12-04)
+- Rechecked R11 and pinned TFR histories; both sampled flat blocks total 100. Extended frontend/native span patches to append known effective group IDs in explicit order, preserving original keys, comments, BOM and dates. New rows start at zero; exact total and unique keys required, no auto redistribution. Original keys cannot be removed/reordered; missing or unsupported blocks remain unavailable. Undo via journal; added synthetic multi-key, invalid allocation, dated and draft restoration checks. Previous frontend CI passed; native pending at start. New CI, GUI and engine verification pending.
