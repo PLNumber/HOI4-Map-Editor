@@ -415,3 +415,6 @@
 
 ## I10-5e3c — national ideology icons (2026-12-04)
 - R12 pinned TFR national sprite naming scan and wiki cross-check. Added effective country selector and independent group/type national sprite creation, shared journal and draft identity guards. Native validates known country/ideology and rejects source sprite collisions; tests added. Prior 5e3b frontend passed, native pending at start. Existing national variants, dynamic/cosmetic identities and latest CI/game checks pending.
+
+## I10-5e4a — direct AI/diplomacy attributes (2026-12-04)
+- R12 rechecked pinned KR/TFR/TNO direct group fields. Added nine observed attributes for new and original groups; shared journal, native validation and same-file composition, Korean labels, synthetic tests. Previous national icon frontend passed; native pending at start. Existing missing attributes, dynamic faction names, country AI strategies and game validation remain separate. Latest integrated CI pending.
