@@ -1420,6 +1420,8 @@ mod tests{
  }
  #[test]fn new_ideology_ids_and_native_files(){
   let root=std::env::temp_dir().join(format!("hoi4-ideology-test-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("common/ideologies")).unwrap();fs::write(root.join("common/ideologies/base.txt"),"ideologies={old_group={types={old_type={}}}}").unwrap();
+  // Match the canonical source root used by both native export entry points (Windows verbatim paths).
+  let root=fs::canonicalize(root).unwrap();
   let mut d=IdeologyDraft{id:"new_group".into(),name:"New group".into(),description:"New description".into(),color:"#123456".into(),type_id:"new_type".into(),type_name:"New type".into()};
   let (groups,files)=prepare_ideology_drafts(&root,std::slice::from_ref(&d)).unwrap();assert!(groups.contains("new_group"));assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["common/ideologies/zz_editor_new_group.txt"]).contains("color = { 18 52 86 }"));d.type_id="old_type".into();assert!(prepare_ideology_drafts(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();
  }
