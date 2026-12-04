@@ -351,3 +351,6 @@
 
 ## I10-2 research extension — civil-war country activation (2026-12-04)
 - User identifies mid-game civil-war factions as core. Inspect pinned TFR/TNO country tags, history/state cross-references and civil-war effect/event/on_action files; record findings and deferred activation design in R08 and roadmap. Four TNO faction capitals are GER-owned in sampled literal source; TFR A24 capital is YEM-owned. No effective scenario or current event reachability claim. Documentation only, no runtime code/test execution; main unchanged.
+
+## R09 — TFR American civil war research (2026-12-04)
+- User requested specific American civil war analysis. Inspect pinned TFR tag, history, state, OOB, effect, event, mission and on_action sources. Record lexical counts and cross-check 69 tag registrations/history filenames and 66 OOB filenames; derive requirements for dormant identities, multi-country journals, ordered conditional transfers and reusable activation editors. New docs/research/09-tfr-american-civil-war.md and roadmap/R08 links. No runtime changes or test execution, no engine validation. Main unchanged.
