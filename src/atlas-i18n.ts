@@ -527,6 +527,9 @@ const K:Record<string,string>={
  "Edit cities":"도시 래스터 편집",
  "Unit trait scope":"군 특성 적용 범위",
  "Skill factor":"능력치 배율",
+ "non_shared_modifier":"지휘관 전용 보정",
+ "field_marshal_modifier":"원수 역할 보정",
+ "corps_commander_modifier":"장군 역할 보정",
  "Placement pixel preview":"배치 픽셀 미리보기"
 };
 export function tr(lang:Language,key:string):string{

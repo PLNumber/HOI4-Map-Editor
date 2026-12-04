@@ -40,3 +40,18 @@ test('character military assignment serializes compatible traits and blocks remo
  const staged=stageCharacterDraft([],[],chars[0].id,chars[0],[],[],records);
  assert.notEqual(staged[0].military.traits,chars[0].military.traits);
 });
+
+test('scoped modifiers may be the only authored effects and emit separate ordered blocks',()=>{
+ const draft={...d,skills:[],factors:[],modifiers:[{block:'non_shared_modifier',key:'experience_gain_factor',value:'-0.1'},{block:'modifier',key:'planning_speed',value:'0.2'}]};
+ const raw=unitTraitScript([draft]);assert.match(raw,/modifier = \{\n   planning_speed = 0.2\n  \}/);assert.match(raw,/non_shared_modifier = \{\n   experience_gain_factor = -0.1\n  \}/);
+ assert.ok(raw.indexOf('  modifier =')<raw.indexOf('  non_shared_modifier ='));
+ const staged=stageUnitTrait(original,[],draft.id,draft);assert.notEqual(staged[0].modifiers,draft.modifiers);
+});
+test('scoped modifier validation rejects wrong block, wrong branch, duplicate, injection and fractional integer',()=>{
+ const m=(block,key,value)=>({block,key,value});const check=(types,modifiers)=>validateUnitTraits([], [{...d,types,skills:[],factors:[],modifiers}]);
+ for(const modifiers of [[m('modifier','naval_damage_factor','1')],[m('field_marshal_modifier','defence','1')],[m('modifier','planning_speed','1 #bad')],[m('modifier','planning_speed','1'),m('modifier','planning_speed','0')],[m('non_shared_modifier','planning_speed','1')]])assert.throws(()=>check(['land'],modifiers));
+ assert.throws(()=>check(['field_marshal'],[m('field_marshal_modifier','max_army_group_size','1.5')]));
+ check(['field_marshal'],[m('field_marshal_modifier','max_army_group_size','2')]);
+ check(['land','navy'],[m('modifier','shore_bombardment_bonus','0.2')]);
+ assert.throws(()=>check(['land','navy'],[m('modifier','planning_speed','0.2')]));
+});

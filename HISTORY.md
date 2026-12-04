@@ -445,3 +445,6 @@
 
 ## I10-6g2 — unit trait draft UI and export (2026-12-04)
 - I10-6g1 model tests 368/368 passed, full TypeScript build failed TS7006 (typed callback corrected here). Connected separate unit trait draft dialog, source inventory, shared journal, character military role selection, dependency guards, native revalidation and export. Added synthetic integration tests. Existing originals read-only; only scripted personality traits with flat skills/factors supported. Current CI, Windows GUI and engine validation pending.
+
+## I10-6g3 — scoped unit modifiers (2026-12-04)
+- Pinned R13 vanilla/Great War Redux direct modifier block comparison. Added 40 observed block/key pairs, independent scope and numeric checks, integer-only army size fields, UI grouped by native block, shared journal cloning and Rust deterministic output. Existing drafts without modifiers remain valid; modifier-only drafts supported. I10-6g2 frontend model/full build passed, native pending at start. Added synthetic model/native tests. No arbitrary/nested modifiers, existing-source edits or engine validation. New integrated CI pending.

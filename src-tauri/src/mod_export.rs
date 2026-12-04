@@ -883,10 +883,53 @@ fn prepare_country_traits(source:&Path,drafts:&[CountryTraitDraft],country_files
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>}
+pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>,#[serde(default)] modifiers:Vec<UnitModifier>}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UnitTraitSkill{key:String,value:i32}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitModifier{block:String,key:String,value:String}
+fn unit_modifier_rule(block:&str,key:&str)->Option<(&'static str,bool)>{
+ Some(match (block,key){
+  ("modifier","planning_speed"|"wounded_chance_factor"|"out_of_supply_factor"|"equipment_capture"|"max_dig_in"|"recon_factor"|"army_morale_factor"|"terrain_penalty_reduction"|"winter_attrition_factor"|"army_artillery_attack_factor"|"army_armor_attack_factor"|"army_armor_speed_factor"|"army_infantry_defence_factor"|"acclimatization_cold_climate_gain_factor"|"acclimatization_hot_climate_gain_factor")=>("land",false),
+  ("modifier","naval_retreat_chance"|"naval_damage_factor"|"navy_submarine_attack_factor"|"spotting_chance"|"sortie_efficiency"|"navy_capital_ship_attack_factor"|"critical_receive_chance"|"navy_anti_air_attack_factor")=>("navy",false),
+  ("modifier","shore_bombardment_bonus")=>("both",false),
+  ("modifier","experience_gain_factor")=>("navy",false),
+  ("non_shared_modifier","promote_cost_factor"|"reassignment_duration_factor")=>("both",false),
+  ("non_shared_modifier","experience_gain_factor"|"army_morale_factor")=>("land",false),
+  ("field_marshal_modifier","supply_consumption_factor"|"org_loss_when_moving"|"max_dig_in_factor"|"planning_speed"|"max_planning"|"defence"|"breakthrough_factor"|"land_reinforce_rate"|"army_morale_factor")=>("marshal",false),
+  ("field_marshal_modifier","max_army_group_size")=>("marshal",true),
+  ("corps_commander_modifier","max_commander_army_size")=>("corps",true),
+  _=>return None,
+ })
+}
+fn unit_modifier_text(types:&[String],modifiers:&[UnitModifier])->Result<String,String>{
+ if modifiers.len()>40{return Err("Too many unit modifiers".into());}
+ let mut seen=HashSet::new();
+ for m in modifiers{
+  let(scope,integer)=unit_modifier_rule(&m.block,&m.key).ok_or("Unknown unit modifier")?;
+  let fits=!types.is_empty()&&match scope{
+   "land"=>types.iter().all(|t|matches!(t.as_str(),"land"|"corps_commander"|"field_marshal")),
+   "navy"=>types.iter().all(|t|t=="navy"),
+   "both"=>types.iter().all(|t|matches!(t.as_str(),"land"|"corps_commander"|"field_marshal"|"navy")),
+   "marshal"=>types.iter().all(|t|t=="field_marshal"),
+   "corps"=>types.iter().all(|t|t=="corps_commander"),
+   _=>false,
+  };
+  if !fits||!seen.insert((&m.block,&m.key))||!valid_modifier_value(&m.value)||integer&&m.value.contains('.') {return Err("Invalid, duplicate or incompatible unit modifier".into());}
+ }
+ let mut out=String::new();
+ for block in ["modifier","non_shared_modifier","field_marshal_modifier","corps_commander_modifier"]{
+  let mut rows=modifiers.iter().filter(|m|m.block==block).peekable();
+  if rows.peek().is_none(){continue;}
+  out.push_str(&format!("  {block} = {{\n"));
+  for m in rows{out.push_str(&format!("   {} = {}\n",m.key,m.value));}
+  out.push_str("  }\n");
+ }
+ Ok(out)
+}
+
 fn unit_type_valid(t:&str)->bool{matches!(t,"all"|"land"|"navy"|"corps_commander"|"field_marshal"|"operative")}
 fn unit_fits(types:&[String],role:&str)->bool{types.iter().any(|t|t=="all"||if role=="navy_leader"{t=="navy"}else{t=="land"||t==role})}
 fn unit_skill_fits(types:&[String],key:&str)->bool{
@@ -925,11 +968,12 @@ fn prepare_unit_traits(source:&Path,drafts:&[UnitTraitDraft],country_files:&BTre
  if drafts.is_empty(){return Ok(());}if drafts.len()>200{return Err("Too many unit traits".into());}
  let mut keys=HashSet::new();let mut script=String::from("leader_traits = {\n");let mut loc=String::from("\u{feff}l_english:\n");
  for d in drafts{
-  if !draft_ideology_id(&d.id)||!valid_name(&d.name)||!valid_name(&d.description)||d.name.chars().count()>100||d.description.chars().count()>100||!keys.insert(d.id.clone())||!keys.insert(format!("{}_desc",d.id))||d.types.is_empty()||d.types.len()>4||d.types.iter().any(|t|!matches!(t.as_str(),"land"|"navy"|"corps_commander"|"field_marshal"))||d.types.iter().collect::<HashSet<_>>().len()!=d.types.len()||d.skills.len()+d.factors.len()==0||d.skills.len()>6||d.factors.len()>6{return Err("Invalid unit trait".into());}
+  if !draft_ideology_id(&d.id)||!valid_name(&d.name)||!valid_name(&d.description)||d.name.chars().count()>100||d.description.chars().count()>100||!keys.insert(d.id.clone())||!keys.insert(format!("{}_desc",d.id))||d.types.is_empty()||d.types.len()>4||d.types.iter().any(|t|!matches!(t.as_str(),"land"|"navy"|"corps_commander"|"field_marshal"))||d.types.iter().collect::<HashSet<_>>().len()!=d.types.len()||d.skills.len()+d.factors.len()+d.modifiers.len()==0||d.skills.len()>6||d.factors.len()>6{return Err("Invalid unit trait".into());}
   let scope=if d.types.len()==1{d.types[0].clone()}else{format!("{{ {} }}",d.types.join(" "))};
   script.push_str(&format!(" {} = {{\n  type = {scope}\n  trait_type = personality_trait\n  new_commander_weight = {{ factor = 0 }}\n",d.id));
   let mut seen=HashSet::new();for s in &d.skills{if !unit_skill_fits(&d.types,&s.key)||!(-100..=100).contains(&s.value)||!seen.insert(&s.key){return Err("Invalid unit trait skill".into());}script.push_str(&format!("  {} = {}\n",s.key,s.value));}
   seen.clear();for s in &d.factors{if !unit_skill_fits(&d.types,&s.key)||!valid_modifier_value(&s.value)||!seen.insert(&s.key){return Err("Invalid unit trait factor".into());}script.push_str(&format!("  {}_factor = {}\n",s.key,s.value));}
+  script.push_str(&unit_modifier_text(&d.types,&d.modifiers)?);
   script.push_str(" }\n");loc.push_str(&format!(" {}:0 \"{}\"\n {}_desc:0 \"{}\"\n",d.id,d.name,d.id,d.description));
  }script.push_str("}\n");
  let originals=unit_trait_sources(source)?;let country=flat_country_texts(source,"common/country_leader")?;
@@ -1913,6 +1957,19 @@ mod tests{
   icon.domain="ideology_type".into();icon.id="custom_type".into();icon.bytes.pop();assert!(prepare_ideology_icons(&root,&[icon],&[d],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
 
+
+ #[test]fn unit_modifier_blocks_and_scope(){
+  let land=vec!["land".to_owned()];let marshal=vec!["field_marshal".to_owned()];
+  let m=|block:&str,key:&str,value:&str|UnitModifier{block:block.into(),key:key.into(),value:value.into()};
+  let raw=unit_modifier_text(&land,&[m("modifier","planning_speed","0.2"),m("non_shared_modifier","experience_gain_factor","-0.1")]).unwrap();
+  assert!(raw.contains("modifier = {\n   planning_speed = 0.2"));assert!(raw.contains("non_shared_modifier = {\n   experience_gain_factor = -0.1"));
+  assert!(unit_modifier_text(&land,&[m("modifier","naval_damage_factor","1")]).is_err());
+  assert!(unit_modifier_text(&land,&[m("field_marshal_modifier","defence","1")]).is_err());
+  assert!(unit_modifier_text(&marshal,&[m("field_marshal_modifier","max_army_group_size","1.5")]).is_err());
+  assert!(unit_modifier_text(&marshal,&[m("field_marshal_modifier","max_army_group_size","2")]).is_ok());
+  assert!(unit_modifier_text(&land,&[m("modifier","planning_speed","1"),m("modifier","planning_speed","0")]).is_err());
+ }
+
  #[test]fn unit_traits_native_scope_and_outputs(){
   assert_eq!(unit_types("type = { land navy } unit_type = { type = infantry }").unwrap().unwrap(),vec!["land".to_owned(),"navy".to_owned()]);
   assert!(unit_types("type = land type = navy").unwrap().is_none());
@@ -1921,7 +1978,7 @@ mod tests{
   let root=fs::canonicalize(root).unwrap();
   fs::write(root.join("common/unit_leader/base.txt"),"leader_traits = { old = { type = land } }").unwrap();
   fs::write(root.join("common/country_leader/base.txt"),"leader_traits = { political = {} }").unwrap();
-  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![]};
+  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![],modifiers:vec![]};
   let empty=BTreeMap::new();let mut out=BTreeMap::new();
   prepare_unit_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();
   let catalog=unit_trait_catalog(&root,out.get("common/unit_leader/zz_editor_unit_traits.txt")).unwrap();

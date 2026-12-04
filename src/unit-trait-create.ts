@@ -1,3 +1,4 @@
+import {validateUnitModifiers,unitModifierText,type UnitModifier} from './unit-trait-modifiers.ts';
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {validCreationName} from './country-create.ts';
 import {validModifierValue} from './ideology-modifiers.ts';
@@ -9,7 +10,7 @@ export const UNIT_TRAIT_KINDS=['personality_trait','assignable_trait','basic_ter
 export const UNIT_TRAIT_SKILLS=['attack_skill','defense_skill','planning_skill','logistics_skill','maneuvering_skill','coordination_skill'] as const;
 export type UnitTraitSkill=typeof UNIT_TRAIT_SKILLS[number];
 export type UnitTraitRecord={id:string;path:string;types:UnitTraitType[]|null;kind:string|null;origin:'source'|'draft'};
-export type UnitTraitDraft={id:string;name:string;description:string;types:UnitTraitType[];skills:{key:UnitTraitSkill;value:number}[];factors:{key:UnitTraitSkill;value:string}[]};
+export type UnitTraitDraft={id:string;name:string;description:string;types:UnitTraitType[];skills:{key:UnitTraitSkill;value:number}[];factors:{key:UnitTraitSkill;value:string}[];modifiers?:UnitModifier[]};
 export const UNIT_TRAIT_PATH='common/unit_leader/zz_editor_unit_traits.txt';
 export const UNIT_TRAIT_LOC_PATH='localisation/english/editor_unit_traits_l_english.yml';
 const sourceId=(id:string)=>/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id);
@@ -46,7 +47,8 @@ export function validateUnitTraits(originals:readonly UnitTraitRecord[],drafts:r
  const used=new Set([...originals.flatMap(t=>[t.id,t.id+'_desc']),...reservedLocalisationKeys].map(k=>k.toLowerCase()));
  for(const d of drafts){
   const id=d.id.toLowerCase();
-  if(!/^[a-z][a-z0-9_]{0,63}$/.test(d.id)||used.has(id)||used.has(id+'_desc')||!validCreationName(d.name)||!validCreationName(d.description)||!validTypes(d.types)||d.types.some((t:UnitTraitType)=>t==='operative'||t==='all')||!Array.isArray(d.skills)||!Array.isArray(d.factors)||d.skills.length+d.factors.length===0||d.skills.length>6||d.factors.length>6)throw Error('Invalid or conflicting unit trait');
+  if(!/^[a-z][a-z0-9_]{0,63}$/.test(d.id)||used.has(id)||used.has(id+'_desc')||!validCreationName(d.name)||!validCreationName(d.description)||!validTypes(d.types)||d.types.some((t:UnitTraitType)=>t==='operative'||t==='all')||!Array.isArray(d.skills)||!Array.isArray(d.factors)||d.skills.length+d.factors.length+(d.modifiers?.length??0)===0||d.skills.length>6||d.factors.length>6)throw Error('Invalid or conflicting unit trait');
+  validateUnitModifiers(d.types,d.modifiers??[]);
   used.add(id);used.add(id+'_desc');
   const flat=new Set<string>(),factor=new Set<string>();
   for(const s of d.skills){if(!UNIT_TRAIT_SKILLS.includes(s.key)||!skillFits(d.types,s.key)||!Number.isInteger(s.value)||Math.abs(s.value)>100||flat.has(s.key))throw Error('Invalid or duplicate unit trait skill');flat.add(s.key);}
@@ -66,12 +68,12 @@ export function validateUnitTraitRefs(refs:readonly string[],role:MilitaryRole,c
 export function stageUnitTrait(originals:readonly UnitTraitRecord[],before:readonly UnitTraitDraft[],id:string,draft:UnitTraitDraft|null,reservedLocalisationKeys:readonly string[]=[]):UnitTraitDraft[]{
  if(draft&&draft.id!==id)throw Error('Unit trait ID cannot be changed');
  const next=before.filter(d=>d.id!==id);
- if(draft)next.push({...draft,types:[...draft.types],skills:draft.skills.map(s=>({...s})),factors:draft.factors.map(s=>({...s}))});
+ if(draft)next.push({...draft,types:[...draft.types],skills:draft.skills.map(s=>({...s})),factors:draft.factors.map(s=>({...s})),modifiers:draft.modifiers?.map(s=>({...s}))});
  validateUnitTraits(originals,next,reservedLocalisationKeys);return next;
 }
 export function unitTraitScript(drafts:readonly UnitTraitDraft[]):string{
  validateUnitTraits([],drafts);
- return 'leader_traits = {\n'+drafts.map(d=>' '+d.id+' = {\n  type = '+(d.types.length===1?d.types[0]:'{ '+d.types.join(' ')+' }')+'\n  trait_type = personality_trait\n  new_commander_weight = { factor = 0 }\n'+d.skills.map(s=>'  '+s.key+' = '+s.value+'\n').join('')+d.factors.map(s=>'  '+s.key+'_factor = '+s.value+'\n').join('')+' }\n').join('')+'}\n';
+ return 'leader_traits = {\n'+drafts.map(d=>' '+d.id+' = {\n  type = '+(d.types.length===1?d.types[0]:'{ '+d.types.join(' ')+' }')+'\n  trait_type = personality_trait\n  new_commander_weight = { factor = 0 }\n'+d.skills.map(s=>'  '+s.key+' = '+s.value+'\n').join('')+d.factors.map(s=>'  '+s.key+'_factor = '+s.value+'\n').join('')+unitModifierText(d.types,d.modifiers??[])+' }\n').join('')+'}\n';
 }
 export function unitTraitLocalisation(drafts:readonly UnitTraitDraft[]):string{
  validateUnitTraits([],drafts);
