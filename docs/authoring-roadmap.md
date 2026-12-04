@@ -255,3 +255,6 @@ New character multiple country leader roles with distinct effective parent ideol
 
 ## I10-6d — independent military commander roles
 One optional corps commander, field marshal or navy leader per independent character; branch-specific five integer attributes (1–10 editor policy), coexistence with political leader roles, journal and native validation/export. No automatic skill-budget formula, legacy ID, visibility, traits, recruitment or original commander edits yet.
+
+## I10-6e — independent advisor roles
+Six vanilla slots, repeated distinct slots per independent character, original country leader trait catalog, required army/navy/air ledger for theorist/high command, optional cost and dismissal, deterministic idea tokens and English name localisation, collision guards and shared native export. Custom slots need idea_tags reference collection; arbitrary conditions/effects/AI, existing characters, recruitment and game validation remain separate.
