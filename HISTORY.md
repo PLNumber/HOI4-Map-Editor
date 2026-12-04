@@ -400,3 +400,6 @@
 ## I10-5d3b-fix / I10-5d3c (2026-12-04)
 - CI 47308398619 frontend passed, native E0425 old scanner call in new-country creation; fixed in 34b617d. R12 rechecked empty subtype syntax in three pinned references before adding bounded original-group extensions.
 - New subtype draft add/update/remove with shared registry and journal; native validates identity, source baseline, known localisation collisions and composes original-file insertion with RGB edits. Synthetic tests added. No full script dependency migration, new missing types blocks or full localisation precedence. Latest CI/GUI/game verification pending.
+
+## I10-5e1 — ideology group rules (2026-12-04)
+- Rechecked pinned KR/TFR/TNO group rules and wiki mirrors. Added bounded 11-key yes/no authoring, optional unspecified entries for new groups; existing groups edit only unique existing scalar fields. Shared journal, native revalidation and composition with RGB/type outputs, synthetic model/native tests. Prior I10-5d3c frontend CI passed; native pending at start. New integrated CI, GUI and actual engine checks pending. Missing original blocks/keys, subtype rules, modifiers and graphics remain separate.
