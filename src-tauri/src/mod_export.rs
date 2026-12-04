@@ -484,22 +484,34 @@ fn ideology_groups(source:&Path)->Result<HashSet<String>,String>{
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct IdeologyDraft{id:String,name:String,description:String,color:String,type_id:String,type_name:String}
+pub struct IdeologyTypeDraft{id:String,name:String,description:String}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct IdeologyDraft{id:String,name:String,description:String,color:String,types:Vec<IdeologyTypeDraft>}
 fn draft_ideology_id(s:&str)->bool{!s.is_empty()&&s.len()<=64&&s.as_bytes()[0].is_ascii_lowercase()&&s.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_')}
 fn prepare_ideology_drafts(source:&Path,drafts:&[IdeologyDraft])->Result<(HashSet<String>,BTreeMap<String,Vec<u8>>),String>{
  if drafts.len()>100{return Err("Too many ideology drafts".into());}
  let mut groups=ideology_groups(source)?;let originals=flat_country_texts(source,"common/ideologies")?;
  let mut ids=HashSet::new();for raw in originals.values(){for (a,b) in crate::province_create::spans(raw)?{let token=&raw[a..b];if political_identifier(token){ids.insert(token.to_ascii_lowercase());}}}
- let mut files=BTreeMap::new();let mut loc_keys=HashSet::new();
+ let mut files=BTreeMap::new();let mut loc_keys=HashSet::new();let mut total_types=0usize;
  for d in drafts{
-  if !draft_ideology_id(&d.id)||!draft_ideology_id(&d.type_id)||[&d.name,&d.description,&d.type_name].iter().any(|s|!valid_name(s)||s.chars().count()>100)||!ids.insert(d.id.clone())||!ids.insert(d.type_id.clone()){return Err("Invalid or colliding ideology draft identity".into());}
+  if !draft_ideology_id(&d.id)||[&d.name,&d.description].iter().any(|s|!valid_name(s)||s.chars().count()>100)||!ids.insert(d.id.clone())||d.types.is_empty()||d.types.len()>256{return Err("Invalid or colliding ideology draft identity".into());}
+   total_types+=d.types.len();if total_types>2000{return Err("Too many ideology types".into());}
+   for ty in &d.types{if !draft_ideology_id(&ty.id)||[&ty.name,&ty.description].iter().any(|s|!valid_name(s)||s.chars().count()>100)||!ids.insert(ty.id.clone()){return Err("Invalid or colliding ideology type".into());}}
   if d.color.len()!=7||!d.color.starts_with('#')||!d.color.as_bytes()[1..].iter().all(|b|b.is_ascii_hexdigit()&&!b.is_ascii_uppercase()){return Err("Invalid ideology color".into());}
   let rgb=(1..7).step_by(2).map(|i|u8::from_str_radix(&d.color[i..i+2],16).map_err(|_|"Invalid ideology color")).collect::<Result<Vec<_>,_>>()?;
-  let id=&d.id;let ty=&d.type_id;let path=format!("common/ideologies/zz_editor_{id}.txt");let loc=format!("localisation/english/editor_ideology_{id}_l_english.yml");
-  for key in [id.clone(),format!("{id}_noun"),format!("{id}_desc"),ty.clone(),format!("{ty}_desc")]{if !loc_keys.insert(key){return Err("Duplicate generated ideology localisation key".into());}}
+  let id=&d.id;let path=format!("common/ideologies/zz_editor_{id}.txt");let loc=format!("localisation/english/editor_ideology_{id}_l_english.yml");
+  for key in [id.clone(),format!("{id}_noun"),format!("{id}_desc")]{if !loc_keys.insert(key){return Err("Duplicate generated ideology localisation key".into());}}
+   let mut type_text=String::new();
+   let mut loc_text=format!("\u{feff}l_english:\n {id}:0 \"{}\"\n {id}_noun:0 \"{}\"\n {id}_desc:0 \"{}\"\n",d.name,d.name,d.description);
+   for ty in &d.types{
+    let key=&ty.id;for loc_key in [key.clone(),format!("{key}_desc")]{if !loc_keys.insert(loc_key){return Err("Duplicate generated ideology localisation key".into());}}
+    type_text.push_str(&format!("   {key} = {{}}\n"));
+    loc_text.push_str(&format!(" {key}:0 \"{}\"\n {key}_desc:0 \"{}\"\n",ty.name,ty.description));
+   }
   for p in [&path,&loc]{if fs::symlink_metadata(source.join(p)).is_ok(){return Err("Ideology output path already exists".into());}}
-  files.insert(path,format!("ideologies = {{\n {id} = {{\n  types = {{ {ty} = {{}} }}\n  color = {{ {} {} {} }}\n }}\n}}\n",rgb[0],rgb[1],rgb[2]).into_bytes());
-  files.insert(loc,format!("\u{feff}l_english:\n {id}:0 \"{}\"\n {id}_noun:0 \"{}\"\n {id}_desc:0 \"{}\"\n {ty}:0 \"{}\"\n {ty}_desc:0 \"{}\"\n",d.name,d.name,d.description,d.type_name,d.description).into_bytes());groups.insert(id.clone());
+  files.insert(path,format!("ideologies = {{\n {id} = {{\n  types = {{\n{type_text}  }}\n  color = {{ {} {} {} }}\n }}\n}}\n",rgb[0],rgb[1],rgb[2]).into_bytes());
+  files.insert(loc,loc_text.into_bytes());groups.insert(id.clone());
  }
  Ok((groups,files))
 }
@@ -1422,8 +1434,8 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-ideology-test-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("common/ideologies")).unwrap();fs::write(root.join("common/ideologies/base.txt"),"ideologies={old_group={types={old_type={}}}}").unwrap();
   // Match the canonical source root used by both native export entry points (Windows verbatim paths).
   let root=fs::canonicalize(root).unwrap();
-  let mut d=IdeologyDraft{id:"new_group".into(),name:"New group".into(),description:"New description".into(),color:"#123456".into(),type_id:"new_type".into(),type_name:"New type".into()};
-  let (groups,files)=prepare_ideology_drafts(&root,std::slice::from_ref(&d)).unwrap();assert!(groups.contains("new_group"));assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["common/ideologies/zz_editor_new_group.txt"]).contains("color = { 18 52 86 }"));d.type_id="old_type".into();assert!(prepare_ideology_drafts(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();
+  let mut d=IdeologyDraft{id:"new_group".into(),name:"New group".into(),description:"New description".into(),color:"#123456".into(),types:vec![IdeologyTypeDraft{id:"new_type".into(),name:"New type".into(),description:"First type".into()},IdeologyTypeDraft{id:"second_type".into(),name:"Second type".into(),description:"Second description".into()}]};
+  let (groups,files)=prepare_ideology_drafts(&root,std::slice::from_ref(&d)).unwrap();assert!(groups.contains("new_group"));assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["common/ideologies/zz_editor_new_group.txt"]).contains("color = { 18 52 86 }"));let script=String::from_utf8_lossy(&files["common/ideologies/zz_editor_new_group.txt"]);assert!(script.contains("new_type = {}"));assert!(script.contains("second_type = {}"));assert!(script.find("new_type =").unwrap()<script.find("second_type =").unwrap());let loc=String::from_utf8_lossy(&files["localisation/english/editor_ideology_new_group_l_english.yml"]);assert!(loc.contains("second_type_desc:0 \"Second description\""));assert!(!groups.contains("second_type"));d.types[1].id="new_group_desc".into();assert!(prepare_ideology_drafts(&root,std::slice::from_ref(&d)).is_err());d.types[1].id="new_type".into();assert!(prepare_ideology_drafts(&root,std::slice::from_ref(&d)).is_err());d.types[1].id="old_type".into();assert!(prepare_ideology_drafts(&root,std::slice::from_ref(&d)).is_err());d.types.clear();assert!(prepare_ideology_drafts(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn direct_state_country_references_ignore_nested_and_comments(){
   let raw="state={id=1 provinces={10} history={owner=AAA # add_core_of=XXX\n add_core_of=BBB 1939.1.1={owner=CCC} if={add_core_of=DDD}}}";
