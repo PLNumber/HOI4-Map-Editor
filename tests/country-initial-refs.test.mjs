@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {referenceCatalog,initialReferences,patchInitialReferences,referenceDraft} from '../src/country-initial-refs.ts';
+import {referenceCatalog,initialReferences,patchInitialReferences,referenceDraft,validateIndependentRecruitments} from '../src/country-initial-refs.ts';
 const raw='\ufeffcapital=1\r\nset_technology={ old=1 # keep\r\n unknown=1 }\r\nadd_ideas={ law spirit }\r\nif={limit={always=yes} set_technology={ conditional=1 }}\r\n';
 const tech=referenceCatalog(['technologies={old={} new={} dup={} }','technologies={dup={} }'],'set_technology');
 const ideas=referenceCatalog(['ideas={country={spirit={} new_spirit={}} economy={law={} new_law={}}}'],'add_ideas');
@@ -17,4 +17,16 @@ test('initial recruits precede direct politics without moving existing effects',
  assert.throws(()=>patchInitialReferences('set_politics=no',[change]));
  assert.throws(()=>patchInitialReferences('set_politics={} set_politics={}',[change]));
  assert.equal(patchInitialReferences('capital=1\n',[change]),'capital=1\n\nrecruit_character = AAA_new\n');
+});
+
+test('recruitment catalog combines source and independent identities and rejects case variants',()=>{
+ const catalog=referenceCatalog(['characters={AAA_old={} DUP={} }','characters={AAA_new={} dup={} }'],'recruit_character');
+ assert.deepEqual([...catalog.keys()],['AAA_old','AAA_new']);
+});
+test('independent characters have one initial country and cannot be removed while assigned',()=>{
+ const draft={id:'AAA_new'},a={tag:'AAA',changes:[{kind:'recruit_character',key:draft.id,enabled:true}]},b={...a,tag:'BBB'};
+ assert.doesNotThrow(()=>validateIndependentRecruitments([draft],[a]));
+ assert.throws(()=>validateIndependentRecruitments([draft],[a,b]));
+ assert.throws(()=>validateIndependentRecruitments([], [a],[draft]));
+ assert.doesNotThrow(()=>validateIndependentRecruitments([],[],[draft]));
 });

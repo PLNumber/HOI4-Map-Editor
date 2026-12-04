@@ -1275,6 +1275,10 @@ fn initial_reference_catalog(source:&Path,kind:&str)->Result<HashSet<String>,Str
    else{for(key,_)in reference_children(body)?{*counts.entry(key.to_owned()).or_default()+=1;}}
   }
  }
+ if kind=="recruit_character"{
+  let mut folded:BTreeMap<String,usize>=BTreeMap::new();for(key,count)in &counts{*folded.entry(key.to_ascii_lowercase()).or_default()+=*count;}
+  return Ok(counts.into_keys().filter(|key|folded.get(&key.to_ascii_lowercase())==Some(&1)).collect());
+ }
  Ok(counts.into_iter().filter(|(_,count)|*count==1).map(|(key,_)|key).collect())
 }
 // Keep newly staged initial recruits before direct politics, without moving existing effects.
@@ -1332,11 +1336,11 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
  }
  Ok(next)
 }
-fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countries:&mut BTreeMap<String,String>)->Result<(),String>{
+fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countries:&mut BTreeMap<String,String>,characters:&[CharacterDraft])->Result<(),String>{
  if drafts.is_empty(){return Ok(());}
  if drafts.len()>1000{return Err("Too many reference drafts".into());}
  let histories=flat_country_texts(source,"history/countries")?;let tags=flat_country_texts(source,"common/country_tags")?;
- let mut catalogs:BTreeMap<String,HashSet<String>>=BTreeMap::new();let mut seen=HashSet::new();let mut bytes=0usize;
+ let mut catalogs:BTreeMap<String,HashSet<String>>=BTreeMap::new();let mut seen=HashSet::new();let mut bytes=0usize;let independent:HashSet<&str>=characters.iter().map(|d|d.id.as_str()).collect();let mut assigned:HashSet<&str>=HashSet::new();
  for d in drafts{
   bytes=bytes.saturating_add(d.original.len()).saturating_add(d.modified.len());
   if bytes>40*1024*1024||!valid_country_tag(&d.tag)||!seen.insert(d.tag.clone())||d.changes.is_empty()||d.changes.len()>2000{return Err("Invalid country reference draft".into());}
@@ -1344,7 +1348,14 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
   if name.contains(['/','\\',':','\0'])||country_history_tag(name).as_deref()!=Some(d.tag.as_str())||histories.keys().filter(|n|country_history_tag(n).as_deref()==Some(d.tag.as_str())).count()!=1{return Err("Ambiguous country history".into());}
   let original=histories.get(name).ok_or("Missing history file")?;if original!=&d.original{return Err("Country history changed since loading".into());}
   let mut count=0;for raw in tags.values(){if country_scalar_span(raw,&d.tag)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous country tag".into());}
-  for c in &d.changes{if !catalogs.contains_key(&c.kind){catalogs.insert(c.kind.clone(),initial_reference_catalog(source,&c.kind)?);}if !catalogs[&c.kind].contains(&c.key){return Err("Unknown or duplicate reference definition".into());}}
+  for c in &d.changes{
+   if c.kind=="recruit_character"&&independent.contains(c.key.as_str()){
+    if !c.enabled||!assigned.insert(c.key.as_str()){return Err("Independent character must have at most one initial country".into());}
+    continue;
+   }
+   if !catalogs.contains_key(&c.kind){catalogs.insert(c.kind.clone(),initial_reference_catalog(source,&c.kind)?);}
+   if !catalogs[&c.kind].contains(&c.key){return Err("Unknown or duplicate reference definition".into());}
+  }
   let expected=patch_country_references(original,&d.changes)?;if expected!=d.modified{return Err("Unexpected history reference changes".into());}
   let current=countries.get(&d.path).unwrap_or(original);let merged=patch_country_references(current,&d.changes)?;countries.insert(d.path.clone(),merged);
  }
@@ -1783,7 +1794,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
  let mut countries=country_capital_files(&source,&changes,&country_changes)?;
  merge_country_politics(&source,&country_politics,ideologies,&mut countries)?;
- merge_country_references(&source,&country_references,&mut countries)?;
+ merge_country_references(&source,&country_references,&mut countries,character_drafts.as_deref().unwrap_or(&[]))?;
  for (path,body) in country_culture_files(&source,&country_cultures)?{if countries.insert(path,body).is_some(){return Err("Country source collision".into());}}
  if let Some(draft)=&country_color{countries.insert("common/countries/colors.txt".into(),country_color_file(&source,draft)?);}
  let environment=crate::environment::prepare_edits(&source,&environment_changes)?;

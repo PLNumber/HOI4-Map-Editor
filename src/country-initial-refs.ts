@@ -8,12 +8,20 @@ const identifier=(s:string)=>/^[A-Za-z0-9_.-]{1,128}$/.test(s);
 function plain(raw:string,n:ScriptNode){return n.operator==='='&&n.children!==null&&raw[n.valueStart]==='{';}
 export function referenceCatalog(raws:readonly string[],kind:RefKind):Map<string,string>{
  if(isOob(kind))throw Error('OOB catalog requires file paths');
- const result=new Map<string,string>(),duplicates=new Set<string>();
- function add(n:ScriptNode,raw:string,category:string){if(!n.key||!identifier(n.key)||!plain(raw,n))return;if(result.has(n.key))duplicates.add(n.key);result.set(n.key,category);}
+ const result=new Map<string,string>(),duplicates=new Set<string>(),folded=new Map<string,string>();
+ function add(n:ScriptNode,raw:string,category:string){if(!n.key||!identifier(n.key)||!plain(raw,n))return;const identity=kind==='recruit_character'?n.key.toLowerCase():n.key;const previous=folded.get(identity);if(previous!==undefined){duplicates.add(previous);duplicates.add(n.key);}else folded.set(identity,n.key);result.set(n.key,category);}
  for(const raw of raws){const root=directNode(raw,[kind==='set_technology'?'technologies':kind==='recruit_character'?'characters':'ideas']);if(!root)continue;if(!plain(raw,root))throw Error('Unsupported definition root');
   if(kind==='set_technology'||kind==='recruit_character')for(const n of root.children!)add(n,raw,kind==='set_technology'?'technology':'character');else for(const group of root.children!){if(!group.key||!identifier(group.key)||!plain(raw,group))continue;for(const n of group.children!)add(n,raw,group.key);}
  }
  for(const k of duplicates)result.delete(k);return result;
+}
+// Only independently authored identities have a one-initial-country editor policy.
+export function validateIndependentRecruitments(drafts:readonly {id:string}[],references:readonly RefDraft[],previous:readonly {id:string}[]=drafts):void{
+ const ids=new Set(drafts.map(d=>d.id)), formerly=new Set(previous.map(d=>d.id)),assigned=new Map<string,string>();
+ for(const d of references)for(const c of d.changes){if(c.kind!=='recruit_character'||!c.enabled)continue;
+  if(formerly.has(c.key)&&!ids.has(c.key))throw Error('Character still recruited by '+d.tag+': '+c.key);
+  if(!ids.has(c.key))continue;const old=assigned.get(c.key);if(old&&old!==d.tag)throw Error('Character already recruited by '+old+': '+c.key);assigned.set(c.key,d.tag);
+ }
 }
 function block(raw:string,kind:RefKind){
  if(kind!=='set_technology'&&kind!=='add_ideas')throw Error('Invalid reference kind');

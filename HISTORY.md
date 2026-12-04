@@ -460,3 +460,6 @@
 
 ## I10-6i1 — initial recruitment order (2026-12-04)
 - Rechecked pinned R13 country history samples and community documentation. New direct recruit additions are placed before a unique plain set_politics; existing effects unchanged; no direct politics retains previous append behavior. Ambiguous politics rejected. Matching TS/Rust span patches and synthetic regression tests. Existing staged additions using old ordering may need restaging. Previous I10-6h3 CI in progress at start; current CI and actual engine/GUI tests pending. Independent draft selection, runtime nationality and civil-war handling remain next. Vanilla history path unavailable in pinned references.
+
+## I10-6i2 — independent initial recruitment (2026-12-04)
+- Connected new independent character definitions to the existing original-country initial reference panel and native export; case-folded duplicate definition exclusion, one initial country policy and deletion guard in the transaction journal. Synthetic tests added. Previous I10-6i1 CI still running at start; current CI, actual GUI/game validation pending. New-country targets and runtime nationality/civil-war handling not complete.
