@@ -267,3 +267,6 @@ I10-6i1–3 connect independent characters to existing/generated ordinary and do
 
 ## I10-6j — cross-domain character integration audit
 Add combined role/trait, recruitment and runtime fixture to TS/native tests; reject case-variant duplicate initial recruits, verify exact runtime origin reference count and expose runtime event script preview. Checked native country/character scope forms against HOI4DOC and Effect/Scopes wiki. Synthetic fixtures and CI are not actual game load/play verification. Existing original editing, portrait authoring, custom advisor slots, scientist roles, general event graph and multi-faction civil war remain separate feature work.
+
+## I10-6k4b1 — advisor category/slot planning
+R13 follow-up: pure source-span draft planner, new category or bounded extension, explicit ledger policy, complete source slot/category collision checks, effective advisor catalog and synthetic tests. Next I10-6k4b2: journal, UI and independent native replay/export; localisation/GFX/GUI layout remain separate. Not user-accessible yet.

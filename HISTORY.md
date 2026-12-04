@@ -487,3 +487,7 @@
 
 ## I10-6k4a — source-driven custom advisor roles (2026-12-05)
 - Research pinned Red Flood/TNO/TFR/Pax Britannica idea_tags. Added character_slot catalog to inventory/UI, category/capacity, ledger validation, exclusion of ordinary idea slots and ambiguous definitions, native source validation and TS/Rust fixtures. Creating brand-new slots and categories is not implemented yet. Latest CI and game testing pending.
+
+## I10-6k4b1 — custom advisor slot/category model (2026-12-05)
+- Rechecked pinned TNO/Pax Britannica/TFR idea_tags and Idea modding wiki mirror. Added pure source-preserving new category and existing character-category extension planner, capacity and collision checks across all original idea slots, ledger keys and categories, effective catalog projection, synthetic tests. Model only; native export, journal/UI, localisation and in-game GUI integration remain pending. No execution claim; CI pending.
+- Replaced the default Tauri README template in both development and main branches with detailed installation, usage, export, testing and troubleshooting instructions. No development-code merge into main.
