@@ -409,3 +409,6 @@
 
 ## I10-5e3a — custom ideology icon import (2026-12-04)
 - R12 wiki and pinned TFR sprite sources examined; PNG references observed, TGA documented. Added PNG/JPEG/TGA local import, alpha-preserving 64x64 preview and native TGA/GFX output for new group/type drafts including extensions. Target and sprite namespace validation, shared journal and removal guards; native checks original interface texts and generated paths, no existing override. Synthetic tests added; previous modifier CI pending at start. Latest CI, Windows GUI and game rendering pending. DDS and original/national sprite replacement deferred.
+
+## I10-5e3b — existing ideology sprite replacement (2026-12-04)
+- Previous 47311712026 frontend/native/Windows packaging all passed; actual engine display pending. Research updated pinned vanilla/KR/TFR references before coding. Added lazy native original sprite catalog, plain unique name/texture selection, exact texture span retargeting with source digest and separate TGA output. Existing and new icon drafts share journal and collision checks; shared original texture unchanged. Synthetic tests added. Complex sprites, original preview, country variants and latest CI/game verification pending.
