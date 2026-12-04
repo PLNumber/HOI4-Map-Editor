@@ -406,3 +406,6 @@
 
 ## I10-5e2 — ideology group numeric modifiers (2026-12-04)
 - Previous I10-5e1 frontend/native CI passed; package running at start. Rechecked pinned KR/TFR/TNO direct modifiers and wiki references. Implemented 14 named direct numeric modifiers for new groups and existing scalar edits; shared journal, native validation and composition with earlier same-path changes. Signed decimal string validation, no implicit unit conversion. Synthetic tests added; latest integrated CI, GUI/game validation pending. Missing original keys, nested modifiers and faction/AI attributes remain separate.
+
+## I10-5e3a — custom ideology icon import (2026-12-04)
+- R12 wiki and pinned TFR sprite sources examined; PNG references observed, TGA documented. Added PNG/JPEG/TGA local import, alpha-preserving 64x64 preview and native TGA/GFX output for new group/type drafts including extensions. Target and sprite namespace validation, shared journal and removal guards; native checks original interface texts and generated paths, no existing override. Synthetic tests added; previous modifier CI pending at start. Latest CI, Windows GUI and game rendering pending. DDS and original/national sprite replacement deferred.
