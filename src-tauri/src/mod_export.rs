@@ -623,12 +623,12 @@ fn patch_country_politics(raw:&str,changes:&[CountryPoliticsChange],ideologies:&
  }
  Ok(next)
 }
-fn merge_country_politics(source:&Path,drafts:&[CountryPoliticsDraft],countries:&mut BTreeMap<String,String>)->Result<(),String>{
+fn merge_country_politics(source:&Path,drafts:&[CountryPoliticsDraft],ideology_drafts:&[IdeologyDraft],countries:&mut BTreeMap<String,String>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}
  if drafts.len()>1000{return Err("Too many politics drafts".into());}
  let histories=flat_country_texts(source,"history/countries")?;
  let tags=flat_country_texts(source,"common/country_tags")?;
- let ideologies=ideology_groups(source)?;let mut seen=HashSet::new();let mut bytes=0usize;
+ let ideologies=if ideology_drafts.is_empty(){ideology_groups(source)?}else{prepare_ideology_drafts(source,ideology_drafts)?.0};let mut seen=HashSet::new();let mut bytes=0usize;
  for d in drafts{
   bytes=bytes.saturating_add(d.original.len()).saturating_add(d.modified.len());
   if bytes>40*1024*1024||!valid_country_tag(&d.tag)||!seen.insert(d.tag.clone()){return Err("Invalid politics draft".into());}
@@ -1181,7 +1181,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  validate_new_state_country_refs(&source,new_country.as_deref().unwrap_or(&[]),&changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
  let mut countries=country_capital_files(&source,&changes,&country_changes)?;
- merge_country_politics(&source,&country_politics,&mut countries)?;
+ merge_country_politics(&source,&country_politics,ideologies,&mut countries)?;
  merge_country_references(&source,&country_references,&mut countries)?;
  for (path,body) in country_culture_files(&source,&country_cultures)?{if countries.insert(path,body).is_some(){return Err("Country source collision".into());}}
  if let Some(draft)=&country_color{countries.insert("common/countries/colors.txt".into(),country_color_file(&source,draft)?);}
@@ -1436,6 +1436,24 @@ mod tests{
   let root=fs::canonicalize(root).unwrap();
   let mut d=IdeologyDraft{id:"new_group".into(),name:"New group".into(),description:"New description".into(),color:"#123456".into(),types:vec![IdeologyTypeDraft{id:"new_type".into(),name:"New type".into(),description:"First type".into()},IdeologyTypeDraft{id:"second_type".into(),name:"Second type".into(),description:"Second description".into()}]};
   let (groups,files)=prepare_ideology_drafts(&root,std::slice::from_ref(&d)).unwrap();assert!(groups.contains("new_group"));assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["common/ideologies/zz_editor_new_group.txt"]).contains("color = { 18 52 86 }"));let script=String::from_utf8_lossy(&files["common/ideologies/zz_editor_new_group.txt"]);assert!(script.contains("new_type = {}"));assert!(script.contains("second_type = {}"));assert!(script.find("new_type =").unwrap()<script.find("second_type =").unwrap());let loc=String::from_utf8_lossy(&files["localisation/english/editor_ideology_new_group_l_english.yml"]);assert!(loc.contains("second_type_desc:0 \"Second description\""));assert!(!groups.contains("second_type"));d.types[1].id="new_group_desc".into();assert!(prepare_ideology_drafts(&root,std::slice::from_ref(&d)).is_err());d.types[1].id="new_type".into();assert!(prepare_ideology_drafts(&root,std::slice::from_ref(&d)).is_err());d.types[1].id="old_type".into();assert!(prepare_ideology_drafts(&root,std::slice::from_ref(&d)).is_err());d.types.clear();assert!(prepare_ideology_drafts(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn existing_country_can_reference_validated_draft_group(){
+  let root=std::env::temp_dir().join(format!("hoi4-ideology-politics-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  for dir in ["common/ideologies","common/country_tags","history/countries"]{fs::create_dir_all(root.join(dir)).unwrap();}
+  fs::write(root.join("common/ideologies/base.txt"),"ideologies={old_group={types={old_type={}}}}").unwrap();
+  fs::write(root.join("common/country_tags/base.txt"),"AAA=\"countries/A.txt\"").unwrap();
+  let path="history/countries/AAA - Test.txt";let original="capital=1\nset_politics={ruling_party=old_group # keep\n}\nset_popularities={old_group=100}\n1939.1.1={set_politics={ruling_party=old_group}}\n";
+  fs::write(root.join(path),original).unwrap();let root=fs::canonicalize(root).unwrap();
+  let group=IdeologyDraft{id:"new_group".into(),name:"New group".into(),description:"Group description".into(),color:"#123456".into(),types:vec![IdeologyTypeDraft{id:"new_type".into(),name:"New type".into(),description:"Type description".into()}]};
+  let mut draft=CountryPoliticsDraft{tag:"AAA".into(),path:path.into(),original:original.into(),modified:original.replacen("ruling_party=old_group","ruling_party=new_group",1),changes:vec![CountryPoliticsChange{date:None,field:"ruling_party".into(),value:"new_group".into()}]};
+  let mut countries=BTreeMap::new();
+  assert!(merge_country_politics(&root,std::slice::from_ref(&draft),&[],&mut countries).is_err());
+  assert!(countries.is_empty());
+  merge_country_politics(&root,std::slice::from_ref(&draft),std::slice::from_ref(&group),&mut countries).unwrap();
+  assert_eq!(countries[path],draft.modified);
+  draft.changes[0].value="new_type".into();draft.modified=original.replacen("ruling_party=old_group","ruling_party=new_type",1);
+  assert!(merge_country_politics(&root,&[draft],&[group],&mut BTreeMap::new()).is_err());
+  fs::remove_dir_all(root).unwrap();
  }
  #[test]fn direct_state_country_references_ignore_nested_and_comments(){
   let raw="state={id=1 provinces={10} history={owner=AAA # add_core_of=XXX\n add_core_of=BBB 1939.1.1={owner=CCC} if={add_core_of=DDD}}}";
