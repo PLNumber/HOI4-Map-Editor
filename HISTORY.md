@@ -451,3 +451,6 @@
 
 ## I10-6h1 — assignable trait graph (2026-12-04)
 - R13 pinned vanilla/Great War Redux direct parent/exclusion scan. Added opt-in assignable trait kind, cost and tree coordinates, explicit threshold parent groups, role coverage validation, draft graph cycle rejection, reciprocal draft-only exclusions and assignment conflict checks. Shared journal deep copy, native independent graph validation and generated script output. Synthetic TS/Rust tests added. Previous I10-6g3 CI running at start. Original exclusions/graph and conditional unlock/XP remain outside scope; new CI/game/GUI pending.
+
+## I10-6h2 — bounded unit trait growth (2026-12-04)
+- I10-6h1 CI run 47323674451 frontend/native/Windows package all passed. Rechecked pinned vanilla and Great War Redux growth blocks and wiki. Added structured allowed/prerequisite trait references, combat terrain/amphibious/never conditions, leader unit-count threshold, per-trait XP factors and personality commander weight. Manual assignable default emits explicit gain_xp always=no. Prerequisite edges participate in draft cycle checks; source references and scopes validated, shared journal deep copy and native serialization. Synthetic TS/Rust tests added. No arbitrary trigger/condition execution, spotting XP, existing trait changes or engine/GUI validation. Current CI pending.

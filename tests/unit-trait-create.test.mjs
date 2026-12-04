@@ -72,3 +72,16 @@ test('reject self, cyclic, wrong scope, missing and impossible parent thresholds
  assert.throws(()=>validateUnitTraits(original,[a,b]));
  for(const p of [{traits:['new_a'],needed:1},{traits:['old'],needed:2},{traits:['sea'],needed:1},{traits:['missing'],needed:1}])assert.throws(()=>validateUnitTraits(original,[{...a,unlock:unlock([p])}]));
 });
+
+const growth={allowedTraits:['old'],prerequisiteTraits:[],combatXp:'desert',minUnitsExclusive:23,xpFactors:[{id:'old',value:'0.5'}],commanderWeight:'2'};
+test('growth fields use separate combat and leader trigger scopes and clone references',()=>{
+ const draft={...d,growth};const raw=unitTraitScript([draft],original);assert.match(raw,/allowed = \{\n   has_trait = old/);assert.match(raw,/gain_xp = \{ is_fighting_in_terrain = desert \}/);assert.match(raw,/gain_xp_leader = \{ check_variable = \{ num_units > 23 \} \}/);assert.match(raw,/trait_xp_factor = \{\n   old = 0.5/);assert.match(raw,/new_commander_weight = \{ factor = 2 \}/);
+ const staged=stageUnitTrait(original,[],draft.id,draft);assert.notEqual(staged[0].growth.xpFactors,draft.growth.xpFactors);
+ for(const g of [{...growth,xpFactors:[{id:'missing',value:'0.5'}]},{...growth,commanderWeight:'-1'},{...growth,combatXp:'injected'},{...growth,minUnitsExclusive:1.5},{...growth,allowedTraits:[draft.id]}])assert.throws(()=>validateUnitTraits(original,[{...draft,growth:g}]));
+});
+test('manual assignable trait defaults to disabled combat XP and prerequisite cycles rejected',()=>{
+ const a={...d,id:'new_a',unlock:unlock(),growth:{allowedTraits:[],prerequisiteTraits:['new_b'],xpFactors:[]}};
+ const b={...d,id:'new_b',unlock:unlock(),growth:{allowedTraits:[],prerequisiteTraits:['new_a'],xpFactors:[]}};
+ assert.throws(()=>validateUnitTraits(original,[a,b]));assert.match(unitTraitScript([{...d,unlock:unlock()}],original),/gain_xp = \{ always = no \}/);
+ assert.throws(()=>validateUnitTraits(original,[{...a,growth:{...a.growth,commanderWeight:'1'}}, {...b,growth:undefined}]));
+});

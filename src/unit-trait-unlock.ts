@@ -24,13 +24,13 @@ export function validateUnitUnlocks(originals:readonly UnitTraitRecord[],drafts:
   }
   const seen=new Set<string>();for(const id of u.exclusive){const target=draftIds.get(id);if(!idValid(id)||id===d.id||seen.has(id)||!target?.unlock||!roles.some(r=>unitTraitFits(d.types,r)&&unitTraitFits(target.types,r)))throw Error('Invalid or incompatible exclusive draft: '+id);seen.add(id);}
   const exclusions=unitExclusions(d,drafts);if(exclusions.length>16||exclusions.some(id=>allParents.has(id.toLowerCase())))throw Error('Too many exclusions or excluded parent');
-  edges.set(d.id,u.parents.flatMap(p=>p.traits).filter(id=>draftIds.has(id)));
+  edges.set(d.id,[...u.parents.flatMap(p=>p.traits),...(d.growth?.prerequisiteTraits??[])].filter(id=>draftIds.has(id)));
  }
  const visiting=new Set<string>(),done=new Set<string>();
  function visit(id:string){if(visiting.has(id))throw Error('Cyclic trait parents: '+id);if(done.has(id))return;visiting.add(id);for(const p of edges.get(id)??[])visit(p);visiting.delete(id);done.add(id);}
  for(const id of edges.keys())visit(id);
 }
 export function unitUnlockText(d:UnitTraitDraft,drafts:readonly UnitTraitDraft[]):string{
- const u=d.unlock;if(!u)return '  trait_type = personality_trait\n  new_commander_weight = { factor = 0 }\n';
+ const u=d.unlock;if(!u)return '  trait_type = personality_trait\n  new_commander_weight = { factor = '+(d.growth?.commanderWeight??'0')+' }\n';
  return '  trait_type = assignable_trait\n  cost = '+u.cost+'\n  gui_row = '+u.row+'\n'+(u.column===undefined?'':'  gui_column = '+u.column+'\n')+u.parents.map(p=>p.needed===1?'  any_parent = { '+p.traits.join(' ')+' }\n':'  parent = {\n   traits = { '+p.traits.join(' ')+' }\n   num_parents_needed = '+p.needed+'\n  }\n').join('')+unitExclusions(d,drafts).map(id=>'  mutually_exclusive = '+id+'\n').join('');
 }

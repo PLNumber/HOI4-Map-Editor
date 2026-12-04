@@ -539,6 +539,13 @@ const K:Record<string,string>={
  "Mutually exclusive draft traits":"상호 배타 신규 특성",
  "personality_trait":"성격 특성",
  "assignable_trait":"해금형 특성",
+ "Trait growth settings":"특성 성장 조건",
+ "Required traits for assignment":"부여에 필요한 특성",
+ "Required traits for unlock":"해금에 필요한 특성",
+ "Leader unit count greater than":"지휘 부대 수 초과 기준",
+ "New commander weight":"신규 지휘관 생성 가중치",
+ "Combat experience condition":"전투 경험치 획득 조건",
+ "Trait experience factors (one per line: ID = value)":"특성 경험치 배율 (한 줄씩: ID = 값)",
  "Placement pixel preview":"배치 픽셀 미리보기"
 };
 export function tr(lang:Language,key:string):string{
