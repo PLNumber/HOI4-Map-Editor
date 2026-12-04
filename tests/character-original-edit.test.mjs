@@ -19,3 +19,12 @@ test('unsupported repeated, absent, invalid fields and stale source rejected',()
  const d=stageOriginalCharacter([],path,raw,{id:'AAA_old',field:'gender',value:'female'},'AAA_old','gender');
  assert.throws(()=>stageOriginalCharacter(d,path,raw+' ',null,'AAA_old','gender'));
 });
+
+import {encodeFlagTga} from '../src/country-flags.ts';
+test('original portrait replacement preserves other shared references and restores exact source',()=>{
+ const raw='characters={AAA_old={portraits={army={small=GFX_shared # keep\n large="gfx/leaders/shared.dds"}}} BBB_old={portraits={army={small=GFX_shared}}}}';
+ const bytes=Array.from(encodeFlagTga({width:65,height:67,rgba:new Uint8Array(65*67*4)})),field='portraits.army.small';
+ const next=stageOriginalCharacter([],path,raw,{id:'AAA_old',field,value:'',bytes},'AAA_old',field);
+ assert.equal(next[0].modified,raw.replace('small=GFX_shared','small="gfx/leaders/editor_characters/aaa_old_army_small.tga"'));
+ bytes[2]=10;validateOriginalCharacterDrafts(next);assert.deepEqual(stageOriginalCharacter(next,path,raw,null,'AAA_old',field),[]);
+});

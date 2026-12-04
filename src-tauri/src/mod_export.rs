@@ -883,14 +883,34 @@ fn character_portrait_text(source:&Path,d:&CharacterDraft,output:&mut BTreeMap<S
 #[derive(Deserialize)]
 pub struct OriginalCharacterDraft{path:String,original:String,modified:String,changes:Vec<OriginalCharacterChange>}
 #[derive(Deserialize)]
-struct OriginalCharacterChange{id:String,field:String,value:String}
+struct OriginalCharacterChange{id:String,field:String,value:String,#[serde(default)] bytes:Option<Vec<u8>>}
+fn original_portrait_slot(field:&str)->Option<(&str,&str)>{
+ let rest=field.strip_prefix("portraits.")?;let(category,size)=rest.split_once('.')?;
+ if matches!(category,"civilian"|"army"|"navy")&&matches!(size,"large"|"small"){Some((category,size))}else{None}
+}
+fn original_portrait_path(c:&OriginalCharacterChange)->Result<String,String>{
+ let(category,size)=original_portrait_slot(&c.field).ok_or("Invalid portrait slot")?;
+ let(w,h)=if size=="large"{(156,210)}else{(65,67)};
+ if !valid_character_draft_id(&c.id)||!c.value.is_empty()||!c.bytes.as_ref().is_some_and(|b|crate::country_flags::native_tga(b,w,h)){return Err("Invalid portrait payload".into());}
+ Ok(format!("gfx/leaders/editor_characters/{}_{category}_{size}.tga",c.id.to_ascii_lowercase()))
+}
+fn valid_original_portrait(value:&str)->bool{
+ let quoted=value.len()>=2&&value.starts_with('"')&&value.ends_with('"');let v=if quoted{&value[1..value.len()-1]}else{value};
+ if let Some(g)=v.strip_prefix("GFX_"){return !g.is_empty()&&g.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'));}
+ quoted&&v.starts_with("gfx/")&&v.len()>4&&v[4..].bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'/'|b' '|b'-'))
+}
 fn patch_original_character(raw:&str,changes:&[OriginalCharacterChange])->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
  for c in changes{
   if !valid_character_draft_id(&c.id)||!seen.insert((c.id.to_ascii_lowercase(),c.field.clone())){return Err("Invalid or duplicate original character change".into());}
   let(a,b)=direct_plain_block(&next,"characters")?.ok_or("Missing character root")?;let (x,y)=direct_plain_block(&next[a..b],&c.id)?.ok_or("Missing character")?;let mut offset=a+x;let mut end=a+y;
   let field=c.field.as_str();
-  let (key,value)=if field=="name"{
+  let slot=original_portrait_slot(field);if slot.is_none()&&c.bytes.is_some(){return Err("Unexpected portrait payload".into());}
+  let (key,value)=if let Some((category,size))=slot{
+   let(x,y)=direct_plain_block(&next[offset..end],"portraits")?.ok_or("Missing portrait block")?;end=offset+y;offset+=x;
+   let(x,y)=direct_plain_block(&next[offset..end],category)?.ok_or("Missing portrait category")?;end=offset+y;offset+=x;
+   (size,format!("\"{}\"",original_portrait_path(c)?))
+  }else if field=="name"{
    if !valid_name(&c.value)||c.value.chars().count()>100{return Err("Invalid original character name".into());}
    ("name",format!("EDITOR_EXISTING_CHARACTER_{}",c.id))
   }else if field=="gender"{
@@ -902,7 +922,7 @@ fn patch_original_character(raw:&str,changes:&[OriginalCharacterChange])->Result
    let(x,y)=direct_plain_block(&next[offset..end],role)?.ok_or("Missing role")?;end=offset+y;offset+=x;(key,c.value.clone())
   };
   let(x,y)=country_scalar_span(&next[offset..end],key)?.ok_or("Missing direct character field")?;let old=&next[offset+x..offset+y];
-  if (key=="name"&&!((!old.is_empty()&&old.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b':'|b'-')))||old.starts_with('"')&&old.ends_with('"')&&!old.contains(['\r','\n'])))||(key=="gender"&&!matches!(old,"male"|"female"|"undefined"))||(key!="name"&&key!="gender"&&!(old.len()<=2&&old.bytes().all(|b|b.is_ascii_digit())&&old.parse::<u8>().is_ok_and(|n|(1..=10).contains(&n)))){return Err("Unsupported original character value".into());}
+  if slot.is_some(){if !valid_original_portrait(old){return Err("Unsupported portrait reference".into());}}else if (key=="name"&&!((!old.is_empty()&&old.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b':'|b'-')))||old.starts_with('"')&&old.ends_with('"')&&!old.contains(['\r','\n'])))||(key=="gender"&&!matches!(old,"male"|"female"|"undefined"))||(key!="name"&&key!="gender"&&!(old.len()<=2&&old.bytes().all(|b|b.is_ascii_digit())&&old.parse::<u8>().is_ok_and(|n|(1..=10).contains(&n)))){return Err("Unsupported original character value".into());}
   next.replace_range(offset+x..offset+y,&value);
  }
  Ok(next)
@@ -913,14 +933,14 @@ fn prepare_original_character_edits(source:&Path,drafts:&[OriginalCharacterDraft
  if originals.len()>4000||originals.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Character source scan limit exceeded".into());}
  let mut counts=BTreeMap::new();
  for raw in originals.values(){if let Some((a,b))=direct_plain_block(raw,"characters")?{for id in direct_child_blocks(&raw[a..b])?{*counts.entry(id.to_ascii_lowercase()).or_insert(0usize)+=1;}}}
- let mut paths=HashSet::new();let mut total=0usize;let mut keys=HashSet::new();let mut loc=String::from("\u{feff}l_english:\n");let mut pending=BTreeMap::new();
+ let mut paths=HashSet::new();let mut total=0usize;let mut portrait_total=0usize;let mut keys=HashSet::new();let mut loc=String::from("\u{feff}l_english:\n");let mut pending=BTreeMap::new();
  for d in drafts{
   let name=d.path.strip_prefix("common/characters/").ok_or("Invalid original character path")?;
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());
   if name.contains(['/','\\',':','\0'])||!name.to_ascii_lowercase().ends_with(".txt")||total>40*1024*1024||!paths.insert(d.path.to_ascii_lowercase())||d.changes.is_empty()||d.changes.len()>2000||originals.get(name)!=Some(&d.original)||d.original==d.modified{return Err("Invalid or stale original character draft".into());}
   if d.changes.iter().any(|c|counts.get(&c.id.to_ascii_lowercase())!=Some(&1)){return Err("Ambiguous original character ID".into());}
   let expected=patch_original_character(&d.original,&d.changes)?;if expected!=d.modified{return Err("Unexpected original character edit".into());}
-  for c in &d.changes{if c.field=="name"{let key=format!("EDITOR_EXISTING_CHARACTER_{}",c.id);if !keys.insert(key.to_ascii_lowercase()){return Err("Duplicate character name key".into());}loc.push_str(&format!(" {key}:0 \"{}\"\n",c.value));}}
+  for c in &d.changes{if original_portrait_slot(&c.field).is_some(){let path=original_portrait_path(c)?;let bytes=c.bytes.as_ref().ok_or("Missing portrait bytes")?;portrait_total=portrait_total.saturating_add(bytes.len());if portrait_total>16*1024*1024||fs::symlink_metadata(source.join(&path)).is_ok()||country_files.keys().chain(other_files.keys()).chain(output.keys()).chain(pending.keys()).any(|p|p.eq_ignore_ascii_case(&path)){return Err("Portrait output collision or size limit".into());}pending.insert(path,bytes.clone());}else if c.field=="name"{let key=format!("EDITOR_EXISTING_CHARACTER_{}",c.id);if !keys.insert(key.to_ascii_lowercase()){return Err("Duplicate character name key".into());}loc.push_str(&format!(" {key}:0 \"{}\"\n",c.value));}}
   if country_files.keys().chain(other_files.keys()).chain(output.keys()).any(|p|p.eq_ignore_ascii_case(&d.path)){return Err("Character file output collision".into());}
   pending.insert(d.path.clone(),expected.into_bytes());
  }
@@ -2352,13 +2372,19 @@ mod tests{
   for p in ["common/characters","localisation/english"]{fs::create_dir_all(root.join(p)).unwrap();}
   let path="common/characters/AAA.txt";let raw="characters={AAA_old={name=AAA_old # keep\r\n gender=male corps_commander={skill=2 traits={old} hidden={skill=5}} unknown={a=b}}}";
   fs::write(root.join(path),raw).unwrap();let root=fs::canonicalize(root).unwrap();
-  let changes=vec![OriginalCharacterChange{id:"AAA_old".into(),field:"name".into(),value:"New Name".into()},OriginalCharacterChange{id:"AAA_old".into(),field:"corps_commander.skill".into(),value:"7".into()}];
+  let changes=vec![OriginalCharacterChange{id:"AAA_old".into(),field:"name".into(),value:"New Name".into(),bytes:None},OriginalCharacterChange{id:"AAA_old".into(),field:"corps_commander.skill".into(),value:"7".into(),bytes:None}];
   let modified=raw.replace("name=AAA_old","name=EDITOR_EXISTING_CHARACTER_AAA_old").replace("skill=2","skill=7");
   assert_eq!(patch_original_character(raw,&changes).unwrap(),modified);
   let draft=OriginalCharacterDraft{path:path.into(),original:raw.into(),modified,changes};let mut output=BTreeMap::new();
   prepare_original_character_edits(&root,std::slice::from_ref(&draft),&BTreeMap::new(),&BTreeMap::new(),&mut output).unwrap();
   assert!(String::from_utf8_lossy(&output["localisation/english/editor_existing_characters_l_english.yml"]).contains("New Name"));assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);
   fs::write(root.join("common/characters/dup.txt"),"characters={aaa_OLD={}}").unwrap();assert!(prepare_original_character_edits(&root,&[draft],&BTreeMap::new(),&BTreeMap::new(),&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn replace_existing_portrait_reference_only(){
+  let raw="characters={AAA_old={portraits={army={small=GFX_shared # keep\n large=\"gfx/leaders/shared.dds\"}}} BBB_old={portraits={army={small=GFX_shared}}}}";
+  let mut b=vec![0;18+65*67*4];b[2]=2;b[12]=65;b[14]=67;b[16]=32;b[17]=8;
+  let c=OriginalCharacterChange{id:"AAA_old".into(),field:"portraits.army.small".into(),value:String::new(),bytes:Some(b)};
+  let result=patch_original_character(raw,&[c]).unwrap();assert_eq!(result,raw.replacen("small=GFX_shared","small=\"gfx/leaders/editor_characters/aaa_old_army_small.tga\"",1));
  }
  #[test]fn custom_portrait_payload_and_path(){
   let root=std::env::temp_dir().join(format!("hoi4-portrait-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(&root).unwrap();

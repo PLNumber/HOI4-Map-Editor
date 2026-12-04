@@ -1,5 +1,11 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "portraits.civilian.large":"민간 대형 초상화",
+ "portraits.civilian.small":"민간 소형 초상화",
+ "portraits.army.large":"육군 대형 초상화",
+ "portraits.army.small":"육군 소형 초상화",
+ "portraits.navy.large":"해군 대형 초상화",
+ "portraits.navy.small":"해군 소형 초상화",
  "Edit original character":"기존 인물 편집",
  "Character field":"인물 속성",
  "Character value":"속성 값",

@@ -481,3 +481,6 @@
 
 ## I10-6k2 — existing character scalar editing (2026-12-05)
 - R13 character wiki verified. Original character name (isolated English localisation), gender, existing military skills; exact source spans, per-field restore, journal, native same-path replay and collision checks. TS/Rust regression fixtures. Previous portrait CI still running at start. Original traits/roles/portraits and game tests pending.
+
+## I10-6k3 — existing portrait replacement and DDS import (2026-12-05)
+- Existing unique portrait fields now support isolated replacement assets and restore through original character editing. PNG/JPEG/TGA/DDS import for independent and original portraits, bounded legacy BC1/BC2/BC3 DDS decoder, native replay/path and payload checks. TS/Rust regression fixtures. Previous original edit frontend CI passed, native still running at start; latest validation pending.
