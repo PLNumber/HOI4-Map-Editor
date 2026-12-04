@@ -640,10 +640,11 @@ fn prepare_ideology_modifier_edits(source:&Path,edits:&[IdeologyModifierEdit],fi
  }Ok(())
 }
 #[derive(Deserialize)]
-pub struct IdeologyIconDraft{domain:String,id:String,bytes:Vec<u8>,#[serde(default)] binding:Option<OriginalIconBinding>}
+pub struct IdeologyIconDraft{domain:String,id:String,bytes:Vec<u8>,#[serde(default)] binding:Option<OriginalIconBinding>,#[serde(default)] tag:Option<String>}
 fn ideology_icon_sprite(d:&IdeologyIconDraft)->Result<String,String>{
  if !draft_ideology_id(&d.id)||!matches!(d.domain.as_str(),"ideology"|"ideology_type"){return Err("Invalid ideology icon target".into());}
- Ok(format!("GFX_ideology_{}{}",d.id,if d.domain=="ideology"{"_group"}else{""}))
+ if d.tag.as_ref().is_some_and(|t|!valid_new_country_tag(t)||d.binding.is_some()){return Err("Invalid national ideology icon".into());}
+ Ok(format!("GFX_ideology_{}{}{}",d.tag.as_ref().map(|t|format!("{t}_")).unwrap_or_default(),d.id,if d.domain=="ideology"{"_group"}else{""}))
 }
 fn scan_icon_sprite_collisions(folder:&Path,source:&Path,names:&HashSet<String>,count:&mut usize,depth:usize)->Result<(),String>{
  if depth>16{return Err("Interface scan depth exceeded".into());}
@@ -722,12 +723,13 @@ fn prepare_original_icon_edits(source:&Path,icons:&[IdeologyIconDraft],files:&mu
  for (path,mut edits) in patches{if files.contains_key(&path){return Err("GFX output collision".into());}let mut raw=raws.get(&path).ok_or("Missing original GFX source")?.clone();edits.sort_by_key(|e|std::cmp::Reverse(e.0));for(a,b,value)in edits{raw.replace_range(a..b,&value);}output.insert(path,raw.into_bytes());}
  files.extend(output);Ok(())
 }
-fn prepare_ideology_icons(source:&Path,icons:&[IdeologyIconDraft],drafts:&[IdeologyDraft],extensions:&[IdeologyTypeExtension],files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
+fn prepare_ideology_icons(source:&Path,icons:&[IdeologyIconDraft],drafts:&[IdeologyDraft],extensions:&[IdeologyTypeExtension],countries:&[NewCountryPlan],files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if icons.is_empty(){return Ok(());}if icons.len()>200{return Err("Too many ideology icons".into());}
  let mut names=HashSet::new();let mut output=BTreeMap::new();let mut gfx=String::from("spriteTypes = {\n");
+ let national=icons.iter().any(|e|e.tag.is_some());let original_names=if national{original_icon_names(source)?}else{BTreeMap::new()};let tag_files=if national{flat_country_texts(source,"common/country_tags")?}else{BTreeMap::new()};
  for d in icons.iter().filter(|d|d.binding.is_none()){
   let valid_target=if d.domain=="ideology"{drafts.iter().any(|x|x.id==d.id)}else{drafts.iter().any(|x|x.types.iter().any(|t|t.id==d.id))||extensions.iter().any(|e|e.kind.id==d.id)};
-  let sprite=ideology_icon_sprite(d)?;if !valid_target||!names.insert(sprite.to_ascii_lowercase())||!crate::country_flags::native_tga(&d.bytes,64,64){return Err("Invalid or colliding ideology icon".into());}
+  let sprite=ideology_icon_sprite(d)?;let valid_target=if let Some(tag)=&d.tag{let base=format!("gfx_ideology_{}{}",d.id,if d.domain=="ideology"{"_group"}else{""});let known=valid_target||original_names.get(&base).is_some_and(|(domain,id)|domain==&d.domain&&id==&d.id);let mut registered=0;for raw in tag_files.values(){if let Some((a,b))=country_scalar_span(raw,tag)?{let path=raw[a..b].strip_prefix('"').and_then(|s|s.strip_suffix('"')).ok_or("Invalid country definition")?;if !path.starts_with("countries/")||path.contains(['\\',':','\0'])||path.split('/').any(|p|p.is_empty()||p=="."||p=="..")||!fs::canonicalize(source.join("common").join(path)).is_ok_and(|p|p.starts_with(source)&&p.is_file()){return Err("Invalid national icon country source".into());}registered+=1;}}known&&registered+countries.iter().filter(|c|c.request.tag==*tag).count()==1}else{valid_target};if !valid_target||!names.insert(sprite.to_ascii_lowercase())||!crate::country_flags::native_tga(&d.bytes,64,64){return Err("Invalid or colliding ideology icon".into());}
   let relative=format!("gfx/interface/ideologies/editor_{}.tga",sprite.strip_prefix("GFX_ideology_").ok_or("Invalid sprite name")?);
   if fs::symlink_metadata(source.join(&relative)).is_ok()||files.contains_key(&relative)||output.contains_key(&relative){return Err("Ideology texture path collision".into());}
   gfx.push_str(&format!(" spriteType = {{\n  name = \"{sprite}\"\n  texturefile = \"{relative}\"\n }}\n"));output.insert(relative,d.bytes.clone());
@@ -1406,7 +1408,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  prepare_ideology_extensions(&source,ideology_type_extensions.as_deref().unwrap_or(&[]),ideologies,&mut ideology_files)?;
  prepare_ideology_rule_edits(&source,ideology_rule_edits.as_deref().unwrap_or(&[]),&mut ideology_files)?;
  prepare_ideology_modifier_edits(&source,ideology_modifier_edits.as_deref().unwrap_or(&[]),&mut ideology_files)?;
- prepare_ideology_icons(&source,ideology_icons.as_deref().unwrap_or(&[]),ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]),&mut ideology_files)?;
+ prepare_ideology_icons(&source,ideology_icons.as_deref().unwrap_or(&[]),ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]),new_country.as_deref().unwrap_or(&[]),&mut ideology_files)?;
  let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),ideologies,&changes,&country_changes)?;
  validate_new_state_country_refs(&source,new_country.as_deref().unwrap_or(&[]),&changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
@@ -1672,6 +1674,15 @@ mod tests{
   let no_core=new_country_state(raw,12,"AAA","XYZ",true,false,false).unwrap();assert!(no_core.contains("owner=XYZ"));assert!(!no_core.contains("add_core_of = XYZ"));
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
  }
+ #[test]fn national_icon_requires_registered_country_and_ideology(){
+  let root=std::env::temp_dir().join(format!("hoi4-national-icon-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  for p in ["interface","common/ideologies","common/country_tags","common/countries"]{fs::create_dir_all(root.join(p)).unwrap();}
+  fs::write(root.join("common/ideologies/base.txt"),"ideologies={custom={types={other={}}}}").unwrap();fs::write(root.join("common/country_tags/base.txt"),"AAA=\"countries/A.txt\"").unwrap();fs::write(root.join("common/countries/A.txt"),"").unwrap();let root=fs::canonicalize(root).unwrap();
+  let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
+  let mut icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom".into(),bytes,binding:None,tag:Some("AAA".into())};
+  let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&[],&mut files).unwrap();assert!(String::from_utf8_lossy(&files["interface/zz_editor_ideology_icons.gfx"]).contains("GFX_ideology_AAA_custom_group"));
+  icon.tag=Some("BBB".into());assert!(prepare_ideology_icons(&root,&[icon],&[],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn original_icon_retargets_only_selected_sprite(){
   let root=std::env::temp_dir().join(format!("hoi4-original-icon-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
   fs::create_dir_all(root.join("interface")).unwrap();fs::create_dir_all(root.join("common/ideologies")).unwrap();fs::create_dir_all(root.join("gfx/interface/ideologies")).unwrap();
@@ -1681,19 +1692,19 @@ mod tests{
   fs::write(root.join("interface/base.gfx"),&raw).unwrap();let root=fs::canonicalize(root).unwrap();
   let (_,slots)=original_icon_slots(&root).unwrap();assert_eq!(slots.len(),2);let binding=slots["gfx_ideology_custom_group"].target.binding.clone();
   let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
-  let icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom".into(),bytes,binding:Some(binding)};
-  let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&mut files).unwrap();assert_eq!(files.len(),2);
+  let icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom".into(),bytes,binding:Some(binding),tag:None};
+  let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&[],&mut files).unwrap();assert_eq!(files.len(),2);
   assert_eq!(String::from_utf8_lossy(&files["interface/base.gfx"]),raw.replacen(texture,"gfx/interface/ideologies/editor_custom_group.tga",1));assert_eq!(fs::read_to_string(root.join("interface/base.gfx")).unwrap(),raw);
-  fs::write(root.join("interface/base.gfx"),format!("{raw}\r\n# changed")).unwrap();assert!(prepare_ideology_icons(&root,&[icon],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+  fs::write(root.join("interface/base.gfx"),format!("{raw}\r\n# changed")).unwrap();assert!(prepare_ideology_icons(&root,&[icon],&[],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn ideology_icons_validate_target_texture_and_sprite_collision(){
   let root=std::env::temp_dir().join(format!("hoi4-ideology-icon-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("interface")).unwrap();let root=fs::canonicalize(root).unwrap();
   let d=IdeologyDraft{id:"custom_group".into(),name:"Custom".into(),description:"Description".into(),color:"#123456".into(),rules:vec![],modifiers:vec![],types:vec![IdeologyTypeDraft{id:"custom_type".into(),name:"Type".into(),description:"Description".into()}]};
   let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
-  let mut icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom_group".into(),bytes,binding:None};
-  let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&mut files).unwrap();assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["interface/zz_editor_ideology_icons.gfx"]).contains("GFX_ideology_custom_group_group"));
-  fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=\"GFX_ideology_custom_group_group\"}}").unwrap();assert!(prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&mut BTreeMap::new()).is_err());
-  icon.domain="ideology_type".into();icon.id="custom_type".into();icon.bytes.pop();assert!(prepare_ideology_icons(&root,&[icon],&[d],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+  let mut icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom_group".into(),bytes,binding:None,tag:None};
+  let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&[],&mut files).unwrap();assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["interface/zz_editor_ideology_icons.gfx"]).contains("GFX_ideology_custom_group_group"));
+  fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=\"GFX_ideology_custom_group_group\"}}").unwrap();assert!(prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&[],&mut BTreeMap::new()).is_err());
+  icon.domain="ideology_type".into();icon.id="custom_type".into();icon.bytes.pop();assert!(prepare_ideology_icons(&root,&[icon],&[d],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn ideology_modifiers_preserve_existing_script(){
   let raw="ideologies={custom={modifiers={generate_wargoal_tension=0.5 # keep\n hidden_modifier={join_faction_tension=-0.1}} types={old_type={}}}}";
