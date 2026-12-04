@@ -797,13 +797,30 @@ fn prepare_faction_names(source:&Path,edits:&[FactionNameDraft],drafts:&[Ideolog
  faction_loc_collision_scan(source,&canonical,&keys,&mut 0,&mut 0,0)?;files.extend(output);Ok(())
 }
 #[derive(Deserialize)]
-pub struct CharacterDraft{id:String,name:String}
+pub struct CharacterDraft{id:String,name:String,#[serde(default)] leaders:Vec<CountryLeaderDraft>}
+#[derive(Deserialize)]
+struct CountryLeaderDraft{ideology:String,#[serde(default)] expire:Option<String>}
+fn leader_type_catalog(source:&Path,drafts:&[IdeologyDraft],extensions:&[IdeologyTypeExtension])->Result<BTreeMap<String,String>,String>{
+ let raws=flat_country_texts(source,"common/ideologies")?;let mut groups:BTreeMap<String,usize>=BTreeMap::new();let mut rows=Vec::new();
+ for raw in raws.values(){let Some((a,b))=direct_plain_block(raw,"ideologies")?else{continue};let root=&raw[a..b];for group in direct_child_blocks(root)?{*groups.entry(group.to_ascii_lowercase()).or_default()+=1;let(a,b)=direct_plain_block(root,&group)?.ok_or("Missing ideology group")?;let body=&root[a..b];if let Some((a,b))=direct_plain_block(body,"types")?{for ty in direct_child_blocks(&body[a..b])?{rows.push((ty,group.clone()));}}}}
+ for d in drafts{*groups.entry(d.id.to_ascii_lowercase()).or_default()+=1;for t in &d.types{rows.push((t.id.clone(),d.id.clone()));}}
+ for e in extensions{rows.push((e.kind.id.clone(),e.group.clone()));}
+ let mut counts:BTreeMap<String,usize>=BTreeMap::new();for(id,_)in &rows{*counts.entry(id.to_ascii_lowercase()).or_default()+=1;}
+ Ok(rows.into_iter().filter(|(id,group)|counts.get(&id.to_ascii_lowercase())==Some(&1)&&groups.get(&group.to_ascii_lowercase())==Some(&1)).collect())
+}
+fn valid_leader_expiry(value:&str)->bool{
+ let p:Vec<_>=value.split('.').collect();if !matches!(p.len(),3|4){return false;}if !election_date_valid(&p[..3].join(".")){return false;}p.len()==3||p[3].len()<=2&&p[3].bytes().all(|b|b.is_ascii_digit())&&p[3].parse::<u32>().is_ok_and(|h|(1..=24).contains(&h))
+}
+fn country_leader_text(roles:&[CountryLeaderDraft],types:&BTreeMap<String,String>)->Result<String,String>{
+ if roles.len()>16{return Err("Too many country leader roles".into());}let mut groups=HashSet::new();let mut out=String::new();
+ for r in roles{let group=types.get(&r.ideology).ok_or("Unknown leader ideology subtype")?;if !political_identifier(&r.ideology)||!groups.insert(group.to_ascii_lowercase())||r.expire.as_ref().is_some_and(|s|!valid_leader_expiry(s)){return Err("Invalid or duplicate country leader role".into());}out.push_str(&format!("  country_leader = {{\n   ideology = {}\n",r.ideology));if let Some(expire)=&r.expire{out.push_str(&format!("   expire = \"{expire}\"\n"));}out.push_str("  }\n");}Ok(out)
+}
 fn valid_character_draft_id(id:&str)->bool{!id.is_empty()&&id.len()<=96&&id.as_bytes()[0].is_ascii_alphabetic()&&id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')}
 fn character_name_key(id:&str)->String{format!("EDITOR_CHARACTER_{id}")}
-fn prepare_character_drafts(source:&Path,drafts:&[CharacterDraft],country_files:&BTreeMap<String,Vec<u8>>,other_files:&BTreeMap<String,Vec<u8>>)->Result<BTreeMap<String,Vec<u8>>,String>{
+fn prepare_character_drafts(source:&Path,drafts:&[CharacterDraft],country_files:&BTreeMap<String,Vec<u8>>,other_files:&BTreeMap<String,Vec<u8>>,ideologies:&[IdeologyDraft],extensions:&[IdeologyTypeExtension])->Result<BTreeMap<String,Vec<u8>>,String>{
  let mut output=BTreeMap::new();if drafts.is_empty(){return Ok(output);}if drafts.len()>500{return Err("Too many character drafts".into());}
- let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
- for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());script.push_str(&format!(" {} = {{\n  name = {key}\n }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));}script.push_str("}\n");
+ let types=if drafts.iter().any(|d|!d.leaders.is_empty()){leader_type_catalog(source,ideologies,extensions)?}else{BTreeMap::new()};let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
+ for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());let leaders=country_leader_text(&d.leaders,&types)?;script.push_str(&format!(" {} = {{\n  name = {key}\n{leaders} }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));}script.push_str("}\n");
  let scan=|raw:&str|->Result<(),String>{for(a,b)in crate::province_create::spans(raw)?{if ids.contains(&raw[a..b].trim_matches('"').to_ascii_lowercase()){return Err("Character identity already defined or referenced".into());}}Ok(())};
  for folder in ["common/characters","history/countries"]{let originals=flat_country_texts(source,folder)?;if originals.len()>4000||originals.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Character source scan limit exceeded".into());}for raw in originals.values(){scan(raw)?;}}
  for(path,bytes)in country_files.iter().chain(other_files.iter()){if path.starts_with("common/characters/")||path.starts_with("history/countries/"){scan(std::str::from_utf8(bytes).map_err(|_|"Invalid generated character/history text")?)?;}if path.ends_with(".yml"){let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated localisation")?;for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){if keys.contains(&key.trim_end().to_ascii_lowercase()){return Err("Generated character localisation collision".into());}}}}}
@@ -1483,7 +1500,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  prepare_faction_names(&source,ideology_faction_names.as_deref().unwrap_or(&[]),ideologies,&mut ideology_files)?;
  prepare_ideology_icons(&source,ideology_icons.as_deref().unwrap_or(&[]),ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]),new_country.as_deref().unwrap_or(&[]),&mut ideology_files)?;
  let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),ideologies,&changes,&country_changes)?;
- let character_files=prepare_character_drafts(&source,character_drafts.as_deref().unwrap_or(&[]),&new_country_files,&ideology_files)?;
+ let character_files=prepare_character_drafts(&source,character_drafts.as_deref().unwrap_or(&[]),&new_country_files,&ideology_files,ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]))?;
  validate_new_state_country_refs(&source,new_country.as_deref().unwrap_or(&[]),&changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
  let mut countries=country_capital_files(&source,&changes,&country_changes)?;
@@ -1781,12 +1798,15 @@ mod tests{
   fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=\"GFX_ideology_custom_group_group\"}}").unwrap();assert!(prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&[],&mut BTreeMap::new()).is_err());
   icon.domain="ideology_type".into();icon.id="custom_type".into();icon.bytes.pop();assert!(prepare_ideology_icons(&root,&[icon],&[d],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
+ #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
+  let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into())},CountryLeaderDraft{ideology:"socialist".into(),expire:None}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None},CountryLeaderDraft{ideology:"conservative".into(),expire:None}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
+ }
  #[test]fn independent_character_drafts_validate_identity_and_localisation(){
   let root=std::env::temp_dir().join(format!("hoi4-character-draft-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));for p in ["common/characters","history/countries","localisation/english"]{fs::create_dir_all(root.join(p)).unwrap();}
   fs::write(root.join("common/characters/base.txt"),"characters={AAA_old={name=AAA_old}}").unwrap();let root=fs::canonicalize(root).unwrap();
-  let mut d=CharacterDraft{id:"AAA_new".into(),name:"New Person".into()};let empty=BTreeMap::new();let files=prepare_character_drafts(&root,std::slice::from_ref(&d),&empty,&empty).unwrap();assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["common/characters/zz_editor_independent_characters.txt"]).contains("name = EDITOR_CHARACTER_AAA_new"));assert!(String::from_utf8_lossy(&files["localisation/english/editor_independent_characters_l_english.yml"]).contains("New Person"));
-  d.id="aaa_OLD".into();assert!(prepare_character_drafts(&root,std::slice::from_ref(&d),&empty,&empty).is_err());d.id="AAA_new".into();let clones=BTreeMap::from([("common/characters/zz_editor_AAA.txt".into(),b"characters={AAA_new={}}".to_vec())]);assert!(prepare_character_drafts(&root,std::slice::from_ref(&d),&clones,&empty).is_err());
-  fs::write(root.join("localisation/english/base_l_english.yml"),"l_english:\n EDITOR_CHARACTER_AAA_new:0 \"Existing\"").unwrap();assert!(prepare_character_drafts(&root,&[d],&empty,&empty).is_err());fs::remove_dir_all(root).unwrap();
+  let mut d=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![]};let empty=BTreeMap::new();let files=prepare_character_drafts(&root,std::slice::from_ref(&d),&empty,&empty,&[],&[]).unwrap();assert_eq!(files.len(),2);assert!(String::from_utf8_lossy(&files["common/characters/zz_editor_independent_characters.txt"]).contains("name = EDITOR_CHARACTER_AAA_new"));assert!(String::from_utf8_lossy(&files["localisation/english/editor_independent_characters_l_english.yml"]).contains("New Person"));
+  d.id="aaa_OLD".into();assert!(prepare_character_drafts(&root,std::slice::from_ref(&d),&empty,&empty,&[],&[]).is_err());d.id="AAA_new".into();let clones=BTreeMap::from([("common/characters/zz_editor_AAA.txt".into(),b"characters={AAA_new={}}".to_vec())]);assert!(prepare_character_drafts(&root,std::slice::from_ref(&d),&clones,&empty,&[],&[]).is_err());
+  fs::write(root.join("localisation/english/base_l_english.yml"),"l_english:\n EDITOR_CHARACTER_AAA_new:0 \"Existing\"").unwrap();assert!(prepare_character_drafts(&root,&[d],&empty,&empty,&[],&[]).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn faction_names_append_without_overwriting_source(){
   let root=std::env::temp_dir().join(format!("hoi4-faction-names-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("common/ideologies")).unwrap();fs::create_dir_all(root.join("localisation/english")).unwrap();
