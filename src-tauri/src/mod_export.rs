@@ -1092,7 +1092,7 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest,ideology_drafts:&[Ideol
   files.insert(format!("history/units/{stem}.txt"),script.into_bytes());
  }
  let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
- let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
+ let mut loc=BTreeMap::new();scan_named_loc_sources(source,&canonical,lang,&mut loc,0,country_name_path)?;
  for raw in loc.values(){for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){let key=key.trim_end();if key==tag||key.starts_with(&format!("{tag}_")){return Err("Country localisation key already exists".into());}}}}
  let mut loc_body=String::from("\u{feff}l_english:\n");
  for key in [tag.to_owned(),format!("{tag}_DEF"),format!("{tag}_{ideology}"),format!("{tag}_{ideology}_DEF")]{loc_body.push_str(&format!(" {key}:0 \"{}\"\n",r.name));}
