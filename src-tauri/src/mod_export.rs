@@ -1026,35 +1026,48 @@ fn creation_texts(files:&BTreeMap<String,Vec<u8>>)->Result<BTreeMap<String,Strin
 pub async fn plan_new_country(request:NewCountryRequest)->Result<BTreeMap<String,String>,String>{
  tauri::async_runtime::spawn_blocking(move||{let(_,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;creation_texts(&prepare_new_country(&source,&request)?)}).await.map_err(|e|e.to_string())?
 }
-fn integrated_single_country_files(source:&Path,plan:&NewCountryPlan,changes:&[StateChange],capital_changes:&[CountryCapitalChange])->Result<BTreeMap<String,Vec<u8>>,String>{
- let r=&plan.request;let mut files=prepare_new_country(source,r)?;
- if creation_texts(&files)?!=plan.texts{return Err("New country plan changed; undo and recreate".into());}
- let territory:HashSet<_>=creation_transfers(r)?.iter().map(|s|s.0).collect();
- let (_,_,state_edits)=creation_political_edits(r)?;
- for (id,path,original,_) in state_edits{
-  let raw=plan.texts.get(path).ok_or("Missing country state plan")?;
-  let matching:Vec<_>=changes.iter().filter(|c|c.state_id==id||c.source.eq_ignore_ascii_case(path)).collect();
-  if matching.len()!=1{return Err("Missing or duplicate transferred state change".into());}
-  let c=matching[0];
-  if c.new_file||c.deleted||c.state_id!=id||c.source!=path||c.original!=original||&c.modified!=raw{return Err("Transferred state diverges from creation plan".into());}
-  if territory.contains(&id)&&capital_changes.iter().any(|c|c.state==id){return Err("Another capital cannot be assigned to the new country's state".into());}
-  files.remove(path).ok_or("Missing transferred state")?;
- }
- Ok(files)
-}
-fn validate_country_batch(plans:&[NewCountryPlan])->Result<(),String>{
+struct CountryStatePart<'a>{plan:&'a NewCountryPlan,id:u32,path:&'a str,original:&'a str,owner:&'a str,transfer:bool,core:bool,claim:bool}
+fn country_state_groups(plans:&[NewCountryPlan])->Result<BTreeMap<u32,Vec<CountryStatePart<'_>>>,String>{
  if plans.len()>100{return Err("Too many country drafts".into());}
- let mut tags=HashSet::new();let mut paths=HashSet::new();let mut states=HashSet::new();
+ let mut tags=HashSet::new();let mut paths=HashSet::new();let mut state_paths=BTreeMap::new();let mut groups:BTreeMap<u32,Vec<CountryStatePart<'_>>>=BTreeMap::new();
  for plan in plans{let r=&plan.request;if !valid_new_country_tag(&r.tag)||!tags.insert(r.tag.to_ascii_lowercase()){return Err("Duplicate or invalid country draft tag".into());}
-  for p in plan.texts.keys(){if !paths.insert(p.to_ascii_lowercase()){return Err("Country draft file collision".into());}}
-  let (_,_,edits)=creation_political_edits(r)?;for (id,_,_,_) in edits{if !states.insert(id){return Err("Country drafts edit the same state".into());}}
-  for (id,_,_,_) in creation_transfers(r)?{if plans.iter().any(|other|other.request.tag!=r.tag&&other.request.capital==id){return Err("Cannot transfer another draft's declared capital".into());}}
+  let transfers:HashSet<_>=creation_transfers(r)?.iter().map(|s|s.0).collect();
+  let (cores,claims,edits)=creation_political_edits(r)?;let state_files:HashSet<_>=edits.iter().map(|s|s.1).collect();
+  for p in plan.texts.keys(){if !state_files.contains(p.as_str())&&!paths.insert(p.to_ascii_lowercase()){return Err("Country draft file collision".into());}}
+  for (id,path,original,owner) in edits{
+   let key=path.to_ascii_lowercase();let parts=groups.entry(id).or_default();let transfer=transfers.contains(&id);
+   if state_paths.get(&key).is_some_and(|prior|*prior!=id)||parts.iter().any(|p|p.path!=path||p.original!=original||p.owner!=owner){return Err("Inconsistent shared state baseline".into());}
+   if transfer&&(parts.iter().any(|p|p.transfer)||plans.iter().any(|other|other.request.tag!=r.tag&&other.request.capital==id)){return Err("Conflicting ownership transfer or another draft capital".into());}
+   state_paths.insert(key,id);parts.push(CountryStatePart{plan,id,path,original,owner,transfer,core:cores.contains(&id),claim:claims.contains(&id)});
+  }
  }
- Ok(())
+ if state_paths.keys().any(|key|paths.contains(key)){return Err("Country draft file collision".into());}
+ Ok(groups)
+}
+fn validate_country_batch(plans:&[NewCountryPlan])->Result<(),String>{country_state_groups(plans).map(|_|())}
+fn compose_country_state(parts:&[CountryStatePart<'_>])->Result<String,String>{
+ let base=parts.first().ok_or("Missing state parts")?;
+ let transfer=parts.iter().find(|p|p.transfer);
+ let mut raw=if let Some(p)=transfer{p.plan.texts.get(p.path).ok_or("Missing transfer text")?.clone()}else{base.original.to_owned()};
+ let owner=transfer.map_or(base.owner,|p|p.plan.request.tag.as_str());
+ let mut rest:Vec<_>=parts.iter().filter(|p|!p.transfer).collect();rest.sort_by(|a,b|a.plan.request.tag.cmp(&b.plan.request.tag));
+ for p in rest{raw=new_country_state(&raw,p.id,owner,&p.plan.request.tag,false,p.core,p.claim)?;}
+ Ok(raw)
 }
 fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],changes:&[StateChange],capital_changes:&[CountryCapitalChange])->Result<BTreeMap<String,Vec<u8>>,String>{
- validate_country_batch(plans)?;let mut result=BTreeMap::new();let mut paths=HashSet::new();
- for plan in plans{for (path,bytes) in integrated_single_country_files(source,plan,changes,capital_changes)?{if !paths.insert(path.to_ascii_lowercase()){return Err("Country draft output collision".into());}result.insert(path,bytes);}}
+ let groups=country_state_groups(plans)?;let mut result=BTreeMap::new();let mut paths=HashSet::new();
+ for plan in plans{let mut files=prepare_new_country(source,&plan.request)?;
+  if creation_texts(&files)?!=plan.texts{return Err("New country plan changed; undo and recreate".into());}
+  let (_,_,edits)=creation_political_edits(&plan.request)?;
+  for (_,path,_,_) in edits{files.remove(path).ok_or("Missing planned state file")?;}
+  for (path,bytes) in files{if !paths.insert(path.to_ascii_lowercase()){return Err("Country draft output collision".into());}result.insert(path,bytes);}
+ }
+ for (id,parts) in groups{let base=&parts[0];let raw=compose_country_state(&parts)?;
+  let matching:Vec<_>=changes.iter().filter(|c|c.state_id==id||c.source.eq_ignore_ascii_case(base.path)).collect();
+  if matching.len()!=1{return Err("Missing or duplicate country state change".into());}
+  let c=matching[0];if c.new_file||c.deleted||c.state_id!=id||c.source!=base.path||c.original!=base.original||c.modified!=raw{return Err("State diverges from composed country plan".into());}
+  if parts.iter().any(|p|p.transfer)&&capital_changes.iter().any(|c|c.state==id){return Err("Another capital cannot be assigned to the transferred state".into());}
+ }
  Ok(result)
 }
 #[tauri::command]
@@ -1364,6 +1377,11 @@ mod tests{
   let core_only=new_country_state(raw,12,"AAA","XYZ",false,true,true).unwrap();assert!(core_only.contains("owner=AAA # keep"));assert!(core_only.contains("controller=AAA"));assert!(core_only.contains("add_core_of = XYZ"));assert!(core_only.contains("add_claim_by = XYZ"));
   let no_core=new_country_state(raw,12,"AAA","XYZ",true,false,false).unwrap();assert!(no_core.contains("owner=XYZ"));assert!(!no_core.contains("add_core_of = XYZ"));
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
+ }
+ #[test]fn country_batch_composes_shared_core_claim_state(){
+  let raw="\u{feff}state={id=12 provinces={1 2} history={owner=AAA # keep\r\n controller=AAA add_core_of=AAA 1939.1.1={owner=BBB}}}";
+  let plan=|tag:&str,core:bool,claim:bool|->NewCountryPlan{let mut p:NewCountryPlan=serde_json::from_value(serde_json::json!({"request":{"tag":tag,"name":"Example","adjective":"Example","color":"#aabbcc","capital":12,"dormant":true,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":raw,"owner":"AAA","coreIds":if core{vec![12]}else{vec![]},"claimIds":if claim{vec![12]}else{vec![]},"politicalStates":[{"id":12,"stateSource":"history/states/12-Test.txt","stateOriginal":raw,"owner":"AAA"}]},"texts":{}})).unwrap();p.texts.insert("history/states/12-Test.txt".into(),new_country_state(raw,12,"AAA",tag,false,core,claim).unwrap());p};
+  let plans=vec![plan("A02",false,true),plan("A01",true,false)];let groups=country_state_groups(&plans).unwrap();let combined=compose_country_state(&groups[&12]).unwrap();let expected=new_country_state(&new_country_state(raw,12,"AAA","A01",false,true,false).unwrap(),12,"AAA","A02",false,false,true).unwrap();assert_eq!(combined,expected);assert!(combined.contains("1939.1.1={owner=BBB}"));
  }
  #[test]fn country_batch_accepts_seventy_independent_dormant_tags(){
   let plans:Vec<NewCountryPlan>=(0..70).map(|i|serde_json::from_value(serde_json::json!({"request":{"tag":format!("A{i:02}"),"name":"Example","adjective":"Example","color":"#aabbcc","capital":12,"dormant":true,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":"state={id=12}","owner":"AAA"},"texts":{}})).unwrap()).collect();

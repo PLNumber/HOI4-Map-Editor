@@ -192,3 +192,6 @@ Explicit core and claim ID lists, optional automatic cores for transferred state
 
 ## I10-3a — multiple independent country drafts
 Session map with stable numeric journal slots; explicit draft selection for rename/reconfigure/remove; native batch output validates tags, paths, state edits and transfers against other declared capitals. Up to 100 drafts (editor bound), 70-identity synthetic fixture. Overlapping state files are conservatively blocked even for different core/claim tags until shared-state composition is implemented. Creation requires no unrelated edits; original rename remains unchanged-session only. GUI/game and runtime scale benchmarking pending. Next: shared-state composition and basic initial history expansion.
+
+## R10 / I10-3b — shared state political edits
+See [R10](research/10-shared-state-country-authoring.md). Compose disjoint tag-specific core/claim additions on one original state file; allow one ownership transfer, protect other declared capitals. Native revalidates individual plans and composed output. Recompute projected states on journal changes. CI pending; actual game and GUI verification still required. Next I10-4 initial history and language expansion.

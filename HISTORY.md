@@ -364,3 +364,6 @@
 
 ## I10-3a — multiple country drafts (2026-12-04)
 - Replaced singleton draft with stable-slot map, explicit selected draft reconfiguration/removal, independent journal transactions, combined native export. Frontend and native batch validation rejects duplicate identities, file paths and overlapping edited states or another draft capital transfer. Up to 100 drafts by editor policy; synthetic 70-identity tests authored. Shared-state composition is not supported; no full engine or Windows verification, CI pending.
+
+## R10 / I10-3b — shared state political edits (2026-12-04)
+- Cross-checked wiki preserved copy and community effect documentation against three TFR reference state files. Added shared political state grouping, stable composition order, native revalidation, and session projection recomposition on undo/reconfigure. One ownership transfer maximum per state; no independent edit of reserved state files. Synthetic tests authored; CI pending. Previous I10-3a frontend/native/Windows package CI passed. No Windows GUI or engine tests performed.
