@@ -424,3 +424,6 @@
 
 ## I10-6a — character registry and browser (2026-12-04)
 - R13 pinned newly uploaded vanilla and five mod samples; observed repeated advisors, multi-role characters, scientists, unassigned roles, GFX and file portraits. Added read-only character catalog with case-insensitive collision handling, source/draft identity, role counts, source preview and initial direct recruitment references, search/filter/pagination; exposed leader trait sources. Synthetic tests added. Prior ideology frontend/native passed, Windows package pending at start. New character creation, role editing, recruitment editing of new IDs, full engine/GUI validation remain pending.
+
+## I10-6b — independent character drafts (2026-12-04)
+- R13 minimal definition/name research. Added independent named character creation/edit/removal with shared journal and catalog preview, case-insensitive ID checks, native collision checks against game and generated country/ideology files, separate English localisation and native script export, tests. Prior character catalog frontend passed, native pending at start. No role, recruitment, existing name replacement or engine verification yet; latest CI pending.
