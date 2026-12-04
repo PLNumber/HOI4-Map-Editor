@@ -412,3 +412,6 @@
 
 ## I10-5e3b — existing ideology sprite replacement (2026-12-04)
 - Previous 47311712026 frontend/native/Windows packaging all passed; actual engine display pending. Research updated pinned vanilla/KR/TFR references before coding. Added lazy native original sprite catalog, plain unique name/texture selection, exact texture span retargeting with source digest and separate TGA output. Existing and new icon drafts share journal and collision checks; shared original texture unchanged. Synthetic tests added. Complex sprites, original preview, country variants and latest CI/game verification pending.
+
+## I10-5e3c — national ideology icons (2026-12-04)
+- R12 pinned TFR national sprite naming scan and wiki cross-check. Added effective country selector and independent group/type national sprite creation, shared journal and draft identity guards. Native validates known country/ideology and rejects source sprite collisions; tests added. Prior 5e3b frontend passed, native pending at start. Existing national variants, dynamic/cosmetic identities and latest CI/game checks pending.
