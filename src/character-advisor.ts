@@ -25,7 +25,7 @@ export function validateAdvisorDrafts(roles:readonly AdvisorDraft[],traitIds?:re
   if(needsAdvisorLedger(r.slot)?!ADVISOR_LEDGERS.includes(r.ledger!):r.ledger!==undefined)throw Error('Invalid advisor ledger for slot');
   if(r.cost!==undefined&&(!Number.isInteger(r.cost)||r.cost<0||r.cost>10000))throw Error('Invalid advisor cost');
   if(r.canBeFired!==undefined&&typeof r.canBeFired!=='boolean')throw Error('Invalid advisor dismissal setting');
-  if(!Array.isArray(r.traits)||r.traits.length>16||r.traits.some(t=>!ident(t)||known&&!known.has(t))||new Set(r.traits.map(t=>t.toLowerCase())).size!==r.traits.length)throw Error('Invalid, ambiguous or duplicate advisor trait');
+  if(!Array.isArray(r.traits)||r.traits.length>16||r.traits.some((t:string)=>!ident(t)||known&&!known.has(t))||new Set(r.traits.map((t:string)=>t.toLowerCase())).size!==r.traits.length)throw Error('Invalid, ambiguous or duplicate advisor trait');
  }
 }
 export function advisorText(id:string,roles:readonly AdvisorDraft[]):string{
