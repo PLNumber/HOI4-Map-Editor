@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ideologyModifierValue,patchIdeologyModifier,stageIdeologyModifier,validModifierValue,validateIdeologyModifiers} from '../src/ideology-modifiers.ts';
+const raw='ideologies={custom={modifiers={generate_wargoal_tension=0.5 # keep\r\n hidden_modifier={join_faction_tension=-0.1}} types={old_type={}}}}';
+test('signed decimal values only',()=>{for(const v of ['0','-.5','10000.000000','-0.000001'])assert.ok(validModifierValue(v));for(const v of ['+1','1e3','10000.000001','0.0000001','NaN','1 # hi','1.'])assert.ok(!validModifierValue(v));});
+test('existing direct scalar edits preserve nested modifiers',()=>{assert.equal(ideologyModifierValue(raw,'custom','generate_wargoal_tension'),'0.5');assert.equal(patchIdeologyModifier(raw,'custom',{key:'generate_wargoal_tension',value:'0.25'}),raw.replace('generate_wargoal_tension=0.5','generate_wargoal_tension=0.25'));assert.throws(()=>patchIdeologyModifier(raw,'custom',{key:'join_faction_tension',value:'0.1'}));assert.throws(()=>patchIdeologyModifier(raw.replace('hidden_modifier={join_faction_tension=-0.1}','generate_wargoal_tension=0.6'),'custom',{key:'generate_wargoal_tension',value:'0.25'}));});
+test('stage and restore',()=>{const e={path:'common/ideologies/base.txt',original:raw,group:'custom',key:'generate_wargoal_tension',value:'0.25'};const a=stageIdeologyModifier([],e);assert.equal(a.length,1);assert.deepEqual(stageIdeologyModifier(a,{...e,value:'0.5'}),[]);assert.throws(()=>validateIdeologyModifiers([e,e]));});
