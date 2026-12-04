@@ -403,3 +403,6 @@
 
 ## I10-5e1 — ideology group rules (2026-12-04)
 - Rechecked pinned KR/TFR/TNO group rules and wiki mirrors. Added bounded 11-key yes/no authoring, optional unspecified entries for new groups; existing groups edit only unique existing scalar fields. Shared journal, native revalidation and composition with RGB/type outputs, synthetic model/native tests. Prior I10-5d3c frontend CI passed; native pending at start. New integrated CI, GUI and actual engine checks pending. Missing original blocks/keys, subtype rules, modifiers and graphics remain separate.
+
+## I10-5e2 — ideology group numeric modifiers (2026-12-04)
+- Previous I10-5e1 frontend/native CI passed; package running at start. Rechecked pinned KR/TFR/TNO direct modifiers and wiki references. Implemented 14 named direct numeric modifiers for new groups and existing scalar edits; shared journal, native validation and composition with earlier same-path changes. Signed decimal string validation, no implicit unit conversion. Synthetic tests added; latest integrated CI, GUI/game validation pending. Missing original keys, nested modifiers and faction/AI attributes remain separate.
