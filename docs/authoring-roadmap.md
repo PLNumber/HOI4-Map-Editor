@@ -216,3 +216,6 @@ R12 updated: append selected known group keys to existing flat direct/dated popu
 
 ## I10-5d3a — original ideology RGB
 R12: bounded original group/type direct RGB editing, exact numeric spans, journal and native same-path file output with stale checks; no insertion of absent colors or editing IDs/other fields. Original localisation, rules, subtype creation and engine validation pending.
+
+## I10-5d3b — original ideology localisation
+R12: unique existing group/type name/noun/description plain keys in standard ideology-named language files; original source and generated key collision validation, native replacement localisation, shared journal. No new keys, formatted/long descriptions or full precedence. Previous color CI regex corrected; full verification pending.
