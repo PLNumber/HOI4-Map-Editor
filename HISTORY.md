@@ -484,3 +484,6 @@
 
 ## I10-6k3 — existing portrait replacement and DDS import (2026-12-05)
 - Existing unique portrait fields now support isolated replacement assets and restore through original character editing. PNG/JPEG/TGA/DDS import for independent and original portraits, bounded legacy BC1/BC2/BC3 DDS decoder, native replay/path and payload checks. TS/Rust regression fixtures. Previous original edit frontend CI passed, native still running at start; latest validation pending.
+
+## I10-6k4a — source-driven custom advisor roles (2026-12-05)
+- Research pinned Red Flood/TNO/TFR/Pax Britannica idea_tags. Added character_slot catalog to inventory/UI, category/capacity, ledger validation, exclusion of ordinary idea slots and ambiguous definitions, native source validation and TS/Rust fixtures. Creating brand-new slots and categories is not implemented yet. Latest CI and game testing pending.
