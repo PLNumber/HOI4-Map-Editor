@@ -213,3 +213,6 @@ R12/R11 rechecked pinned histories. Existing direct and dated ruling_party edits
 
 ## I10-5d2 — additive popularity allocations
 R12 updated: append selected known group keys to existing flat direct/dated popularity blocks, preserve original key order and source spans; exact 100% validation in both layers, no automatic redistribution, original key deletion or missing block creation. Browser adds zero-valued rows explicitly; journal can undo additions. Tests expanded; CI, GUI and engine checks pending.
+
+## I10-5d3a — original ideology RGB
+R12: bounded original group/type direct RGB editing, exact numeric spans, journal and native same-path file output with stale checks; no insertion of absent colors or editing IDs/other fields. Original localisation, rules, subtype creation and engine validation pending.
