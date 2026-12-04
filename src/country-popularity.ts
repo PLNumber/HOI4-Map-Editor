@@ -18,8 +18,10 @@ export function validPopularity(value:string,ideologies:ReadonlySet<string>):boo
 }
 export function patchPopularity(raw:string,value:string,ideologies:ReadonlySet<string>):string{
  const original=popularityValue(raw);if(original===null||!validPopularity(original,ideologies)||!validPopularity(value,ideologies))throw Error('Existing valid 100% popularity allocation required');
- const before=popularityEntries(original),after=popularityEntries(value);if(before.length!==after.length||before.some((e,i)=>e.key!==after[i].key))throw Error('Popularity keys must remain unchanged');
- let next=raw;for(const [i,e] of after.entries()){if(e.value!==before[i].value)next=editDirect(next,['set_popularities',e.key],e.value);}return next;
+ const before=popularityEntries(original),after=popularityEntries(value);if(before.length>after.length||before.some((e,i)=>e.key!==after[i].key))throw Error('Original popularity keys and order must remain unchanged');
+ let next=raw;for(const [i,e] of before.entries()){if(e.value!==after[i].value)next=editDirect(next,['set_popularities',e.key],after[i].value);}
+ const added=after.slice(before.length);if(added.length){const block=directNode(next,['set_popularities']);if(!block||block.close===null)throw Error('Missing plain popularity block');const nl=raw.includes('\r\n')?'\r\n':'\n';const insertion=nl+added.map(e=>'\t'+e.key+' = '+e.value).join(nl)+nl;next=next.slice(0,block.close)+insertion+next.slice(block.close);}
+ if(popularityValue(next)!==value)throw Error('Unexpected popularity result');return next;
 }
 export function validElectionDate(value:string):boolean{
  const m=value.match(/^(?:"(\d{1,4})\.(\d{1,2})\.(\d{1,2})"|(\d{1,4})\.(\d{1,2})\.(\d{1,2}))$/);if(!m)return false;
