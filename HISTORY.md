@@ -427,3 +427,6 @@
 
 ## I10-6b — independent character drafts (2026-12-04)
 - R13 minimal definition/name research. Added independent named character creation/edit/removal with shared journal and catalog preview, case-insensitive ID checks, native collision checks against game and generated country/ideology files, separate English localisation and native script export, tests. Prior character catalog frontend passed, native pending at start. No role, recruitment, existing name replacement or engine verification yet; latest CI pending.
+
+## I10-6c — country leader roles (2026-12-04)
+- R13 vanilla and mod role study and wiki confirmation. Added repeated leader role rows for independent characters, subtype/parent-group validation across original and draft ideologies/extensions, optional expiry, native generation and dependency guard. Synthetic tests added. Prior character creation frontend passed; native pending at start. Existing leader edits, traits and recruitment remain deferred. Latest integrated CI/game validation pending.
