@@ -475,3 +475,6 @@
 
 ## I10-6j — character integration audit (2026-12-05)
 - Rechecked I10-6i runtime scope documentation. Added case-insensitive duplicate recruit rejection to both layers, exact runtime assignment count, generated event raw preview and all-role/country-trait/unit-trait/initial-assignment/runtime export integration fixtures. Previous latest CI still running at audit start; current CI and Windows GUI/game validation pending. No engine compatibility claim.
+
+## I10-6k1 — custom character portraits (2026-12-05)
+- R13 pinned vanilla/Red Flood/Great War Redux portrait syntax and wiki rechecked. Independent character six optional slots, PNG/JPEG/TGA import, aspect-fit preview and separate native TGA output, journal copy and native size/path collision checks. Synthetic TS/Rust tests added. Prior I10-6j frontend passed; native pending at start. Existing character editing and actual game display pending; latest CI pending.

@@ -45,3 +45,14 @@ test('all character roles, traits, initial assignment and runtime event compose'
  assert.throws(()=>validateCharacterDrafts([],drafts,types,[],units));assert.throws(()=>validateCharacterDrafts([],drafts,types,traits,[]));assert.throws(()=>validateIndependentRecruitments([],[ref],drafts));
  assert.throws(()=>validateRuntimeInitialAssignments(drafts,[{...ref,changes:[...ref.changes,...ref.changes]}]));
 });
+
+import {encodeFlagTga} from '../src/country-flags.ts';
+import {characterPortraitText,validateCharacterPortraits} from '../src/character-portraits.ts';
+test('custom portrait slots export deterministic paths and deep-copy image bytes',()=>{
+ const bytes=Array.from(encodeFlagTga({width:65,height:67,rgba:new Uint8Array(65*67*4)})),p={category:'army',size:'small',bytes};
+ const drafts=stageCharacterDraft([],[],d.id,{...d,portraits:[p]});
+ assert.ok(characterDraftSource(drafts).raw.includes('gfx/leaders/editor_characters/aaa_new_army_small.tga'));
+ assert.ok(characterPortraitText(d.id,[p]).includes('army = {'));
+ assert.throws(()=>validateCharacterPortraits(d.id,[p,p]));assert.throws(()=>validateCharacterPortraits(d.id,[{...p,size:'large'}]));
+ bytes[2]=10;assert.equal(drafts[0].portraits[0].bytes[2],2);
+});
