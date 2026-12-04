@@ -219,3 +219,6 @@ R12: bounded original group/type direct RGB editing, exact numeric spans, journa
 
 ## I10-5d3b — original ideology localisation
 R12: unique existing group/type name/noun/description plain keys in standard ideology-named language files; original source and generated key collision validation, native replacement localisation, shared journal. No new keys, formatted/long descriptions or full precedence. Previous color CI regex corrected; full verification pending.
+
+## I10-5d3c — original group type extensions
+R12: append independently authored subtype records to unique existing types blocks, registry and journal, same-path composition with color changes and English localisation. No existing subtype removal, absent block creation or arbitrary script migration. CI/engine verification pending.
