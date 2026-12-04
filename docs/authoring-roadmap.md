@@ -258,3 +258,6 @@ One optional corps commander, field marshal or navy leader per independent chara
 
 ## I10-6e — independent advisor roles
 Six vanilla slots, repeated distinct slots per independent character, original country leader trait catalog, required army/navy/air ledger for theorist/high command, optional cost and dismissal, deterministic idea tokens and English name localisation, collision guards and shared native export. Custom slots need idea_tags reference collection; arbitrary conditions/effects/AI, existing characters, recruitment and game validation remain separate.
+
+## I10-6f1 — independent country leader/advisor trait drafts
+Twelve observed direct numeric modifiers, random=no, independent name/description localisation and native files, effective source/draft trait catalog, leader/advisor role assignment and deletion guards. Unit leader traits and full modifier discovery, existing trait edits and engine checks deferred.
