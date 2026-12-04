@@ -392,3 +392,7 @@
 
 ## I10-5d3a — original ideology RGB (2026-12-04)
 - Rechecked R12 pinned source color block counts before implementation. Existing group/type explicit RGBs now selectable and editable; source-span patches preserve other content. Shared journal and native same-path replacement, stale-source checks and combined export. No absent-color insertion, ID changes or original localisation/rules editing. Synthetic tests added. Prior frontend passed; new CI/GUI/game checks pending.
+
+## I10-5d3a-fix / I10-5d3b (2026-12-04)
+- CI 47307490131 failed because overescaped path/channel regexes in ideology-color.ts broke TypeScript/Vite; corrected in 96ab2b0, frontend CI passed, native still running at last check. No native test result from failed build.
+- Rechecked TFR localisation and R12; existing unique plain group/type localisation keys in standard language files are editable through journal and native replacement output. Source identity, duplicates, original value and generated output keys checked. Formatted/long descriptions, new keys and full localisation precedence remain unsupported. Synthetic tests added; latest integrated CI, GUI and game validation pending.
