@@ -448,3 +448,6 @@
 
 ## I10-6g3 — scoped unit modifiers (2026-12-04)
 - Pinned R13 vanilla/Great War Redux direct modifier block comparison. Added 40 observed block/key pairs, independent scope and numeric checks, integer-only army size fields, UI grouped by native block, shared journal cloning and Rust deterministic output. Existing drafts without modifiers remain valid; modifier-only drafts supported. I10-6g2 frontend model/full build passed, native pending at start. Added synthetic model/native tests. No arbitrary/nested modifiers, existing-source edits or engine validation. New integrated CI pending.
+
+## I10-6h1 — assignable trait graph (2026-12-04)
+- R13 pinned vanilla/Great War Redux direct parent/exclusion scan. Added opt-in assignable trait kind, cost and tree coordinates, explicit threshold parent groups, role coverage validation, draft graph cycle rejection, reciprocal draft-only exclusions and assignment conflict checks. Shared journal deep copy, native independent graph validation and generated script output. Synthetic TS/Rust tests added. Previous I10-6g3 CI running at start. Original exclusions/graph and conditional unlock/XP remain outside scope; new CI/game/GUI pending.

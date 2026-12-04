@@ -1,3 +1,4 @@
+import {cloneUnitUnlock,validateUnitUnlocks,unitUnlockText,unitExclusions,type UnitTraitUnlock} from './unit-trait-unlock.ts';
 import {validateUnitModifiers,unitModifierText,type UnitModifier} from './unit-trait-modifiers.ts';
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {validCreationName} from './country-create.ts';
@@ -9,8 +10,8 @@ export type UnitTraitType=typeof UNIT_TRAIT_TYPES[number];
 export const UNIT_TRAIT_KINDS=['personality_trait','assignable_trait','basic_terrain_trait','assignable_terrain_trait','status_trait','exile','basic_trait'] as const;
 export const UNIT_TRAIT_SKILLS=['attack_skill','defense_skill','planning_skill','logistics_skill','maneuvering_skill','coordination_skill'] as const;
 export type UnitTraitSkill=typeof UNIT_TRAIT_SKILLS[number];
-export type UnitTraitRecord={id:string;path:string;types:UnitTraitType[]|null;kind:string|null;origin:'source'|'draft'};
-export type UnitTraitDraft={id:string;name:string;description:string;types:UnitTraitType[];skills:{key:UnitTraitSkill;value:number}[];factors:{key:UnitTraitSkill;value:string}[];modifiers?:UnitModifier[]};
+export type UnitTraitRecord={id:string;path:string;types:UnitTraitType[]|null;kind:string|null;origin:'source'|'draft';exclusive?:string[]};
+export type UnitTraitDraft={id:string;name:string;description:string;types:UnitTraitType[];skills:{key:UnitTraitSkill;value:number}[];factors:{key:UnitTraitSkill;value:string}[];modifiers?:UnitModifier[];unlock?:UnitTraitUnlock};
 export const UNIT_TRAIT_PATH='common/unit_leader/zz_editor_unit_traits.txt';
 export const UNIT_TRAIT_LOC_PATH='localisation/english/editor_unit_traits_l_english.yml';
 const sourceId=(id:string)=>/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id);
@@ -54,28 +55,29 @@ export function validateUnitTraits(originals:readonly UnitTraitRecord[],drafts:r
   for(const s of d.skills){if(!UNIT_TRAIT_SKILLS.includes(s.key)||!skillFits(d.types,s.key)||!Number.isInteger(s.value)||Math.abs(s.value)>100||flat.has(s.key))throw Error('Invalid or duplicate unit trait skill');flat.add(s.key);}
   for(const s of d.factors){if(!UNIT_TRAIT_SKILLS.includes(s.key)||!skillFits(d.types,s.key)||!validModifierValue(s.value)||factor.has(s.key))throw Error('Invalid or duplicate unit trait factor');factor.add(s.key);}
  }
+ validateUnitUnlocks(originals,drafts);
 }
 export function effectiveUnitTraits(originals:readonly UnitTraitRecord[],drafts:readonly UnitTraitDraft[],reservedLocalisationKeys:readonly string[]=[]):UnitTraitRecord[]{
  validateUnitTraits(originals,drafts,reservedLocalisationKeys);
  const counts=new Map<string,number>();
  for(const t of originals){const id=t.id.toLowerCase();counts.set(id,(counts.get(id)??0)+1);}
- return [...originals.filter(t=>counts.get(t.id.toLowerCase())===1),...drafts.map(d=>({id:d.id,path:UNIT_TRAIT_PATH,types:[...d.types],kind:'personality_trait',origin:'draft' as const}))].sort((a,b)=>a.id.localeCompare(b.id));
+ return [...originals.filter(t=>counts.get(t.id.toLowerCase())===1),...drafts.map(d=>({id:d.id,path:UNIT_TRAIT_PATH,types:[...d.types],kind:d.unlock?'assignable_trait':'personality_trait',origin:'draft' as const,exclusive:unitExclusions(d,drafts)}))].sort((a,b)=>a.id.localeCompare(b.id));
 }
 export function validateUnitTraitRefs(refs:readonly string[],role:MilitaryRole,catalog:readonly UnitTraitRecord[]):void{
  if(!Array.isArray(refs)||refs.length>16||new Set(refs.map(r=>r.toLowerCase())).size!==refs.length)throw Error('Invalid or repeated unit trait reference');
- for(const ref of refs){const matches=catalog.filter(t=>t.id.toLowerCase()===ref.toLowerCase());if(matches.length!==1||matches[0].id!==ref||!unitTraitFits(matches[0].types,role))throw Error('Unresolved or incompatible unit trait reference: '+ref);}
+ for(const ref of refs){const matches=catalog.filter(t=>t.id.toLowerCase()===ref.toLowerCase());if(matches.length!==1||matches[0].id!==ref||!unitTraitFits(matches[0].types,role)||matches[0].exclusive?.some(id=>refs.includes(id)))throw Error('Unresolved or incompatible unit trait reference: '+ref);}
 }
 export function stageUnitTrait(originals:readonly UnitTraitRecord[],before:readonly UnitTraitDraft[],id:string,draft:UnitTraitDraft|null,reservedLocalisationKeys:readonly string[]=[]):UnitTraitDraft[]{
  if(draft&&draft.id!==id)throw Error('Unit trait ID cannot be changed');
  const next=before.filter(d=>d.id!==id);
- if(draft)next.push({...draft,types:[...draft.types],skills:draft.skills.map(s=>({...s})),factors:draft.factors.map(s=>({...s})),modifiers:draft.modifiers?.map(s=>({...s}))});
+ if(draft)next.push({...draft,types:[...draft.types],skills:draft.skills.map(s=>({...s})),factors:draft.factors.map(s=>({...s})),modifiers:draft.modifiers?.map(s=>({...s})),unlock:cloneUnitUnlock(draft.unlock)});
  validateUnitTraits(originals,next,reservedLocalisationKeys);return next;
 }
-export function unitTraitScript(drafts:readonly UnitTraitDraft[]):string{
- validateUnitTraits([],drafts);
- return 'leader_traits = {\n'+drafts.map(d=>' '+d.id+' = {\n  type = '+(d.types.length===1?d.types[0]:'{ '+d.types.join(' ')+' }')+'\n  trait_type = personality_trait\n  new_commander_weight = { factor = 0 }\n'+d.skills.map(s=>'  '+s.key+' = '+s.value+'\n').join('')+d.factors.map(s=>'  '+s.key+'_factor = '+s.value+'\n').join('')+unitModifierText(d.types,d.modifiers??[])+' }\n').join('')+'}\n';
+export function unitTraitScript(drafts:readonly UnitTraitDraft[],originals:readonly UnitTraitRecord[]=[]):string{
+ validateUnitTraits(originals,drafts);
+ return 'leader_traits = {\n'+drafts.map(d=>' '+d.id+' = {\n  type = '+(d.types.length===1?d.types[0]:'{ '+d.types.join(' ')+' }')+'\n'+unitUnlockText(d,drafts)+d.skills.map(s=>'  '+s.key+' = '+s.value+'\n').join('')+d.factors.map(s=>'  '+s.key+'_factor = '+s.value+'\n').join('')+unitModifierText(d.types,d.modifiers??[])+' }\n').join('')+'}\n';
 }
-export function unitTraitLocalisation(drafts:readonly UnitTraitDraft[]):string{
- validateUnitTraits([],drafts);
+export function unitTraitLocalisation(drafts:readonly UnitTraitDraft[],originals:readonly UnitTraitRecord[]=[]):string{
+ validateUnitTraits(originals,drafts);
  return '\uFEFFl_english:\n'+drafts.map(d=>' '+d.id+':0 "'+d.name+'"\n '+d.id+'_desc:0 "'+d.description+'"\n').join('');
 }

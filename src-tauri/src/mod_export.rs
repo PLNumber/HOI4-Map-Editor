@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 //! Export modified and newly created state files to a fresh local mod package.
 use serde::Deserialize;
 use std::{collections::{HashSet,BTreeMap},fs,io::Write,path::{Path,PathBuf},time::{SystemTime,UNIX_EPOCH}};
@@ -857,8 +858,8 @@ fn valid_character_draft_id(id:&str)->bool{!id.is_empty()&&id.len()<=96&&id.as_b
 fn character_name_key(id:&str)->String{format!("EDITOR_CHARACTER_{id}")}
 fn prepare_character_drafts(source:&Path,drafts:&[CharacterDraft],country_files:&BTreeMap<String,Vec<u8>>,other_files:&BTreeMap<String,Vec<u8>>,ideologies:&[IdeologyDraft],extensions:&[IdeologyTypeExtension])->Result<BTreeMap<String,Vec<u8>>,String>{
  let mut output=BTreeMap::new();if drafts.is_empty(){return Ok(output);}if drafts.len()>500{return Err("Too many character drafts".into());}
- let types=if drafts.iter().any(|d|!d.leaders.is_empty()){leader_type_catalog(source,ideologies,extensions)?}else{BTreeMap::new()};let has_advisors=drafts.iter().any(|d|!d.advisors.is_empty());let has_leader_traits=drafts.iter().any(|d|d.leaders.iter().any(|l|!l.traits.is_empty()));let mut traits=if has_advisors||has_leader_traits{advisor_trait_catalog(source)?}else{HashSet::new()};if let Some(raw)=other_files.get("common/country_leader/zz_editor_country_traits.txt"){let raw=std::str::from_utf8(raw).map_err(|_|"Invalid generated traits")?;let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing generated traits root")?;for id in direct_child_blocks(&raw[a..b])?{if !traits.insert(id){return Err("Generated trait collision".into());}}}let unit_catalog=if drafts.iter().any(|d|d.military.as_ref().is_some_and(|m|!military_trait_refs(m).1.is_empty())){unit_trait_catalog(source,other_files.get("common/unit_leader/zz_editor_unit_traits.txt"))?}else{BTreeMap::new()};let mut advisor_tokens=HashSet::new();let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
- for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());for l in &d.leaders{if l.traits.len()>16||l.traits.iter().any(|t|!political_identifier(t)||!traits.contains(t))||l.traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=l.traits.len(){return Err("Invalid country leader trait".into());}}let leaders=country_leader_text(&d.leaders,&types)?;if let Some(m)=&d.military{let(role,refs)=military_trait_refs(m);for t in refs{if !unit_catalog.get(t).is_some_and(|types|unit_fits(types,role)){return Err("Unknown or incompatible unit trait".into());}}}let military=military_role_text(d.military.as_ref())?;let advisors=advisor_role_text(&d.id,&d.advisors,&traits)?;script.push_str(&format!(" {} = {{\n  name = {key}\n{leaders}{military}{advisors} }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));for a in &d.advisors{let token=advisor_token(&d.id,&a.slot);if !advisor_tokens.insert(token.to_ascii_lowercase())||!keys.insert(token.to_ascii_lowercase()){return Err("Duplicate advisor token".into());}loc.push_str(&format!(" {token}:0 \"{}\"\n",d.name));}}script.push_str("}\n");
+ let types=if drafts.iter().any(|d|!d.leaders.is_empty()){leader_type_catalog(source,ideologies,extensions)?}else{BTreeMap::new()};let has_advisors=drafts.iter().any(|d|!d.advisors.is_empty());let has_leader_traits=drafts.iter().any(|d|d.leaders.iter().any(|l|!l.traits.is_empty()));let mut traits=if has_advisors||has_leader_traits{advisor_trait_catalog(source)?}else{HashSet::new()};if let Some(raw)=other_files.get("common/country_leader/zz_editor_country_traits.txt"){let raw=std::str::from_utf8(raw).map_err(|_|"Invalid generated traits")?;let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing generated traits root")?;for id in direct_child_blocks(&raw[a..b])?{if !traits.insert(id){return Err("Generated trait collision".into());}}}let unit_catalog=if drafts.iter().any(|d|d.military.as_ref().is_some_and(|m|!military_trait_refs(m).1.is_empty())){unit_trait_catalog(source,other_files.get("common/unit_leader/zz_editor_unit_traits.txt"))?}else{BTreeMap::new()};let unit_exclusions=generated_unit_exclusions(other_files.get("common/unit_leader/zz_editor_unit_traits.txt"))?;let mut advisor_tokens=HashSet::new();let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
+ for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());for l in &d.leaders{if l.traits.len()>16||l.traits.iter().any(|t|!political_identifier(t)||!traits.contains(t))||l.traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=l.traits.len(){return Err("Invalid country leader trait".into());}}let leaders=country_leader_text(&d.leaders,&types)?;if let Some(m)=&d.military{let(role,refs)=military_trait_refs(m);for t in refs{if !unit_catalog.get(t).is_some_and(|types|unit_fits(types,role))||unit_exclusions.get(t).is_some_and(|xs|xs.iter().any(|x|refs.contains(x))){return Err("Unknown or incompatible unit trait".into());}}}let military=military_role_text(d.military.as_ref())?;let advisors=advisor_role_text(&d.id,&d.advisors,&traits)?;script.push_str(&format!(" {} = {{\n  name = {key}\n{leaders}{military}{advisors} }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));for a in &d.advisors{let token=advisor_token(&d.id,&a.slot);if !advisor_tokens.insert(token.to_ascii_lowercase())||!keys.insert(token.to_ascii_lowercase()){return Err("Duplicate advisor token".into());}loc.push_str(&format!(" {token}:0 \"{}\"\n",d.name));}}script.push_str("}\n");
  if advisor_tokens.iter().any(|t|ids.contains(t)){return Err("Advisor token collides with character identity".into());}
  let scan=|raw:&str|->Result<(),String>{for(a,b)in crate::province_create::spans(raw)?{let token=raw[a..b].trim_matches('"').to_ascii_lowercase();if ids.contains(&token)||advisor_tokens.contains(&token){return Err("Character or advisor identity already defined or referenced".into());}}Ok(())};
  for folder in ["common/characters","history/countries","common/ideas"]{if folder=="common/ideas"&&!has_advisors{continue;}let originals=flat_country_texts(source,folder)?;if originals.len()>4000||originals.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Character source scan limit exceeded".into());}for raw in originals.values(){scan(raw)?;}}
@@ -883,7 +884,7 @@ fn prepare_country_traits(source:&Path,drafts:&[CountryTraitDraft],country_files
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>,#[serde(default)] modifiers:Vec<UnitModifier>}
+pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>,#[serde(default)] modifiers:Vec<UnitModifier>,#[serde(default)] unlock:Option<UnitUnlock>}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UnitTraitSkill{key:String,value:i32}
@@ -930,6 +931,52 @@ fn unit_modifier_text(types:&[String],modifiers:&[UnitModifier])->Result<String,
  Ok(out)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitParentGroup{traits:Vec<String>,needed:usize}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitUnlock{cost:u32,row:u32,column:Option<u32>,parents:Vec<UnitParentGroup>,exclusive:Vec<String>}
+fn unit_exclusions(d:&UnitTraitDraft,drafts:&[UnitTraitDraft])->BTreeSet<String>{
+ let mut out=BTreeSet::new();if let Some(u)=&d.unlock{out.extend(u.exclusive.iter().cloned());}
+ for t in drafts{if t.unlock.as_ref().is_some_and(|u|u.exclusive.contains(&d.id)){out.insert(t.id.clone());}}
+ out
+}
+fn validate_unit_unlocks(originals:&BTreeMap<String,Vec<String>>,drafts:&[UnitTraitDraft])->Result<(),String>{
+ let by_id:BTreeMap<_,_>=drafts.iter().map(|d|(d.id.as_str(),d)).collect();
+ let roles=["corps_commander","field_marshal","navy_leader"];
+ let mut edges:BTreeMap<&str,Vec<&str>>=BTreeMap::new();
+ for d in drafts{
+  let Some(u)=&d.unlock else{continue};
+  if u.cost>10000||u.row>99||u.column.is_some_and(|c|c>99)||u.parents.len()>16||u.exclusive.len()>16{return Err("Invalid unit trait unlock settings".into());}
+  let mut all_parents=HashSet::new();let mut links=Vec::new();
+  for p in &u.parents{
+   if p.traits.len()>16||p.needed==0||p.needed>p.traits.len(){return Err("Invalid unit trait parent threshold".into());}
+   for id in &p.traits{
+    let target=by_id.get(id.as_str()).map(|t|&t.types).or_else(||originals.get(id));
+    if !political_identifier(id)||id==&d.id||!all_parents.insert(id.to_ascii_lowercase())||!target.is_some_and(|types|roles.iter().all(|r|!unit_fits(&d.types,r)||unit_fits(types,r))){return Err("Invalid or incompatible unit trait parent".into());}
+    if by_id.contains_key(id.as_str()){links.push(id.as_str());}
+   }
+  }
+  let mut seen=HashSet::new();
+  for id in &u.exclusive{if !political_identifier(id)||id==&d.id||!seen.insert(id)||!by_id.get(id.as_str()).is_some_and(|t|t.unlock.is_some()&&roles.iter().any(|r|unit_fits(&d.types,r)&&unit_fits(&t.types,r))){return Err("Invalid mutually exclusive unit trait draft".into());}}
+  let ex=unit_exclusions(d,drafts);if ex.len()>16||ex.iter().any(|id|all_parents.contains(&id.to_ascii_lowercase())){return Err("Excluded parent or too many exclusions".into());}
+  edges.insert(&d.id,links);
+ }
+ fn visit<'a>(id:&'a str,edges:&BTreeMap<&'a str,Vec<&'a str>>,active:&mut HashSet<&'a str>,done:&mut HashSet<&'a str>)->Result<(),String>{
+  if done.contains(id){return Ok(());}if !active.insert(id){return Err("Cyclic unit trait parent graph".into());}
+  if let Some(links)=edges.get(id){for &p in links{visit(p,edges,active,done)?;}}active.remove(id);done.insert(id);Ok(())
+ }
+ let mut active=HashSet::new();let mut done=HashSet::new();for &id in edges.keys(){visit(id,&edges,&mut active,&mut done)?;}Ok(())
+}
+fn unit_unlock_text(d:&UnitTraitDraft,drafts:&[UnitTraitDraft])->String{
+ let Some(u)=&d.unlock else{return "  trait_type = personality_trait\n  new_commander_weight = { factor = 0 }\n".into();};
+ let mut out=format!("  trait_type = assignable_trait\n  cost = {}\n  gui_row = {}\n",u.cost,u.row);
+ if let Some(c)=u.column{out.push_str(&format!("  gui_column = {c}\n"));}
+ for p in &u.parents{if p.needed==1{out.push_str(&format!("  any_parent = {{ {} }}\n",p.traits.join(" ")));}else{out.push_str(&format!("  parent = {{\n   traits = {{ {} }}\n   num_parents_needed = {}\n  }}\n",p.traits.join(" "),p.needed));}}
+ for id in unit_exclusions(d,drafts){out.push_str(&format!("  mutually_exclusive = {id}\n"));}out
+}
+
 fn unit_type_valid(t:&str)->bool{matches!(t,"all"|"land"|"navy"|"corps_commander"|"field_marshal"|"operative")}
 fn unit_fits(types:&[String],role:&str)->bool{types.iter().any(|t|t=="all"||if role=="navy_leader"{t=="navy"}else{t=="land"||t==role})}
 fn unit_skill_fits(types:&[String],key:&str)->bool{
@@ -953,6 +1000,10 @@ fn unit_trait_sources(source:&Path)->Result<BTreeMap<String,String>,String>{
  let raws=flat_country_texts(source,"common/unit_leader")?;
  if raws.is_empty()||raws.len()>500||raws.values().map(String::len).sum::<usize>()>80*1024*1024{return Err("Invalid unit trait sources".into());}Ok(raws)
 }
+fn generated_unit_exclusions(generated:Option<&Vec<u8>>)->Result<BTreeMap<String,Vec<String>>,String>{
+ let mut out=BTreeMap::new();let Some(bytes)=generated else{return Ok(out)};let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated unit traits")?;let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing unit trait root")?;let root=&raw[a..b];
+ for id in direct_child_blocks(root)?{let(a,b)=direct_plain_block(root,&id)?.ok_or("Missing unit trait")?;let body=&root[a..b];let spans=crate::province_create::spans(body)?;let tokens:Vec<_>=spans.iter().map(|&(a,b)|&body[a..b]).collect();let mut depth=0usize;let mut refs=Vec::new();for(i,t)in tokens.iter().enumerate(){match *t{"{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Invalid trait block")?,"mutually_exclusive" if depth==0&&tokens.get(i+1).copied()==Some("=")=>{let target=tokens.get(i+2).ok_or("Missing exclusive trait")?;refs.push((*target).to_owned());},_=>{}}}out.insert(id,refs);}Ok(out)
+}
 fn unit_trait_catalog(source:&Path,generated:Option<&Vec<u8>>)->Result<BTreeMap<String,Vec<String>>,String>{
  let raws=unit_trait_sources(source)?;let generated=generated.map(|b|std::str::from_utf8(b).map_err(|_|"Invalid generated unit traits")).transpose()?;
  let mut counts:BTreeMap<String,usize>=BTreeMap::new();let mut rows=BTreeMap::new();
@@ -966,11 +1017,12 @@ fn unit_trait_catalog(source:&Path,generated:Option<&Vec<u8>>)->Result<BTreeMap<
 }
 fn prepare_unit_traits(source:&Path,drafts:&[UnitTraitDraft],country_files:&BTreeMap<String,Vec<u8>>,files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}if drafts.len()>200{return Err("Too many unit traits".into());}
+ if drafts.iter().any(|d|d.unlock.is_some()){validate_unit_unlocks(&unit_trait_catalog(source,None)?,drafts)?;}
  let mut keys=HashSet::new();let mut script=String::from("leader_traits = {\n");let mut loc=String::from("\u{feff}l_english:\n");
  for d in drafts{
   if !draft_ideology_id(&d.id)||!valid_name(&d.name)||!valid_name(&d.description)||d.name.chars().count()>100||d.description.chars().count()>100||!keys.insert(d.id.clone())||!keys.insert(format!("{}_desc",d.id))||d.types.is_empty()||d.types.len()>4||d.types.iter().any(|t|!matches!(t.as_str(),"land"|"navy"|"corps_commander"|"field_marshal"))||d.types.iter().collect::<HashSet<_>>().len()!=d.types.len()||d.skills.len()+d.factors.len()+d.modifiers.len()==0||d.skills.len()>6||d.factors.len()>6{return Err("Invalid unit trait".into());}
   let scope=if d.types.len()==1{d.types[0].clone()}else{format!("{{ {} }}",d.types.join(" "))};
-  script.push_str(&format!(" {} = {{\n  type = {scope}\n  trait_type = personality_trait\n  new_commander_weight = {{ factor = 0 }}\n",d.id));
+  script.push_str(&format!(" {} = {{\n  type = {scope}\n",d.id));script.push_str(&unit_unlock_text(d,drafts));
   let mut seen=HashSet::new();for s in &d.skills{if !unit_skill_fits(&d.types,&s.key)||!(-100..=100).contains(&s.value)||!seen.insert(&s.key){return Err("Invalid unit trait skill".into());}script.push_str(&format!("  {} = {}\n",s.key,s.value));}
   seen.clear();for s in &d.factors{if !unit_skill_fits(&d.types,&s.key)||!valid_modifier_value(&s.value)||!seen.insert(&s.key){return Err("Invalid unit trait factor".into());}script.push_str(&format!("  {}_factor = {}\n",s.key,s.value));}
   script.push_str(&unit_modifier_text(&d.types,&d.modifiers)?);
@@ -1958,6 +2010,18 @@ mod tests{
  }
 
 
+
+ #[test]fn unit_unlock_graph_and_exclusions(){
+  let build=|id:&str,parents:Vec<UnitParentGroup>,exclusive:Vec<String>|UnitTraitDraft{id:id.into(),name:"Name".into(),description:"Desc".into(),types:vec!["land".into()],skills:vec![],factors:vec![],modifiers:vec![],unlock:Some(UnitUnlock{cost:1000,row:1,column:None,parents,exclusive})};
+  let group=|id:&str|UnitParentGroup{traits:vec![id.into()],needed:1};
+  let originals=BTreeMap::from([("old".into(),vec!["land".into()])]);
+  let mut rows=vec![build("new_a",vec![group("old")],vec!["new_b".into()]),build("new_b",vec![],vec![])];
+  validate_unit_unlocks(&originals,&rows).unwrap();
+  assert!(unit_unlock_text(&rows[1],&rows).contains("mutually_exclusive = new_a"));
+  rows[0].unlock.as_mut().unwrap().exclusive.clear();rows[0].unlock.as_mut().unwrap().parents=vec![group("new_b")];rows[1].unlock.as_mut().unwrap().parents=vec![group("new_a")];
+  assert!(validate_unit_unlocks(&originals,&rows).is_err());
+ }
+
  #[test]fn unit_modifier_blocks_and_scope(){
   let land=vec!["land".to_owned()];let marshal=vec!["field_marshal".to_owned()];
   let m=|block:&str,key:&str,value:&str|UnitModifier{block:block.into(),key:key.into(),value:value.into()};
@@ -1978,7 +2042,7 @@ mod tests{
   let root=fs::canonicalize(root).unwrap();
   fs::write(root.join("common/unit_leader/base.txt"),"leader_traits = { old = { type = land } }").unwrap();
   fs::write(root.join("common/country_leader/base.txt"),"leader_traits = { political = {} }").unwrap();
-  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![],modifiers:vec![]};
+  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![],modifiers:vec![],unlock:None};
   let empty=BTreeMap::new();let mut out=BTreeMap::new();
   prepare_unit_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();
   let catalog=unit_trait_catalog(&root,out.get("common/unit_leader/zz_editor_unit_traits.txt")).unwrap();

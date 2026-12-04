@@ -55,3 +55,20 @@ test('scoped modifier validation rejects wrong block, wrong branch, duplicate, i
  check(['land','navy'],[m('modifier','shore_bombardment_bonus','0.2')]);
  assert.throws(()=>check(['land','navy'],[m('modifier','planning_speed','0.2')]));
 });
+
+const unlock=(parents=[],exclusive=[])=>({cost:1000,row:1,parents,exclusive});
+test('assignable traits preserve threshold groups and reciprocal draft exclusivity',()=>{
+ const a={...d,id:'new_a',unlock:unlock([{traits:['old'],needed:1}],['new_b'])};
+ const b={...d,id:'new_b',unlock:unlock([{traits:['old','spy_parent'],needed:2}])};
+ const source=[...original,{id:'spy_parent',path:'source',types:['land'],kind:'basic_trait',origin:'source'}];
+ const raw=unitTraitScript([a,b],source);assert.match(raw,/trait_type = assignable_trait/);assert.match(raw,/any_parent = \{ old \}/);assert.match(raw,/num_parents_needed = 2/);
+ assert.match(raw,/mutually_exclusive = new_a/);assert.match(raw,/mutually_exclusive = new_b/);
+ assert.throws(()=>validateUnitTraitRefs(['new_a','new_b'],'field_marshal',effectiveUnitTraits(source,[a,b])));
+ assert.throws(()=>stageUnitTrait(source,[a,b],'new_b',null));
+});
+test('reject self, cyclic, wrong scope, missing and impossible parent thresholds',()=>{
+ const a={...d,id:'new_a',unlock:unlock([{traits:['new_b'],needed:1}])};
+ const b={...d,id:'new_b',unlock:unlock([{traits:['new_a'],needed:1}])};
+ assert.throws(()=>validateUnitTraits(original,[a,b]));
+ for(const p of [{traits:['new_a'],needed:1},{traits:['old'],needed:2},{traits:['sea'],needed:1},{traits:['missing'],needed:1}])assert.throws(()=>validateUnitTraits(original,[{...a,unlock:unlock([p])}]));
+});

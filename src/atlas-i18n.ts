@@ -530,6 +530,15 @@ const K:Record<string,string>={
  "non_shared_modifier":"지휘관 전용 보정",
  "field_marshal_modifier":"원수 역할 보정",
  "corps_commander_modifier":"장군 역할 보정",
+ "Trait unlock settings":"특성 해금 설정",
+ "Trait cost":"특성 비용",
+ "Trait tree row":"특성 트리 행",
+ "Trait tree column":"특성 트리 열",
+ "Parent groups (one per line: required count: trait IDs)":"선행 그룹 (한 줄씩: 필요 개수: 특성 ID)",
+ "Parent trait IDs":"선행 특성 ID 목록",
+ "Mutually exclusive draft traits":"상호 배타 신규 특성",
+ "personality_trait":"성격 특성",
+ "assignable_trait":"해금형 특성",
  "Placement pixel preview":"배치 픽셀 미리보기"
 };
 export function tr(lang:Language,key:string):string{
