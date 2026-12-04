@@ -10,7 +10,7 @@ import {CULTURE_FIELDS,cultureCatalog,type CultureCatalog,type CultureField,type
 import {countryNameLanguage,countryNameSlots,NAME_LANGUAGES,type CountryNameEdit} from './country-name-edit.ts';
 import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<string>;canCreate:()=>boolean};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -68,7 +68,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const refWarning=document.createElement('p');refWarning.textContent=options.label('Direct references only. Review prerequisites, law conflicts, character ownership, unit compatibility and effect order separately.');
  refsForm.append(refsLegend,refKind,loadRefs,refSearch,refList,refAdd,refRemove,refNote,refWarning);
  const creation=document.createElement('fieldset');creation.hidden=true;
- const creationLegend=document.createElement('legend');creationLegend.textContent=options.label('Create country (separate mod)');
+ const creationLegend=document.createElement('legend');creationLegend.textContent=options.label('Create country (session draft)');
  const creationForm=document.createElement('form');const creationNote=document.createElement('p');creationNote.setAttribute('role','status');
  function creationInput(text:string,type:string){const label=document.createElement('label');label.style.display='block';label.textContent=options.label(text)+' ';const input=document.createElement('input');input.type=type;input.required=true;label.append(input);creationForm.append(label);return input;}
  const newTag=creationInput('New country tag','text');newTag.maxLength=3;
@@ -77,17 +77,19 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const newColor=creationInput('Country color','color');newColor.value='#527ca0';
  const newCapital=creationInput('Capital state ID','number');newCapital.min='1';newCapital.step='1';
  const newIdeology=creationInput('Ruling ideology ID','text');newIdeology.maxLength=128;
- const creationWarning=document.createElement('p');creationWarning.textContent=options.label('Creates a separate mod from an unchanged source. Transfers one state and adds its core; inherits only the selected country graphical cultures. Includes placeholder flags and English names, two research slots and no elections. Does not change the current session.');
- const createButton=document.createElement('button');createButton.type='submit';createButton.textContent=options.label('Create and export country');creationForm.append(creationWarning,createButton,creationNote);creation.append(creationLegend,creationForm);
+ const creationWarning=document.createElement('p');creationWarning.textContent=options.label('Creates one country in a clean session. Transfers one state and adds its core; inherits only the selected country graphical cultures. Includes placeholder flags, English names, two research slots and no elections. Undo creation to change the reserved state.');
+ const createButton=document.createElement('button');createButton.type='submit';createButton.textContent=options.label('Create country');creationForm.append(creationWarning,createButton,creationNote);creation.append(creationLegend,creationForm);
  let creationTemplate:CountryEntry|undefined,creationBusy=false;
  function resetCreation(){creation.hidden=true;creationTemplate=undefined;if(!creationBusy)creationNote.textContent='';}
  creationForm.addEventListener('submit',async ev=>{ev.preventDefault();if(!creationTemplate||creationBusy||!options.canCreate())return;
   try{const input={tag:newTag.value.trim(),name:newName.value.trim(),adjective:newAdjective.value.trim(),color:newColor.value,capital:Number(newCapital.value),template:creationTemplate.tag,ideology:newIdeology.value.trim()};
    const row=options.territoryRows().find(r=>r.id===input.capital);
    const plan=validateCountryCreate(input,entries.map(e=>e.tag),row);
-   if(!window.confirm(options.label('Transfer this state and export a new country?')+'\n'+plan.tag+' · '+plan.name+'\n'+row?.id+' · '+row?.name+' ('+row?.owner+' → '+plan.tag+')'))return;
-   creationBusy=true;createButton.disabled=true;creationNote.textContent=options.label('Creating separate mod…');
-   const path=await options.createCountry(plan);creationNote.textContent=options.label('Created separate mod')+': '+path;
+   if(!window.confirm(options.label('Transfer this state and create a new country?')+'\n'+plan.tag+' · '+plan.name+'\n'+row?.id+' · '+row?.name+' ('+row?.owner+' → '+plan.tag+')'))return;
+   creationBusy=true;createButton.disabled=true;creationNote.textContent=options.label('Validating country creation…');
+   await options.createCountry(plan);const created=options.createdCountry();
+   if(dialog.open&&created&&!entries.some(e=>e.tag===created.tag)){entries.push(created);entries.sort((a,b)=>a.tag.localeCompare(b.tag));search.value='';render();list.value=String(entries.indexOf(created));status.textContent=entries.length+' '+options.label('country records')+' · '+options.label('Country created in session');void show();}
+   else if(dialog.open)creationNote.textContent=options.label('Country created in session');
   }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;createButton.disabled=!options.canCreate();}
  });
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
@@ -209,6 +211,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(colorRaw!==null){const fields=['color','color_ui'] as const;colorField.replaceChildren();for(const field of fields){const value=countryColor(colorRaw,e.tag,field);if(value===null)continue;lines.push(field+': '+value);const opt=document.createElement('option');opt.value=field;opt.textContent=options.label(field==='color'?'Map color':'UI color');colorField.append(opt);}
    if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
   info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
+  if(options.createdCountry()?.tag===e.tag){info.textContent+='\n'+options.label('New country draft. Use the main Export or Undo controls. Further editing is pending.');return;}
   if(catalogComplete&&options.editable()&&!e.issues.length){const available=NAME_LANGUAGES.filter(l=>options.paths().some(p=>countryNameLanguage(p)===l));if(available.length){nameEntry=e;nameLanguage.replaceChildren();for(const l of available){const o=document.createElement('option');o.value=l;o.textContent=l;nameLanguage.append(o);}nameForm.hidden=false;void loadNames();}}
   if(catalogComplete&&!e.issues.length){territory.show(e.tag);void flags.show(e.tag);}
   if(catalogComplete&&options.canCreate()&&!e.issues.length&&e.definition){creationTemplate=e;creation.hidden=false;createButton.disabled=creationBusy;const ids=options.territorySelected();if(ids.length===1)newCapital.value=String(ids[0]);}
@@ -228,6 +231,6 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  button.addEventListener('click',async()=>{dialog.showModal();const request=++generation;entries=[];catalogComplete=false;cultures=undefined;ideologies=undefined;refCatalogs.clear();search.value='';render();status.textContent='Loading country definitions…';const paths=options.paths();if(!paths.length){status.textContent='Local source inventory unavailable. Load vanilla on desktop first.';return;}
   const tagPaths=paths.filter(p=>/^common\/country_tags\/.+\.txt$/i.test(p));const issues:string[]=[];const sources=[];
   for(const path of tagPaths){try{sources.push({path,raw:await options.read(path)});}catch(err){issues.push(path+': '+String(err));}if(request!==generation||!dialog.open)return;}
-  const result=countryCatalog(sources,paths);entries=result.entries;catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital, RGB, plain name and culture editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
+  const result=countryCatalog(sources,paths);entries=result.entries;const created=options.createdCountry();if(created){entries.push(created);entries.sort((a,b)=>a.tag.localeCompare(b.tag));}catalogComplete=tagPaths.length>0&&!issues.length&&!result.issues.length;status.textContent=entries.length+' tag records · '+(catalogComplete&&options.editable()?'capital, RGB, plain name and culture editing (session draft)':'read-only')+' · '+[...issues,...result.issues].join('\n');render();
  });
 }

@@ -6,3 +6,8 @@ const tags=['AAA','BBB'],state={id:12,owner:'BBB',lossy:false};
 test('accept explicit new identity, state and custom ideology',()=>assert.deepEqual(validateCountryCreate(valid,tags,state),{...valid,color:'#aabbcc'}));
 test('reject tag collisions and injected text',()=>{for(const p of [{tag:'AAA'},{tag:'X/1'},{tag:'xyz'},{name:'a"b'},{adjective:'$KEY$'},{ideology:'x\nfoo=1'},{color:'#aaa'}])assert.throws(()=>validateCountryCreate({...valid,...p},tags,state));});
 test('reject missing, stale, unowned or lossy capital',()=>{for(const s of [undefined,{...state,id:13},{...state,owner:null},{...state,owner:'UNK'},{...state,lossy:true}])assert.throws(()=>validateCountryCreate(valid,tags,s));});
+import {creationPaths,validateCreationTexts} from '../src/country-create.ts';
+const request={...valid,stateSource:'history/states/12-Test.txt',stateOriginal:'state={id=12 history={owner=BBB}}',owner:'BBB'};
+const paths=creationPaths(request),texts=Object.fromEntries([...Object.values(paths),request.stateSource].map(p=>[p,'new text']));
+test('native plan has exact expected paths and copies data',()=>{const draft=validateCreationTexts(request,texts);assert.deepEqual(draft.texts,texts);assert.notEqual(draft.texts,texts);assert.notEqual(draft.request,request);});
+test('reject unexpected, missing and unchanged state plan files',()=>{assert.throws(()=>validateCreationTexts(request,{...texts,'../bad':'x'}));const missing={...texts};delete missing[paths.history];assert.throws(()=>validateCreationTexts(request,missing));assert.throws(()=>validateCreationTexts(request,{...texts,[request.stateSource]:request.stateOriginal}));assert.throws(()=>validateCreationTexts({...request,stateSource:'history/states/../bad.txt'},texts));});

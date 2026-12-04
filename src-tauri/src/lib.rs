@@ -19,7 +19,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![greet, vanilla_loader::get_vanilla_root, vanilla_loader::select_vanilla_root, vanilla_loader::load_default_vanilla, vanilla_loader::load_vanilla_adjacencies, mod_export::export_state_changes, mod_export::export_new_country, province_create::export_new_province, province_create::plan_new_province, province_create::plan_merge_province, vanilla_sources::list_vanilla_sources, vanilla_sources::read_vanilla_source, environment::read_environment_layer, country_flags::list_country_flags, country_flags::read_country_flags])
+        .invoke_handler(tauri::generate_handler![greet, vanilla_loader::get_vanilla_root, vanilla_loader::select_vanilla_root, vanilla_loader::load_default_vanilla, vanilla_loader::load_vanilla_adjacencies, mod_export::export_state_changes, mod_export::export_new_country, mod_export::plan_new_country, province_create::export_new_province, province_create::plan_new_province, province_create::plan_merge_province, vanilla_sources::list_vanilla_sources, vanilla_sources::read_vanilla_source, environment::read_environment_layer, country_flags::list_country_flags, country_flags::read_country_flags])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

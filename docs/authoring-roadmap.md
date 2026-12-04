@@ -135,3 +135,6 @@ Existing unique direct day blocks and date-specific political/initial numeric va
 
 ## I8a — standalone country creation
 New tag, country definition, initial history, English name/adjective, six placeholder flag files, one existing state transfer/core and native descriptors; explicit template cultures and ruling ideology. Clean original session, no atlas insertion or session undo. Reject known collisions and declared capital displacement. I8b: live country lifecycle/undo, multiple states and editable initial setup; I8c: dependency-aware duplication and shared definitions. Full native build/game validation pending.
+
+## I8b — staged country creation and combined export
+One country/one transferred state in a clean source session; native preparation, exact text plan, country/state/color/capital projections, shared journal and read-only new-country browser entry. Combined export revalidates plan and state, writes all generated files without duplicate state output. New country and transferred state are deliberately restricted pending broader lifecycle support. Next I8c editable new-country identity, settings, multiple states and safe duplication; I9 tag change/deletion requires comprehensive dependency handling. Full frontend/native/Windows/game validation pending.

@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Create country (session draft)":"국가 생성 (세션 초안)",
+ "Creates one country in a clean session. Transfers one state and adds its core; inherits only the selected country graphical cultures. Includes placeholder flags, English names, two research slots and no elections. Undo creation to change the reserved state.":"변경 없는 세션에 국가 하나를 생성합니다. 주 하나와 핵심 주를 부여하고 선택한 국가의 그래픽 문화권만 계승합니다. 임시 국기, 영어 국가명, 연구 슬롯 2개, 선거 없음이 적용됩니다. 지정 주를 수정하려면 국가 생성을 실행취소하세요.",
+ "Create country":"국가 생성",
+ "Transfer this state and create a new country?":"이 주를 양도하고 새 국가를 생성하겠습니까?",
+ "Validating country creation…":"국가 생성 검증 중…",
+ "country records":"개 국가 레코드",
+ "Country created in session":"세션에 국가 생성 완료",
+ "New country draft. Use the main Export or Undo controls. Further editing is pending.":"신규 국가 초안입니다. 메인 내보내기 또는 실행취소를 사용하세요. 추가 편집은 후속 지원 예정입니다.",
  "Create country (separate mod)":"국가 생성 (별도 모드)",
  "New country tag":"신규 국가 태그",
  "Country name":"국가명",

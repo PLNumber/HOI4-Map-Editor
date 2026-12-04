@@ -9,3 +9,15 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  if(!/^[A-Z0-9]{3}$/.test(input.template)||!tags.includes(input.template)||!/^[A-Za-z0-9_]{1,128}$/.test(input.ideology))throw Error('Choose a resolved template and ideology identifier');
  return {...input,color:input.color.toLowerCase()};
 }
+export type CountryCreateRequest=CountryCreate&{stateSource:string;stateOriginal:string;owner:string};
+export type CountryCreatePlan={request:CountryCreateRequest;texts:Record<string,string>};
+export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/country_tags/zz_editor_'+r.tag+'.txt',definition:'common/countries/Editor_'+r.tag+'.txt',history:'history/countries/'+r.tag+' - Editor.txt',localisation:'localisation/english/editor_'+r.tag+'_l_english.yml'};}
+export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
+ if(!/^[A-Z]{3}$/.test(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
+ const expected=[...Object.values(creationPaths(request)),request.stateSource];
+ if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
+ const records=texts as Record<string,unknown>,copy:Record<string,string>={};
+ for(const path of expected){const raw=records[path];if(!Object.hasOwn(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
+ if(copy[request.stateSource]===request.stateOriginal)throw Error('State transfer missing');
+ return {request:{...request},texts:copy};
+}
