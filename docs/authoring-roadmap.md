@@ -249,3 +249,6 @@ See [R13 character authoring](research/13-character-authoring.md). Read-only sou
 
 ## I10-6b — independent named character drafts
 Create/remove and rename draft display names, reserved generated English keys, source/draft registry integration, journal, native character/history/localisation collision checks and separate native files. Existing names and role/recruitment editing deferred. Next I10-6c leader role and subtype linkage. No automatic country ownership; initial recruitment separate.
+
+## I10-6c — independent country leader roles
+New character multiple country leader roles with distinct effective parent ideology groups, optional calendar expiry, original/custom subtype catalog and deletion guards, frontend/native validation, role script preview. No legacy ID or implicit dates. Existing character roles, traits, portraits and actual country recruitment separate.
