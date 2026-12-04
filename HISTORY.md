@@ -389,3 +389,6 @@
 
 ## I10-5d2 — additive popularity allocations (2026-12-04)
 - Rechecked R11 and pinned TFR histories; both sampled flat blocks total 100. Extended frontend/native span patches to append known effective group IDs in explicit order, preserving original keys, comments, BOM and dates. New rows start at zero; exact total and unique keys required, no auto redistribution. Original keys cannot be removed/reordered; missing or unsupported blocks remain unavailable. Undo via journal; added synthetic multi-key, invalid allocation, dated and draft restoration checks. Previous frontend CI passed; native pending at start. New CI, GUI and engine verification pending.
+
+## I10-5d3a — original ideology RGB (2026-12-04)
+- Rechecked R12 pinned source color block counts before implementation. Existing group/type explicit RGBs now selectable and editable; source-span patches preserve other content. Shared journal and native same-path replacement, stale-source checks and combined export. No absent-color insertion, ID changes or original localisation/rules editing. Synthetic tests added. Prior frontend passed; new CI/GUI/game checks pending.
