@@ -393,7 +393,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   const paths=options.paths().filter(p=>/^common\/ideologies\/[^/\\:]+\.txt$/.test(p));
   try{if(!paths.length||paths.length>500||options.paths().some(p=>/^common\/ideologies\/.+\/.+\.txt$/i.test(p)))throw Error('Flat ideology source inventory required');
    const raws:string[]=[];for(const path of paths){raws.push(await options.readOriginal(path));if(id!==politicsRequest||!dialog.open)return;}
-   ideologies=ideologyCatalog(raws);if(!ideologies.size)throw Error('No unique ideology groups found');configurePolitics();
+   ideologies=new Set([...ideologyCatalog(raws),...options.draftIdeologies()]);if(!ideologies.size)throw Error('No unique ideology groups found');configurePolitics();
   }catch(err){if(id===politicsRequest)politicsMessage.textContent=String(err);}finally{if(id===politicsRequest)loadIdeologies.disabled=false;}
  });
  politicsDate.addEventListener('change',configurePolitics);
