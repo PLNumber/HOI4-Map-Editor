@@ -546,6 +546,10 @@ const K:Record<string,string>={
  "New commander weight":"신규 지휘관 생성 가중치",
  "Combat experience condition":"전투 경험치 획득 조건",
  "Trait experience factors (one per line: ID = value)":"특성 경험치 배율 (한 줄씩: ID = 값)",
+ "Custom unit trait icon":"군 특성 커스텀 아이콘",
+ "Remove icon":"아이콘 제거",
+ "Preparing icon…":"아이콘 변환 중…",
+ "Country trait icon frame":"국가·고문 특성 아이콘 프레임",
  "Placement pixel preview":"배치 픽셀 미리보기"
 };
 export function tr(lang:Language,key:string):string{

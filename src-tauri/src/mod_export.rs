@@ -868,11 +868,11 @@ fn prepare_character_drafts(source:&Path,drafts:&[CharacterDraft],country_files:
  Ok(output)
 }
 #[derive(Deserialize)]
-pub struct CountryTraitDraft{id:String,name:String,description:String,modifiers:Vec<IdeologyModifier>}
+pub struct CountryTraitDraft{id:String,name:String,description:String,modifiers:Vec<IdeologyModifier>,#[serde(default)] sprite:Option<u8>}
 fn prepare_country_traits(source:&Path,drafts:&[CountryTraitDraft],country_files:&BTreeMap<String,Vec<u8>>,files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}if drafts.len()>200{return Err("Too many country traits".into());}
  let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("leader_traits = {\n");let mut loc=String::from("\u{feff}l_english:\n");
- for d in drafts{if !draft_ideology_id(&d.id)||!valid_name(&d.name)||!valid_name(&d.description)||d.name.chars().count()>100||d.description.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase())||!keys.insert(d.id.to_ascii_lowercase())||!keys.insert(format!("{}_desc",d.id))||d.modifiers.is_empty()||d.modifiers.len()>12{return Err("Invalid country trait".into());}let mut seen=HashSet::new();script.push_str(&format!(" {} = {{\n  random = no\n",d.id));for m in &d.modifiers{if !matches!(m.key.as_str(),"political_power_factor"|"political_power_gain"|"stability_factor"|"war_support_factor"|"research_speed_factor"|"consumer_goods_factor"|"conscription_factor"|"industrial_capacity_factory"|"production_speed_buildings_factor"|"political_advisor_cost_factor"|"drift_defence_factor"|"justify_war_goal_time")||!valid_modifier_value(&m.value)||!seen.insert(&m.key){return Err("Invalid trait modifier".into());}script.push_str(&format!("  {} = {}\n",m.key,m.value));}script.push_str(" }\n");loc.push_str(&format!(" {}:0 \"{}\"\n {}_desc:0 \"{}\"\n",d.id,d.name,d.id,d.description));}script.push_str("}\n");
+ for d in drafts{if !draft_ideology_id(&d.id)||!valid_name(&d.name)||!valid_name(&d.description)||d.name.chars().count()>100||d.description.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase())||!keys.insert(d.id.to_ascii_lowercase())||!keys.insert(format!("{}_desc",d.id))||d.modifiers.is_empty()||d.modifiers.len()>12{return Err("Invalid country trait".into());}let mut seen=HashSet::new();script.push_str(&format!(" {} = {{\n  random = no\n",d.id));if let Some(frame)=d.sprite{if !(1..=18).contains(&frame){return Err("Invalid country trait sprite frame".into());}script.push_str(&format!("  sprite = {frame}\n"));}for m in &d.modifiers{if !matches!(m.key.as_str(),"political_power_factor"|"political_power_gain"|"stability_factor"|"war_support_factor"|"research_speed_factor"|"consumer_goods_factor"|"conscription_factor"|"industrial_capacity_factory"|"production_speed_buildings_factor"|"political_advisor_cost_factor"|"drift_defence_factor"|"justify_war_goal_time")||!valid_modifier_value(&m.value)||!seen.insert(&m.key){return Err("Invalid trait modifier".into());}script.push_str(&format!("  {} = {}\n",m.key,m.value));}script.push_str(" }\n");loc.push_str(&format!(" {}:0 \"{}\"\n {}_desc:0 \"{}\"\n",d.id,d.name,d.id,d.description));}script.push_str("}\n");
  let originals=flat_country_texts(source,"common/country_leader")?;if originals.is_empty()||originals.len()>500||originals.values().map(String::len).sum::<usize>()>80*1024*1024{return Err("Invalid trait sources".into());}
  for raw in originals.values(){if let Some((a,b))=direct_plain_block(raw,"leader_traits")?{for id in direct_child_blocks(&raw[a..b])?{let id=id.to_ascii_lowercase();if keys.contains(&id)||keys.contains(&format!("{id}_desc")){return Err("Original country trait ID collision".into());}}}}
  for(path,bytes)in country_files.iter().chain(files.iter()){if path.ends_with(".yml"){let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated localisation")?;for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){if keys.contains(&key.trim_end().to_ascii_lowercase()){return Err("Generated trait localisation collision".into());}}}}}
@@ -883,7 +883,7 @@ fn prepare_country_traits(source:&Path,drafts:&[CountryTraitDraft],country_files
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>,#[serde(default)] modifiers:Vec<UnitModifier>,#[serde(default)] unlock:Option<UnitUnlock>,#[serde(default)] growth:Option<UnitGrowth>}
+pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>,#[serde(default)] modifiers:Vec<UnitModifier>,#[serde(default)] unlock:Option<UnitUnlock>,#[serde(default)] growth:Option<UnitGrowth>,#[serde(default)] icon:Option<Vec<u8>>}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UnitTraitSkill{key:String,value:i32}
@@ -1051,6 +1051,25 @@ fn unit_trait_catalog(source:&Path,generated:Option<&Vec<u8>>)->Result<BTreeMap<
  }
  rows.retain(|id,_|counts.get(&id.to_ascii_lowercase())==Some(&1));Ok(rows)
 }
+fn prepare_unit_trait_icons(source:&Path,drafts:&[UnitTraitDraft],country_files:&BTreeMap<String,Vec<u8>>,files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
+ let mut names=HashSet::new();let mut output=BTreeMap::new();let mut gfx=String::from("spriteTypes = {\n");
+ for d in drafts{
+  let Some(bytes)=&d.icon else{continue};
+  if !draft_ideology_id(&d.id)||!crate::country_flags::native_tga(bytes,64,64){return Err("Invalid unit trait icon".into());}
+  let name=format!("GFX_trait_{}",d.id);let path=format!("gfx/interface/traits/editor_{}.tga",d.id);
+  if !names.insert(name.to_ascii_lowercase())||fs::symlink_metadata(source.join(&path)).is_ok()||files.keys().chain(country_files.keys()).any(|p|p.eq_ignore_ascii_case(&path))||output.contains_key(&path){return Err("Unit trait texture or sprite collision".into());}
+  gfx.push_str(&format!(" spriteType = {{\n  name = \"{name}\"\n  texturefile = \"{path}\"\n  legacy_lazy_load = no\n }}\n"));output.insert(path,bytes.clone());
+ }
+ if names.is_empty(){return Ok(());}
+ let interface=source.join("interface");let canonical=fs::canonicalize(&interface).map_err(|e|e.to_string())?;
+ if !canonical.starts_with(source)||fs::symlink_metadata(&interface).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid interface source".into());}
+ scan_icon_sprite_collisions(&canonical,source,&names,&mut 0,0)?;
+ for (path,bytes) in files.iter().chain(country_files.iter()){if path.to_ascii_lowercase().ends_with(".gfx"){let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated GFX")?;if raw.split(|c:char|!c.is_ascii_alphanumeric()&&c!='_').any(|token|names.contains(&token.to_ascii_lowercase())){return Err("Generated unit trait sprite collision".into());}}}
+ gfx.push_str("}\n");let path="interface/zz_editor_unit_trait_icons.gfx";
+ if fs::symlink_metadata(source.join(path)).is_ok()||files.keys().chain(country_files.keys()).any(|p|p.eq_ignore_ascii_case(path)){return Err("Unit trait GFX output collision".into());}
+ output.insert(path.into(),gfx.into_bytes());files.extend(output);Ok(())
+}
+
 fn prepare_unit_traits(source:&Path,drafts:&[UnitTraitDraft],country_files:&BTreeMap<String,Vec<u8>>,files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}if drafts.len()>200{return Err("Too many unit traits".into());}
  if drafts.iter().any(|d|d.unlock.is_some()||d.growth.is_some()){let catalog=unit_trait_catalog(source,None)?;validate_unit_growth(&catalog,drafts)?;validate_unit_unlocks(&catalog,drafts)?;}
@@ -1069,6 +1088,7 @@ fn prepare_unit_traits(source:&Path,drafts:&[UnitTraitDraft],country_files:&BTre
  for(path,bytes)in country_files.iter().chain(files.iter()){if path.ends_with(".yml"){let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated localisation")?;for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){if keys.contains(&key.trim_end().to_ascii_lowercase()){return Err("Generated unit trait localisation collision".into());}}}}}
  let folder=source.join("localisation");let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;if !canonical.starts_with(source)||fs::symlink_metadata(&folder).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid localisation root".into());}faction_loc_collision_scan(source,&canonical,&keys,&mut 0,&mut 0,0)?;
  for(path,bytes)in [("common/unit_leader/zz_editor_unit_traits.txt",script.into_bytes()),("localisation/english/editor_unit_traits_l_english.yml",loc.into_bytes())]{if fs::symlink_metadata(source.join(path)).is_ok()||country_files.keys().chain(files.keys()).any(|p|p.eq_ignore_ascii_case(path)){return Err("Unit trait output collision".into());}files.insert(path.into(),bytes);}
+ prepare_unit_trait_icons(source,drafts,country_files,files)?;
  Ok(())
 }
 
@@ -2048,16 +2068,29 @@ mod tests{
 
 
 
+
+ #[test]fn unit_trait_icon_native_output_and_collision(){
+  let root=std::env::temp_dir().join(format!("hoi4-unit-icon-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("interface")).unwrap();let root=fs::canonicalize(root).unwrap();
+  let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
+  let mut d=UnitTraitDraft{id:"custom_icon".into(),name:"Name".into(),description:"Desc".into(),types:vec!["land".into()],skills:vec![],factors:vec![],modifiers:vec![],unlock:None,growth:None,icon:Some(bytes.clone())};let empty=BTreeMap::new();let mut out=BTreeMap::new();
+  prepare_unit_trait_icons(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();
+  assert_eq!(out["gfx/interface/traits/editor_custom_icon.tga"],bytes);
+  assert!(String::from_utf8_lossy(&out["interface/zz_editor_unit_trait_icons.gfx"]).contains("GFX_trait_custom_icon"));
+  fs::write(root.join("interface/base.gfx"),"spriteTypes = { spriteType = { name = \"GFX_TRAIT_CUSTOM_ICON\" } }").unwrap();
+  assert!(prepare_unit_trait_icons(&root,std::slice::from_ref(&d),&empty,&mut BTreeMap::new()).is_err());d.icon=Some(vec![0]);assert!(prepare_unit_trait_icons(&root,&[d],&empty,&mut BTreeMap::new()).is_err());
+  fs::remove_dir_all(root).unwrap();
+ }
+
  #[test]fn unit_growth_native_scopes_and_refs(){
   let original=BTreeMap::from([("old".into(),vec!["land".into()])]);
-  let mut d=UnitTraitDraft{id:"new_growth".into(),name:"New".into(),description:"Desc".into(),types:vec!["land".into()],skills:vec![],factors:vec![],modifiers:vec![],unlock:None,growth:Some(UnitGrowth{allowed_traits:vec!["old".into()],prerequisite_traits:vec![],combat_xp:Some("desert".into()),min_units_exclusive:Some(23),xp_factors:vec![UnitXpFactor{id:"old".into(),value:"0.5".into()}],commander_weight:Some("2".into())})};
+  let mut d=UnitTraitDraft{id:"new_growth".into(),name:"New".into(),description:"Desc".into(),types:vec!["land".into()],skills:vec![],factors:vec![],modifiers:vec![],unlock:None,growth:Some(UnitGrowth{allowed_traits:vec!["old".into()],prerequisite_traits:vec![],combat_xp:Some("desert".into()),min_units_exclusive:Some(23),xp_factors:vec![UnitXpFactor{id:"old".into(),value:"0.5".into()}],commander_weight:Some("2".into())}),icon:None};
   validate_unit_growth(&original,std::slice::from_ref(&d)).unwrap();
   let raw=unit_growth_text(&d);assert!(raw.contains("has_trait = old"));assert!(raw.contains("is_fighting_in_terrain = desert"));assert!(raw.contains("num_units > 23"));assert!(raw.contains("old = 0.5"));
   d.types=vec!["navy".into()];assert!(validate_unit_growth(&original,&[d]).is_err());
  }
 
  #[test]fn unit_unlock_graph_and_exclusions(){
-  let build=|id:&str,parents:Vec<UnitParentGroup>,exclusive:Vec<String>|UnitTraitDraft{id:id.into(),name:"Name".into(),description:"Desc".into(),types:vec!["land".into()],skills:vec![],factors:vec![],modifiers:vec![],unlock:Some(UnitUnlock{cost:1000,row:1,column:None,parents,exclusive}),growth:None};
+  let build=|id:&str,parents:Vec<UnitParentGroup>,exclusive:Vec<String>|UnitTraitDraft{id:id.into(),name:"Name".into(),description:"Desc".into(),types:vec!["land".into()],skills:vec![],factors:vec![],modifiers:vec![],unlock:Some(UnitUnlock{cost:1000,row:1,column:None,parents,exclusive}),growth:None,icon:None};
   let group=|id:&str|UnitParentGroup{traits:vec![id.into()],needed:1};
   let originals=BTreeMap::from([("old".into(),vec!["land".into()])]);
   let mut rows=vec![build("new_a",vec![group("old")],vec!["new_b".into()]),build("new_b",vec![],vec![])];
@@ -2087,7 +2120,7 @@ mod tests{
   let root=fs::canonicalize(root).unwrap();
   fs::write(root.join("common/unit_leader/base.txt"),"leader_traits = { old = { type = land } }").unwrap();
   fs::write(root.join("common/country_leader/base.txt"),"leader_traits = { political = {} }").unwrap();
-  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![],modifiers:vec![],unlock:None,growth:None};
+  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![],modifiers:vec![],unlock:None,growth:None,icon:None};
   let empty=BTreeMap::new();let mut out=BTreeMap::new();
   prepare_unit_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();
   let catalog=unit_trait_catalog(&root,out.get("common/unit_leader/zz_editor_unit_traits.txt")).unwrap();
@@ -2098,7 +2131,7 @@ mod tests{
 
  #[test]fn generated_country_trait_validates_and_exports(){
  let root=std::env::temp_dir().join(format!("hoi4-country-traits-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));for p in ["common/country_leader","localisation/english"]{fs::create_dir_all(root.join(p)).unwrap();}fs::write(root.join("common/country_leader/base.txt"),"leader_traits={original={random=no}}").unwrap();let root=fs::canonicalize(root).unwrap();
- let mut d=CountryTraitDraft{id:"custom_trait".into(),name:"Custom Trait".into(),description:"Description".into(),modifiers:vec![IdeologyModifier{key:"stability_factor".into(),value:"-0.1".into()}]};let empty=BTreeMap::new();let mut out=BTreeMap::new();prepare_country_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();assert!(String::from_utf8_lossy(&out["common/country_leader/zz_editor_country_traits.txt"]).contains("stability_factor = -0.1"));d.id="original".into();assert!(prepare_country_traits(&root,&[d],&empty,&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+ let mut d=CountryTraitDraft{id:"custom_trait".into(),name:"Custom Trait".into(),description:"Description".into(),modifiers:vec![IdeologyModifier{key:"stability_factor".into(),value:"-0.1".into()}],sprite:None};let empty=BTreeMap::new();let mut out=BTreeMap::new();prepare_country_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();assert!(String::from_utf8_lossy(&out["common/country_leader/zz_editor_country_traits.txt"]).contains("stability_factor = -0.1"));d.id="original".into();assert!(prepare_country_traits(&root,&[d],&empty,&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn advisor_roles_validate_slot_ledger_and_traits(){
   let traits=HashSet::from(["test_trait".to_owned()]);let mut a=AdvisorDraft{slot:"high_command".into(),ledger:Some("army".into()),cost:Some(100),can_be_fired:Some(false),traits:vec!["test_trait".into()]};let raw=advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).unwrap();assert!(raw.contains("idea_token = EDITOR_ADV_AAA_new_high_command"));assert!(raw.contains("can_be_fired = no"));a.ledger=None;assert!(advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).is_err());a.slot="political_advisor".into();a.traits=vec!["unknown".into()];assert!(advisor_role_text("AAA_new",&[a],&traits).is_err());

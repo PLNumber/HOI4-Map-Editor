@@ -85,3 +85,15 @@ test('manual assignable trait defaults to disabled combat XP and prerequisite cy
  assert.throws(()=>validateUnitTraits(original,[a,b]));assert.match(unitTraitScript([{...d,unlock:unlock()}],original),/gain_xp = \{ always = no \}/);
  assert.throws(()=>validateUnitTraits(original,[{...a,growth:{...a.growth,commanderWeight:'1'}}, {...b,growth:undefined}]));
 });
+
+test('unit icons validate native TGA and use trait identity without changing script fields',async()=>{
+ const {unitTraitIconGfx,traitIconPath}=await import('../src/unit-trait-icons.ts');
+ const bytes=new Array(18+64*64*4).fill(0);bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
+ const draft={...d,icon:bytes};validateUnitTraits(original,[draft]);assert.equal(unitTraitScript([draft],original),unitTraitScript([d],original));assert.match(unitTraitIconGfx([draft]),/GFX_trait_custom_land/);assert.equal(traitIconPath(d.id),'gfx/interface/traits/editor_custom_land.tga');
+ const staged=stageUnitTrait(original,[],d.id,draft);assert.notEqual(staged[0].icon,bytes);assert.throws(()=>validateUnitTraits(original,[{...draft,icon:bytes.slice(0,-1)}]));assert.throws(()=>unitTraitIconGfx([draft,draft]));
+});
+test('country trait selects a native numeric strip frame rather than individual sprite',async()=>{
+ const {countryTraitScript,validateCountryTraits}=await import('../src/country-trait-create.ts');
+ const draft={id:'custom_political',name:'Name',description:'Desc',modifiers:[{key:'political_power_factor',value:'0.1'}],sprite:18};
+ assert.match(countryTraitScript([draft]),/sprite = 18/);for(const sprite of [0,19,1.5,'1'])assert.throws(()=>validateCountryTraits([], [{...draft,sprite}]));
+});

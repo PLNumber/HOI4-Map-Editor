@@ -1,3 +1,4 @@
+import {validateTraitIcon} from './unit-trait-icons.ts';
 import {cloneUnitGrowth,validateUnitGrowth,unitGrowthText,type UnitTraitGrowth} from './unit-trait-growth.ts';
 import {cloneUnitUnlock,validateUnitUnlocks,unitUnlockText,unitExclusions,type UnitTraitUnlock} from './unit-trait-unlock.ts';
 import {validateUnitModifiers,unitModifierText,type UnitModifier} from './unit-trait-modifiers.ts';
@@ -12,7 +13,7 @@ export const UNIT_TRAIT_KINDS=['personality_trait','assignable_trait','basic_ter
 export const UNIT_TRAIT_SKILLS=['attack_skill','defense_skill','planning_skill','logistics_skill','maneuvering_skill','coordination_skill'] as const;
 export type UnitTraitSkill=typeof UNIT_TRAIT_SKILLS[number];
 export type UnitTraitRecord={id:string;path:string;types:UnitTraitType[]|null;kind:string|null;origin:'source'|'draft';exclusive?:string[]};
-export type UnitTraitDraft={id:string;name:string;description:string;types:UnitTraitType[];skills:{key:UnitTraitSkill;value:number}[];factors:{key:UnitTraitSkill;value:string}[];modifiers?:UnitModifier[];unlock?:UnitTraitUnlock;growth?:UnitTraitGrowth};
+export type UnitTraitDraft={id:string;name:string;description:string;types:UnitTraitType[];skills:{key:UnitTraitSkill;value:number}[];factors:{key:UnitTraitSkill;value:string}[];modifiers?:UnitModifier[];unlock?:UnitTraitUnlock;growth?:UnitTraitGrowth;icon?:number[]};
 export const UNIT_TRAIT_PATH='common/unit_leader/zz_editor_unit_traits.txt';
 export const UNIT_TRAIT_LOC_PATH='localisation/english/editor_unit_traits_l_english.yml';
 const sourceId=(id:string)=>/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id);
@@ -50,6 +51,7 @@ export function validateUnitTraits(originals:readonly UnitTraitRecord[],drafts:r
  for(const d of drafts){
   const id=d.id.toLowerCase();
   if(!/^[a-z][a-z0-9_]{0,63}$/.test(d.id)||used.has(id)||used.has(id+'_desc')||!validCreationName(d.name)||!validCreationName(d.description)||!validTypes(d.types)||d.types.some((t:UnitTraitType)=>t==='operative'||t==='all')||!Array.isArray(d.skills)||!Array.isArray(d.factors)||d.skills.length+d.factors.length+(d.modifiers?.length??0)+(d.growth?.xpFactors.length??0)===0||d.skills.length>6||d.factors.length>6)throw Error('Invalid or conflicting unit trait');
+  if(d.icon!==undefined)validateTraitIcon(d.id,d.icon);
   validateUnitModifiers(d.types,d.modifiers??[]);
   used.add(id);used.add(id+'_desc');
   const flat=new Set<string>(),factor=new Set<string>();
@@ -72,7 +74,7 @@ export function validateUnitTraitRefs(refs:readonly string[],role:MilitaryRole,c
 export function stageUnitTrait(originals:readonly UnitTraitRecord[],before:readonly UnitTraitDraft[],id:string,draft:UnitTraitDraft|null,reservedLocalisationKeys:readonly string[]=[]):UnitTraitDraft[]{
  if(draft&&draft.id!==id)throw Error('Unit trait ID cannot be changed');
  const next=before.filter(d=>d.id!==id);
- if(draft)next.push({...draft,types:[...draft.types],skills:draft.skills.map(s=>({...s})),factors:draft.factors.map(s=>({...s})),modifiers:draft.modifiers?.map(s=>({...s})),unlock:cloneUnitUnlock(draft.unlock),growth:cloneUnitGrowth(draft.growth)});
+ if(draft)next.push({...draft,types:[...draft.types],skills:draft.skills.map(s=>({...s})),factors:draft.factors.map(s=>({...s})),modifiers:draft.modifiers?.map(s=>({...s})),unlock:cloneUnitUnlock(draft.unlock),growth:cloneUnitGrowth(draft.growth),icon:draft.icon?.slice()});
  validateUnitTraits(originals,next,reservedLocalisationKeys);return next;
 }
 export function unitTraitScript(drafts:readonly UnitTraitDraft[],originals:readonly UnitTraitRecord[]=[]):string{
