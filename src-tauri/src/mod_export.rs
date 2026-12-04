@@ -515,6 +515,27 @@ fn prepare_ideology_drafts(source:&Path,drafts:&[IdeologyDraft])->Result<(HashSe
  }
  Ok((groups,files))
 }
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct IdeologyColorEdit{path:String,original:String,group:String,type_id:Option<String>,color:String}
+fn patch_ideology_color(raw:&str,e:&IdeologyColorEdit)->Result<String,String>{
+ if !political_identifier(&e.group)||e.type_id.as_ref().is_some_and(|id|!political_identifier(id)){return Err("Invalid ideology identity".into());}
+ let bytes=e.color.as_bytes();if bytes.len()!=7||bytes[0]!=b'#'||!bytes[1..].iter().all(|b|b.is_ascii_digit()||matches!(*b,b'a'..=b'f')){return Err("Invalid RGB hex".into());}
+ let(a,b)=direct_plain_block(raw,"ideologies")?.ok_or("Missing ideology root")?;
+ let(c,d)=direct_plain_block(&raw[a..b],&e.group)?.ok_or("Missing ideology group")?;let(mut start,mut end)=(a+c,a+d);
+ if let Some(id)=&e.type_id{let(c,d)=direct_plain_block(&raw[start..end],"types")?.ok_or("Missing ideology types")?;let base=start+c;let(c,d)=direct_plain_block(&raw[base..start+d],id)?.ok_or("Missing ideology type")?;start=base+c;end=base+d;}
+ let(c,d)=direct_plain_block(&raw[start..end],"color")?.ok_or("Existing plain RGB color required")?;let base=start+c;let body=&raw[base..start+d];let spans=crate::province_create::spans(body)?;if spans.len()!=3{return Err("Expected three RGB channels".into());}
+ let mut next=raw.to_owned();for i in (0..3).rev(){let(a,b)=spans[i];let old=&body[a..b];if old.is_empty()||old.len()>3||!old.bytes().all(|x|x.is_ascii_digit()){return Err("Invalid RGB channel".into());}let n=old.parse::<u8>().map_err(|_|"Invalid RGB channel")?;let value=u8::from_str_radix(&e.color[1+i*2..3+i*2],16).map_err(|_|"Invalid RGB hex")?;if n!=value{next.replace_range(base+a..base+b,&value.to_string());}}Ok(next)
+}
+fn prepare_ideology_colors(source:&Path,edits:&[IdeologyColorEdit])->Result<BTreeMap<String,Vec<u8>>,String>{
+ let mut out:BTreeMap<String,String>=BTreeMap::new();if edits.is_empty(){return Ok(BTreeMap::new());}if edits.len()>2000{return Err("Too many ideology color edits".into());}
+ let originals=flat_country_texts(source,"common/ideologies")?;let groups=ideology_groups(source)?;let mut seen=HashSet::new();let mut total=0usize;
+ for e in edits{total=total.saturating_add(e.original.len());if total>80*1024*1024||!groups.contains(&e.group)||groups.iter().filter(|g|g.eq_ignore_ascii_case(&e.group)).count()!=1||!seen.insert((e.group.clone(),e.type_id.clone())){return Err("Invalid or ambiguous ideology color edit".into());}
+  let name=e.path.strip_prefix("common/ideologies/").ok_or("Invalid ideology path")?;let original=originals.get(name).ok_or("Missing ideology source")?;if original!=&e.original{return Err("Ideology source changed since loading".into());}
+  let current=out.get(&e.path).unwrap_or(original);let next=patch_ideology_color(current,e)?;if next==*current{return Err("Unchanged ideology color".into());}out.insert(e.path.clone(),next);
+ }
+ Ok(out.into_iter().map(|(p,s)|(p,s.into_bytes())).collect())
+}
 fn election_date_valid(value:&str)->bool{
  let s=if value.starts_with('"'){match value.strip_prefix('"').and_then(|s|s.strip_suffix('"')){Some(s)=>s,None=>return false}}else{value};
  let fields:Vec<&str>=s.split('.').collect();
@@ -1136,8 +1157,8 @@ pub async fn export_new_country(request:NewCountryRequest)->Result<String,String
   })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
  }).await.map_err(|e|format!("Country export task failed: {e}"))?
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -1178,7 +1199,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   for d in &country_flags{if verified.insert(d.tag.clone()){let mut count=0;for raw in tags.values(){if country_scalar_span(raw,&d.tag)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous flag country tag".into());}}}
  }
  let ideologies=ideology_drafts.as_deref().unwrap_or(&[]);
- let ideology_files=if ideologies.is_empty(){BTreeMap::new()}else{prepare_ideology_drafts(&source,ideologies)?.1};
+ let mut ideology_files=if ideologies.is_empty(){BTreeMap::new()}else{prepare_ideology_drafts(&source,ideologies)?.1};
+ for (path,bytes) in prepare_ideology_colors(&source,ideology_color_edits.as_deref().unwrap_or(&[]))?{if ideology_files.insert(path,bytes).is_some(){return Err("Ideology output collision".into());}}
  let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),ideologies,&changes,&country_changes)?;
  validate_new_state_country_refs(&source,new_country.as_deref().unwrap_or(&[]),&changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
@@ -1266,8 +1288,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -1297,7 +1319,7 @@ mod tests{
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=2",2)]).is_err());
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=3 # keep\n2000.1.1={capital=1}",3)]).is_err());
   let modified="capital=2 # keep\n2000.1.1={capital=1}";
-  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None).unwrap());
+  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None).unwrap());
   let slug=package.file_name().unwrap().to_str().unwrap();
   assert_eq!(fs::read_to_string(package.join(slug).join("history/countries/AAA.txt")).unwrap(),modified);
   assert_eq!(fs::read_to_string(&file).unwrap(),raw);
@@ -1443,6 +1465,13 @@ mod tests{
   let no_core=new_country_state(raw,12,"AAA","XYZ",true,false,false).unwrap();assert!(no_core.contains("owner=XYZ"));assert!(!no_core.contains("add_core_of = XYZ"));
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
  }
+ #[test]fn existing_ideology_color_preserves_source(){
+  let raw="\u{feff}ideologies={custom={color={1 # keep\r\n 2 3} types={type_a={color={4 5 6} rules={x=yes}} type_b={}}} other={color={7 8 9}}}";
+  let mut e=IdeologyColorEdit{path:"common/ideologies/base.txt".into(),original:raw.into(),group:"custom".into(),type_id:None,color:"#ff0203".into()};
+  assert_eq!(patch_ideology_color(raw,&e).unwrap(),raw.replace("1 # keep","255 # keep"));
+  e.type_id=Some("type_a".into());e.color="#040506".into();assert_eq!(patch_ideology_color(raw,&e).unwrap(),raw);
+  e.color="#102030".into();assert_eq!(patch_ideology_color(raw,&e).unwrap(),raw.replace("4 5 6","16 32 48"));e.type_id=Some("type_b".into());assert!(patch_ideology_color(raw,&e).is_err());
+ }
  #[test]fn new_ideology_ids_and_native_files(){
   let root=std::env::temp_dir().join(format!("hoi4-ideology-test-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("common/ideologies")).unwrap();fs::write(root.join("common/ideologies/base.txt"),"ideologies={old_group={types={old_type={}}}}").unwrap();
   // Match the canonical source root used by both native export entry points (Windows verbatim paths).
@@ -1558,7 +1587,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }
