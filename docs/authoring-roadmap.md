@@ -174,3 +174,6 @@ See [country authoring system research](research/08-country-authoring-system.md)
 
 ## I10-1a — ordinary TAG policy and registration classification
 Evidence in R08 follow-up. Numeric ordinary new identities now supported under conservative letter-leading policy; D00–D99 reserved, explicit dynamic/unresolved source entries read-only in browser. Existing bounded native create/rename validation retained. Tests authored, CI pending. Next I10-1b research independent culture catalogs and optional template, then implement blank country. No engine compatibility claim.
+
+## I10-1b — independent country creation
+R08 culture evidence; separate independent creation with two observed graphical culture fields, no template grants/assets, native revalidation; template mode retained. Mandatory initial territory and single staged country remain. Tests authored, CI pending. Next I10-2 research and decouple capital, ownership and core semantics. No engine compatibility claim.

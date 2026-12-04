@@ -74,6 +74,13 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const creationLegend=document.createElement('legend');creationLegend.textContent=options.label('Create country (session draft)');
  const creationForm=document.createElement('form');const creationNote=document.createElement('p');creationNote.setAttribute('role','status');
  function creationInput(text:string,type:string){const label=document.createElement('label');label.style.display='block';label.textContent=options.label(text)+' ';const input=document.createElement('input');input.type=type;input.required=true;label.append(input);creationForm.append(label);return input;}
+ const blankButton=document.createElement('button');blankButton.type='button';blankButton.textContent=options.label('Create independent country');blankButton.disabled=true;
+ const blankCultures=document.createElement('fieldset');blankCultures.hidden=true;
+ const blankLegend=document.createElement('legend');blankLegend.textContent=options.label('Choose observed graphical cultures');
+ const blank3=document.createElement('select'),blank2=document.createElement('select');blank3.required=blank2.required=true;
+ const blankLabel3=document.createElement('label'),blankLabel2=document.createElement('label');blankLabel3.textContent=options.label('3D graphical culture')+' ';blankLabel2.textContent=options.label('2D graphical culture')+' ';blankLabel3.append(blank3);blankLabel2.append(blank2);
+ const blankNote=document.createElement('p');blankNote.setAttribute('role','status');blankCultures.append(blankLegend,blankLabel3,blankLabel2,blankNote);creationForm.append(blankCultures);
+ blank3.disabled=blank2.disabled=true;
  const newTag=creationInput('New country tag','text');newTag.maxLength=3;newTag.title=options.label('New tag policy: three uppercase letters/digits, first a letter, D00–D99 reserved');
  const newName=creationInput('Country name','text');newName.maxLength=100;
  const newAdjective=creationInput('Country adjective','text');newAdjective.maxLength=100;
@@ -135,8 +142,32 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  });
  const creationWarning=document.createElement('p');creationWarning.textContent=options.label('One new country per session. Transfer up to 100 original states including the capital; cores are added. Existing capitals and independently edited states are excluded. Placeholder flags and English names are generated. Reconfigure here or undo to unlock the reserved states.');
  const createButton=document.createElement('button');createButton.type='submit';createButton.textContent=options.label('Create country');const removeDraftButton=document.createElement('button');removeDraftButton.type='button';removeDraftButton.textContent=options.label('Remove new country draft');removeDraftButton.hidden=true;creationForm.append(creationWarning,createButton,removeDraftButton,creationNote);creation.append(creationLegend,creationForm);
- let creationTemplate:CountryEntry|undefined,creationBusy=false,editingCreation=false;
- function resetCreation(){removeDraftButton.hidden=true;creation.hidden=true;creationTemplate=undefined;editingCreation=false;templateHistory=undefined;cloneAssetRequest++;populateCloneIdeas([],[]);populateCloneCharacters([],[]);populateCloneOob('','',null);populateCloneFlags([],'');loadCloneAssets.disabled=false;cloneAssetNote.textContent='';inheritSettings.disabled=true;inheritTech.checked=false;inheritTech.disabled=true;inheritReport.textContent='';newTag.readOnly=false;createButton.textContent=options.label('Create country');if(!creationBusy)creationNote.textContent='';}
+ let creationTemplate:CountryEntry|undefined,creationBusy=false,editingCreation=false,blankCreation=false;
+ function resetCreation(){blankCreation=false;blankCultures.hidden=true;blank3.disabled=blank2.disabled=true;blank3.replaceChildren();blank2.replaceChildren();blankNote.textContent='';removeDraftButton.hidden=true;creation.hidden=true;creationTemplate=undefined;editingCreation=false;templateHistory=undefined;cloneAssetRequest++;populateCloneIdeas([],[]);populateCloneCharacters([],[]);populateCloneOob('','',null);populateCloneFlags([],'');loadCloneAssets.disabled=false;cloneAssetNote.textContent='';inheritSettings.disabled=true;inheritTech.checked=false;inheritTech.disabled=true;inheritReport.textContent='';newTag.readOnly=false;createButton.textContent=options.label('Create country');if(!creationBusy)creationNote.textContent='';}
+ async function loadBlankCultures(saved?:CountryCreate['cultures']){
+  const request=++cloneAssetRequest;blankCultures.hidden=false;blank3.disabled=blank2.disabled=true;blank3.replaceChildren();blank2.replaceChildren();blankNote.textContent=options.label('Loading original country definitions…');loadCloneAssets.disabled=true;inheritSettings.disabled=true;inheritTech.disabled=true;
+  try{
+   const paths=options.paths().filter(p=>/^common\/countries\/[^/\\:\u0000]+\.txt$/i.test(p)&&p.toLowerCase()!==COLOR_PATH.toLowerCase());
+   if(!paths.length||paths.length>2000||new Set(paths.map(p=>p.toLowerCase())).size!==paths.length)throw Error('Ambiguous or oversized definition inventory');
+   const raws:string[]=[];
+   for(let i=0;i<paths.length;i+=12){const batch=await Promise.all(paths.slice(i,i+12).map(p=>options.readOriginal(p)));if(request!==cloneAssetRequest||!dialog.open||!blankCreation)return;raws.push(...batch);}
+   const observed=cultureCatalog(raws);
+   for(const [select,values,value] of [[blank3,observed.graphical_culture,saved?.graphicalCulture],[blank2,observed.graphical_culture_2d,saved?.graphicalCulture2d]] as const){
+    const empty=document.createElement('option');empty.value='';empty.textContent=options.label('Select graphical culture');select.append(empty);
+    for(const key of [...values].sort()){const o=document.createElement('option');o.value=key;o.textContent=key;select.append(o);}
+    select.value=value&&values.has(value)?value:'';select.disabled=false;
+   }
+   blankNote.textContent=options.label('Observed identifiers only; asset compatibility requires game validation.');
+  }catch(err){if(request===cloneAssetRequest&&blankCreation)blankNote.textContent=String(err);}
+ }
+ blankButton.addEventListener('click',()=>{
+  if(!catalogComplete||!options.canCreate()||creationBusy)return;
+  selection++;resetEdit();list.selectedIndex=-1;info.textContent='';source.textContent='';blankCreation=true;creation.hidden=false;createButton.disabled=false;
+  newTag.value=newName.value=newAdjective.value=newIdeology.value=newCapital.value=newStateIds.value='';newColor.value='#527ca0';
+  const settings=DEFAULT_COUNTRY_SETTINGS;newResearch.value=String(settings.researchSlots);newConvoys.value=String(settings.convoys);newStability.value=String(settings.stability);newWarSupport.value=String(settings.warSupport);newElections.checked=settings.elections;newFrequency.value=String(settings.electionFrequency);
+  const ids=options.territorySelected();if(ids.length){newCapital.value=String(ids[0]);newStateIds.value=ids.join(', ');}
+  void loadBlankCultures();
+ });
  removeDraftButton.addEventListener('click',()=>{
   const draft=options.createdCountryInput(),tag=creationTemplate?.tag;
   if(!editingCreation||creationBusy||!draft||!tag||draft.tag!==tag||!options.canReconfigure())return;
@@ -144,7 +175,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   try{options.removeCountryDraft(tag);entries=entries.filter(e=>e.tag!==tag);render();status.textContent=entries.length+' '+options.label('country records')+' · '+options.label('New country draft removed');}
   catch(err){creationNote.textContent=String(err);}
  });
- creationForm.addEventListener('submit',async ev=>{ev.preventDefault();if(!creationTemplate||creationBusy||!(editingCreation?options.canReconfigure():options.canCreate()))return;
+ creationForm.addEventListener('submit',async ev=>{ev.preventDefault();if((!creationTemplate&&!blankCreation)||creationBusy||!catalogComplete||!(editingCreation?options.canReconfigure():options.canCreate()))return;
   try{
    const capital=Number(newCapital.value),parts=newStateIds.value.trim()?newStateIds.value.split(',').map(s=>s.trim()):[];
    if(parts.some(s=>!/^\d+$/.test(s)))throw Error('Enter comma-separated state IDs');
@@ -152,7 +183,8 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    const settings=creationSettings();
    const existing=editingCreation?options.createdCountryInput():undefined;
    if(editingCreation&&!existing)throw Error('Stale new country');
-   const input:CountryCreate={tag:newTag.value.trim(),name:newName.value.trim(),adjective:newAdjective.value.trim(),color:newColor.value,capital,template:existing?.template??creationTemplate.tag,ideology:newIdeology.value.trim(),stateIds,settings,inheritTechnologies:inheritTech.checked,inheritIdeas:Array.from(inheritIdeas.selectedOptions,o=>o.value),cloneCharacters:Array.from(cloneCharacters.selectedOptions,o=>o.value)};
+   const input:CountryCreate={tag:newTag.value.trim(),name:newName.value.trim(),adjective:newAdjective.value.trim(),color:newColor.value,capital,template:blankCreation?'':(existing?.template??creationTemplate!.tag),ideology:newIdeology.value.trim(),stateIds,settings,inheritTechnologies:inheritTech.checked,inheritIdeas:Array.from(inheritIdeas.selectedOptions,o=>o.value),cloneCharacters:Array.from(cloneCharacters.selectedOptions,o=>o.value)};
+   if(blankCreation){if(blank3.disabled||blank2.disabled||!blank3.value||!blank2.value)throw Error('Choose both observed graphical cultures');input.cultures={graphicalCulture:blank3.value,graphicalCulture2d:blank2.value};}
    if(cloneOob.value)input.cloneLandOob={stem:cloneOob.value,destination:deployOob.checked?Number(deployProvince.value):null};
    const selectionAtSubmit=cloneAssetRequest,flagStem=inheritFlag.value;
    creationBusy=true;createButton.disabled=true;loadCloneAssets.disabled=true;creationNote.textContent=options.label('Validating country creation…');
@@ -165,7 +197,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    if(existing&&created&&existing.tag!==created.tag)entries=entries.filter(e=>e.tag!==existing.tag);
    if(dialog.open&&created&&!entries.some(e=>e.tag===created.tag)){entries.push(created);entries.sort((a,b)=>a.tag.localeCompare(b.tag));search.value='';render();list.value=String(entries.indexOf(created));status.textContent=entries.length+' '+options.label('country records')+' · '+options.label('Country created in session');void show();}
    else if(dialog.open){creationNote.textContent=options.label('Country updated in session');render();if(created){const index=entries.findIndex(e=>e.tag===created.tag);if(index>=0){list.value=String(index);void show();}}}
-  }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;loadCloneAssets.disabled=false;createButton.disabled=editingCreation?!options.canReconfigure():!options.canCreate();}
+  }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;loadCloneAssets.disabled=blankCreation;createButton.disabled=editingCreation?!options.canReconfigure():!options.canCreate();}
  });
  const dependencies=document.createElement('fieldset');dependencies.hidden=true;
  const dependencyLegend=document.createElement('legend');dependencyLegend.textContent=options.label('Country reference audit');
@@ -261,7 +293,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
  const flags=countryFlagPanel({list:options.listFlags,read:options.readFlags,draft:options.flagDraft,apply:options.applyFlag,restore:options.restoreFlag,editable:()=>catalogComplete&&options.editable()});
  const territory=countryTerritoryPanel({rows:options.territoryRows,selected:options.territorySelected,setSelected:options.setTerritorySelected,apply:options.applyTerritory,editable:()=>catalogComplete&&options.editable(),label:options.label});
- dialog.append(heading,status,search,list,info,territory.root,creation,edit,politicsForm,refsForm,colorForm,nameForm,cultureForm,flags.root,dependencies,source,close);document.body.append(dialog);
+ dialog.append(heading,status,blankButton,search,list,info,territory.root,creation,edit,politicsForm,refsForm,colorForm,nameForm,cultureForm,flags.root,dependencies,source,close);document.body.append(dialog);
  let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
  let selected:{entry:CountryEntry;raw:string}|undefined;
  let selectedColor:{entry:CountryEntry;raw:string}|undefined;
@@ -367,7 +399,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  }
  refAdd.addEventListener('click',()=>applyRef(true));refRemove.addEventListener('click',()=>applyRef(false));
  function resetEdit(){resetDependencies();resetCreation();resetRefs();resetPolitics();territory.reset();flags.reset();resetCulture();resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
- function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.registration==='normal'?'':' · '+options.label(e.registration==='dynamic'?'Dynamic tag (read-only)':'Unresolved tag registration'))+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();}
+ function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.registration==='normal'?'':' · '+options.label(e.registration==='dynamic'?'Dynamic tag (read-only)':'Unresolved tag registration'))+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();blankButton.disabled=!catalogComplete||!options.canCreate()||creationBusy;}
  async function show(){resetEdit();const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
   const colorPromise=options.paths().includes(COLOR_PATH)?options.read(COLOR_PATH).catch(()=>null):Promise.resolve(null);
   const sections=await Promise.all([e.definition,e.history].filter((p):p is string=>p!==null).map(async path=>{try{const raw=await options.read(path);const keys=path===e.history?['capital']:['graphical_culture','graphical_culture_2d'];const summary=keys.map(k=>{const field=countryScalar(raw,k);return k+': '+(field.issue??field.value??'—');});return {path,summary,raw,preview:path+'\n'+raw.slice(0,120000)+(raw.length>120000?'\n[Preview truncated]':'')};}catch(err){return {path,summary:[],raw:null,preview:path+'\n'+String(err)};}}));
@@ -380,7 +412,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(/^[A-Z0-9]{3}$/.test(e.tag)){dependencyTag=e.tag;dependencies.hidden=false;dependencyScan.disabled=dependencyBusy;renameButton.disabled=dependencyBusy;syncNativeRename();}
   if(options.createdCountry()?.tag===e.tag){
    const draft=options.createdCountryInput();info.textContent+='\n'+options.label('New country draft. Reconfigure below, or use the main Export or Undo controls.');
-   if(draft&&options.canReconfigure()){removeDraftButton.hidden=false;editingCreation=true;creationTemplate=e;creation.hidden=false;newTag.value=draft.tag;newTag.readOnly=false;newName.value=draft.name;newAdjective.value=draft.adjective;newColor.value=draft.color;newCapital.value=String(draft.capital);newStateIds.value=(draft.stateIds??[draft.capital]).join(', ');newIdeology.value=draft.ideology;inheritTech.disabled=false;inheritTech.checked=draft.inheritTechnologies===true;populateCloneIdeas(draft.inheritIdeas??[],draft.inheritIdeas??[]);populateCloneCharacters(draft.cloneCharacters??[],draft.cloneCharacters??[]);populateCloneFlags([],draft.flagTemplate?.stem??'');populateCloneOob(draft.template,draft.cloneLandOob?.stem??'',draft.cloneLandOob?.destination??null);const settings=draft.settings??DEFAULT_COUNTRY_SETTINGS;newResearch.value=String(settings.researchSlots);newConvoys.value=String(settings.convoys);newStability.value=String(settings.stability);newWarSupport.value=String(settings.warSupport);newElections.checked=settings.elections;newFrequency.value=String(settings.electionFrequency);createButton.textContent=options.label('Update new country');createButton.disabled=creationBusy;}
+   if(draft&&options.canReconfigure()){removeDraftButton.hidden=false;editingCreation=true;creationTemplate=e;creation.hidden=false;newTag.value=draft.tag;newTag.readOnly=false;newName.value=draft.name;newAdjective.value=draft.adjective;newColor.value=draft.color;newCapital.value=String(draft.capital);newStateIds.value=(draft.stateIds??[draft.capital]).join(', ');newIdeology.value=draft.ideology;inheritTech.disabled=false;inheritTech.checked=draft.inheritTechnologies===true;populateCloneIdeas(draft.inheritIdeas??[],draft.inheritIdeas??[]);populateCloneCharacters(draft.cloneCharacters??[],draft.cloneCharacters??[]);populateCloneFlags([],draft.flagTemplate?.stem??'');populateCloneOob(draft.template,draft.cloneLandOob?.stem??'',draft.cloneLandOob?.destination??null);const settings=draft.settings??DEFAULT_COUNTRY_SETTINGS;newResearch.value=String(settings.researchSlots);newConvoys.value=String(settings.convoys);newStability.value=String(settings.stability);newWarSupport.value=String(settings.warSupport);newElections.checked=settings.elections;newFrequency.value=String(settings.electionFrequency);createButton.textContent=options.label('Update new country');createButton.disabled=creationBusy;blankCreation=draft.template==='';if(blankCreation)void loadBlankCultures(draft.cultures);}
    return;
   }
   if(catalogComplete&&options.editable()&&!e.issues.length){const available=NAME_LANGUAGES.filter(l=>options.paths().some(p=>countryNameLanguage(p)===l));if(available.length){nameEntry=e;nameLanguage.replaceChildren();for(const l of available){const o=document.createElement('option');o.value=l;o.textContent=l;nameLanguage.append(o);}nameForm.hidden=false;void loadNames();}}

@@ -1,7 +1,8 @@
 import {validNewCountryTag} from './country-tag-policy.ts';
 export type CountrySettings={researchSlots:number;convoys:number;stability:number;warSupport:number;elections:boolean;electionFrequency:number};
 export const DEFAULT_COUNTRY_SETTINGS:CountrySettings={researchSlots:2,convoys:0,stability:0.5,warSupport:0.5,elections:false,electionFrequency:48};
-export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
+export type CreationCultures={graphicalCulture:string;graphicalCulture2d:string};
+export type CountryCreate={tag:string;name:string;adjective:string;color:string;capital:number;template:string;cultures?:CreationCultures;ideology:string;stateIds?:number[];settings?:CountrySettings;inheritTechnologies?:boolean;inheritIdeas?:string[];flagTemplate?:CloneFlag;cloneCharacters?:string[];cloneLandOob?:LandOobClone};
 export type CreationState={id:number;owner:string|null;lossy:boolean};
 export const validCreationName=(s:string)=>s===s.trim()&&[...s].length>0&&[...s].length<=100&&!/["\\$\[\]§\u0000-\u001f\u007f-\u009f]/u.test(s);
 export function validateCountryCreate(input:CountryCreate,tags:readonly string[],state:CreationState|undefined):CountryCreate{
@@ -9,7 +10,8 @@ export function validateCountryCreate(input:CountryCreate,tags:readonly string[]
  if(!validCreationName(input.name)||!validCreationName(input.adjective))throw Error('Use plain nonempty name and adjective');
  if(!/^#[0-9a-fA-F]{6}$/.test(input.color))throw Error('Invalid RGB color');
  if(!Number.isSafeInteger(input.capital)||input.capital<=0||state?.id!==input.capital||state.lossy||!state.owner||!tags.includes(state.owner))throw Error('Choose an existing owned, lossless state');
- if(!/^[A-Z0-9]{3}$/.test(input.template)||!tags.includes(input.template)||!/^[A-Za-z0-9_]{1,128}$/.test(input.ideology))throw Error('Choose a resolved template and ideology identifier');
+ validateCreationCultures(input);
+ if(input.template!==''&&(!/^[A-Z0-9]{3}$/.test(input.template)||!tags.includes(input.template))||!/^[A-Za-z0-9_]{1,128}$/.test(input.ideology))throw Error('Choose a resolved template (if used) and ideology identifier');
  if(input.stateIds)validateTerritoryIds(input.capital,input.stateIds);
  if(input.settings)validateCountrySettings(input.settings);
  validateCloneOptions(input);
@@ -39,13 +41,13 @@ export function creationPaths(r:CountryCreateRequest){return {tagPath:'common/co
 export function validateCreationTexts(request:CountryCreateRequest,texts:unknown):CountryCreatePlan{
  if(!validNewCountryTag(request.tag)||!/^history\/states\/[^/\\:\u0000]+\.txt$/.test(request.stateSource)||!request.stateOriginal)throw Error('Invalid creation source');
  const transfers=creationTransfers(request);if(request.settings)validateCountrySettings(request.settings);
- validateCloneOptions(request);
+ validateCreationCultures(request);validateCloneOptions(request);
  const expected=[...Object.values(creationPaths(request)),...transfers.map(s=>s.stateSource),...(request.cloneCharacters?.length?[characterClonePath(request.tag)]:[]),...(request.cloneLandOob?[landOobClonePath(request.tag)]:[])];
  if(!texts||typeof texts!=='object'||Array.isArray(texts)||Object.keys(texts).length!==expected.length)throw Error('Incomplete country creation plan');
  const records=texts as Record<string,unknown>,copy:Record<string,string>={};
  for(const path of expected){const raw=records[path];if(!Object.prototype.hasOwnProperty.call(records,path)||typeof raw!=='string'||!raw.length||raw.length>16*1024*1024)throw Error('Invalid planned file: '+path);copy[path]=raw;}
  if(transfers.some(s=>copy[s.stateSource]===s.stateOriginal))throw Error('State transfer missing');
- return {request:{...request,...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.cloneCharacters?{cloneCharacters:[...request.cloneCharacters]}:{}),...(request.cloneLandOob?{cloneLandOob:{...request.cloneLandOob}}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
+ return {request:{...request,...(request.cultures?{cultures:{...request.cultures}}:{}),...(request.stateIds?{stateIds:[...request.stateIds]}:{}),...(request.additionalStates?{additionalStates:request.additionalStates.map(s=>({...s}))}:{}),...(request.settings?{settings:{...request.settings}}:{}),...(request.inheritIdeas?{inheritIdeas:[...request.inheritIdeas]}:{}),...(request.cloneCharacters?{cloneCharacters:[...request.cloneCharacters]}:{}),...(request.cloneLandOob?{cloneLandOob:{...request.cloneLandOob}}:{}),...(request.flagTemplate?{flagTemplate:{stem:request.flagTemplate.stem,original:request.flagTemplate.original.map(b=>b.slice())}}:{})},texts:copy};
 }
 export const TEMPLATE_SETTING_FIELDS={researchSlots:'set_research_slots',convoys:'set_convoys',stability:'set_stability',warSupport:'set_war_support',elections:'elections_allowed',electionFrequency:'election_frequency'} as const;
 export function inheritTemplateSettings(current:CountrySettings,values:Readonly<Record<string,string|null|undefined>>){
@@ -61,7 +63,15 @@ export function inheritTemplateSettings(current:CountrySettings,values:Readonly<
  return {settings,rulingParty,copied,skipped};
 }
 export type CloneFlag={stem:string;original:number[][]};
+export function validateCreationCultures(input:CountryCreate):void{
+ const c=input.cultures,identifier=(s:unknown)=>typeof s==='string'&&/^[A-Za-z0-9_.-]{1,128}$/.test(s);
+ if(input.template===''){
+  if(!c||!identifier(c.graphicalCulture)||!identifier(c.graphicalCulture2d))throw Error('Choose both observed graphical cultures for independent country creation');
+  if(input.inheritTechnologies||input.inheritIdeas?.length||input.cloneCharacters?.length||input.flagTemplate!==undefined||input.cloneLandOob!==undefined)throw Error('Independent countries cannot inherit template assets');
+ }else if(c!==undefined)throw Error('Explicit cultures require independent country creation');
+}
 export function validateCloneOptions(input:CountryCreate):void{
+ validateCreationCultures(input);
  if(input.inheritTechnologies!==undefined&&typeof input.inheritTechnologies!=='boolean')throw Error('Invalid technology inheritance option');
  if(input.inheritIdeas!==undefined&&(!Array.isArray(input.inheritIdeas)||input.inheritIdeas.length>200||new Set(input.inheritIdeas).size!==input.inheritIdeas.length||input.inheritIdeas.some(k=>typeof k!=='string'||!/^[A-Za-z0-9_.-]{1,128}$/.test(k))))throw Error('Invalid or duplicate idea selection');
  if(input.cloneCharacters!==undefined){

@@ -729,7 +729,10 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
 // Standalone, minimal new-country package. No source installation writes.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,#[serde(default)]cultures:Option<NewCountryCultures>,ideology:String,state_source:String,state_original:String,owner:String,#[serde(default)]additional_states:Vec<NewCountryTransfer>,#[serde(default)]state_ids:Vec<u32>,#[serde(default)]settings:Option<NewCountrySettings>,#[serde(default)]inherit_technologies:bool,#[serde(default)]inherit_ideas:Vec<String>,#[serde(default)]flag_template:Option<NewCountryFlagTemplate>,#[serde(default)]clone_characters:Vec<String>,#[serde(default)]clone_land_oob:Option<NewCountryLandOob>}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+struct NewCountryCultures{graphical_culture:String,graphical_culture2d:String}
 #[derive(Deserialize)]
 struct NewCountryLandOob{stem:String,destination:Option<u32>}
 #[derive(Deserialize)]
@@ -755,6 +758,25 @@ fn valid_new_country_settings(s:&NewCountrySettings)->bool{s.research_slots<=100
 fn new_country_tag_exists(raw:&str,tag:&str)->Result<bool,String>{
  let ts=crate::province_create::spans(raw)?;
  Ok(ts.iter().any(|&(a,b)|raw[a..b].trim_matches('"').eq_ignore_ascii_case(tag)))
+}
+fn explicit_country_cultures(defs:&BTreeMap<String,String>,choice:&NewCountryCultures)->Result<(String,String),String>{
+ for (field,value) in [("graphical_culture",&choice.graphical_culture),("graphical_culture_2d",&choice.graphical_culture2d)]{
+  if !culture_identifier(value)||!defs.iter().any(|(name,raw)|!name.eq_ignore_ascii_case("colors.txt")&&country_scalar_span(raw,field).ok().flatten().is_some_and(|(a,b)|&raw[a..b]==value.as_str())){
+   return Err(format!("Unknown observed culture: {field}"));
+  }
+ }
+ Ok((choice.graphical_culture.clone(),choice.graphical_culture2d.clone()))
+}
+#[cfg(test)]
+mod independent_culture_tests{
+ use super::*;
+ #[test] fn independent_fields_use_separate_observed_catalogs(){
+  let defs=BTreeMap::from([("A.txt".into(),"graphical_culture=three_a graphical_culture_2d=two_a".into()),("B.txt".into(),"graphical_culture=three_b graphical_culture_2d=two_b".into()),("colors.txt".into(),"graphical_culture=not_a_culture".into())]);
+  let mut choice=NewCountryCultures{graphical_culture:"three_a".into(),graphical_culture2d:"two_b".into()};
+  assert_eq!(explicit_country_cultures(&defs,&choice).unwrap(),("three_a".into(),"two_b".into()));
+  choice.graphical_culture="two_a".into();assert!(explicit_country_cultures(&defs,&choice).is_err());
+  choice.graphical_culture="not_a_culture".into();assert!(explicit_country_cultures(&defs,&choice).is_err());
+ }
 }
 fn template_cultures(source:&Path,tags:&BTreeMap<String,String>,tag:&str)->Result<(String,String),String>{
  let mut definition=None;
@@ -899,7 +921,7 @@ fn clone_selected_characters(source:&Path,template_history:&str,histories:&BTree
  out.push_str("}\n");Ok((out,grants))
 }
 fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<String,Vec<u8>>,String>{
- if !valid_new_country_tag(&r.tag)||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
+ if !valid_new_country_tag(&r.tag)||(!r.template.is_empty()&&!valid_country_tag(&r.template))||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
  let hex=r.color.strip_prefix('#').ok_or("Invalid RGB")?;
  if hex.len()!=6||!hex.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid RGB".into());}
  let rgb=[u8::from_str_radix(&hex[0..2],16).map_err(|_|"Invalid RGB")?,u8::from_str_radix(&hex[2..4],16).map_err(|_|"Invalid RGB")?,u8::from_str_radix(&hex[4..6],16).map_err(|_|"Invalid RGB")?];
@@ -915,7 +937,14 @@ fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<Strin
  if !valid_new_country_settings(settings){return Err("Invalid initial country settings".into());}
  let owners:HashSet<_>=transfers.iter().map(|s|s.3).collect();
  for owner in owners{let mut count=0;for raw in tags.values(){if country_scalar_span(raw,owner)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous former owner".into());}}
- let (culture,culture2d)=template_cultures(source,&tags,&r.template)?;
+ let (culture,culture2d)=if r.template.is_empty(){
+  if r.inherit_technologies||!r.inherit_ideas.is_empty()||!r.clone_characters.is_empty()||r.flag_template.is_some()||r.clone_land_oob.is_some(){return Err("Independent countries cannot inherit template assets".into());}
+  let choice=r.cultures.as_ref().ok_or("Choose both observed graphical cultures")?;
+  explicit_country_cultures(&flat_country_texts(source,"common/countries")?,choice)?
+ }else{
+  if r.cultures.is_some(){return Err("Explicit cultures require independent country creation".into());}
+  template_cultures(source,&tags,&r.template)?
+ };
  if !ideology_groups(source)?.contains(&r.ideology){return Err("Unknown or ambiguous ruling ideology".into());}
  // Conservatively reject any explicit capital reference to the transferred state, even in a conditional or date.
  for raw in histories.values(){let ts=crate::province_create::spans(raw)?;for group in ts.windows(3){if &raw[group[0].0..group[0].1]=="capital"&&&raw[group[1].0..group[1].1]=="="&&raw[group[2].0..group[2].1].parse::<u32>().is_ok_and(|id|territory.contains(&id)){return Err("State is an existing declared capital".into());}}}
