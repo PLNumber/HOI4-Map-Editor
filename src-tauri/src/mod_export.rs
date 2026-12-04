@@ -1026,8 +1026,7 @@ fn creation_texts(files:&BTreeMap<String,Vec<u8>>)->Result<BTreeMap<String,Strin
 pub async fn plan_new_country(request:NewCountryRequest)->Result<BTreeMap<String,String>,String>{
  tauri::async_runtime::spawn_blocking(move||{let(_,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;creation_texts(&prepare_new_country(&source,&request)?)}).await.map_err(|e|e.to_string())?
 }
-fn integrated_country_files(source:&Path,plan:Option<&NewCountryPlan>,changes:&[StateChange],capital_changes:&[CountryCapitalChange])->Result<BTreeMap<String,Vec<u8>>,String>{
- let Some(plan)=plan else{return Ok(BTreeMap::new());};
+fn integrated_single_country_files(source:&Path,plan:&NewCountryPlan,changes:&[StateChange],capital_changes:&[CountryCapitalChange])->Result<BTreeMap<String,Vec<u8>>,String>{
  let r=&plan.request;let mut files=prepare_new_country(source,r)?;
  if creation_texts(&files)?!=plan.texts{return Err("New country plan changed; undo and recreate".into());}
  let territory:HashSet<_>=creation_transfers(r)?.iter().map(|s|s.0).collect();
@@ -1042,6 +1041,21 @@ fn integrated_country_files(source:&Path,plan:Option<&NewCountryPlan>,changes:&[
   files.remove(path).ok_or("Missing transferred state")?;
  }
  Ok(files)
+}
+fn validate_country_batch(plans:&[NewCountryPlan])->Result<(),String>{
+ if plans.len()>100{return Err("Too many country drafts".into());}
+ let mut tags=HashSet::new();let mut paths=HashSet::new();let mut states=HashSet::new();
+ for plan in plans{let r=&plan.request;if !valid_new_country_tag(&r.tag)||!tags.insert(r.tag.to_ascii_lowercase()){return Err("Duplicate or invalid country draft tag".into());}
+  for p in plan.texts.keys(){if !paths.insert(p.to_ascii_lowercase()){return Err("Country draft file collision".into());}}
+  let (_,_,edits)=creation_political_edits(r)?;for (id,_,_,_) in edits{if !states.insert(id){return Err("Country drafts edit the same state".into());}}
+  for (id,_,_,_) in creation_transfers(r)?{if plans.iter().any(|other|other.request.tag!=r.tag&&other.request.capital==id){return Err("Cannot transfer another draft's declared capital".into());}}
+ }
+ Ok(())
+}
+fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],changes:&[StateChange],capital_changes:&[CountryCapitalChange])->Result<BTreeMap<String,Vec<u8>>,String>{
+ validate_country_batch(plans)?;let mut result=BTreeMap::new();let mut paths=HashSet::new();
+ for plan in plans{for (path,bytes) in integrated_single_country_files(source,plan,changes,capital_changes)?{if !paths.insert(path.to_ascii_lowercase()){return Err("Country draft output collision".into());}result.insert(path,bytes);}}
+ Ok(result)
 }
 #[tauri::command]
 pub async fn export_new_country(request:NewCountryRequest)->Result<String,String>{
@@ -1059,8 +1073,8 @@ pub async fn export_new_country(request:NewCountryRequest)->Result<String,String
   })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
  }).await.map_err(|e|format!("Country export task failed: {e}"))?
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<NewCountryPlan>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.is_none())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -1100,7 +1114,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
   let tags=flat_country_texts(&source,"common/country_tags")?;let mut verified=HashSet::new();
   for d in &country_flags{if verified.insert(d.tag.clone()){let mut count=0;for raw in tags.values(){if country_scalar_span(raw,&d.tag)?.is_some(){count+=1;}}if count!=1{return Err("Missing or ambiguous flag country tag".into());}}}
  }
- let new_country_files=integrated_country_files(&source,new_country.as_ref(),&changes,&country_changes)?;
+ let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),&changes,&country_changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
  let mut countries=country_capital_files(&source,&changes,&country_changes)?;
  merge_country_politics(&source,&country_politics,&mut countries)?;
@@ -1185,7 +1199,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<NewCountryPlan>)->Result<String,String>{
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>)->Result<String,String>{
  tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
@@ -1350,6 +1364,10 @@ mod tests{
   let core_only=new_country_state(raw,12,"AAA","XYZ",false,true,true).unwrap();assert!(core_only.contains("owner=AAA # keep"));assert!(core_only.contains("controller=AAA"));assert!(core_only.contains("add_core_of = XYZ"));assert!(core_only.contains("add_claim_by = XYZ"));
   let no_core=new_country_state(raw,12,"AAA","XYZ",true,false,false).unwrap();assert!(no_core.contains("owner=XYZ"));assert!(!no_core.contains("add_core_of = XYZ"));
   let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
+ }
+ #[test]fn country_batch_accepts_seventy_independent_dormant_tags(){
+  let plans:Vec<NewCountryPlan>=(0..70).map(|i|serde_json::from_value(serde_json::json!({"request":{"tag":format!("A{i:02}"),"name":"Example","adjective":"Example","color":"#aabbcc","capital":12,"dormant":true,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":"state={id=12}","owner":"AAA"},"texts":{}})).unwrap()).collect();
+  assert!(validate_country_batch(&plans).is_ok());let mut duplicate=plans;let tag=duplicate[0].request.tag.clone();duplicate[1].request.tag=tag;assert!(validate_country_batch(&duplicate).is_err());
  }
  #[test]fn new_country_territory_and_settings_validation(){
   let mut r:NewCountryRequest=serde_json::from_value(serde_json::json!({"tag":"XYZ","name":"New","adjective":"New","color":"#aabbcc","capital":12,"template":"AAA","ideology":"custom","stateSource":"history/states/12-Test.txt","stateOriginal":"state={id=12}","owner":"AAA","stateIds":[12,13],"additionalStates":[{"id":13,"stateSource":"history/states/13-Test.txt","stateOriginal":"state={id=13}","owner":"BBB"}]})).unwrap();

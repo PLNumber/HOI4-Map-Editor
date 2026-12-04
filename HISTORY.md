@@ -361,3 +361,6 @@
 
 ## I10-2b — independent core and claim authoring (2026-12-04)
 - Added separate core and claim state lists and optional automatic cores on transferred states, including core/claim-only state overrides for dormant tags. Native validates exact source, ID/path uniqueness and independent references; non-transfer edits preserve ownership/controller. Reconfigure/undo uses the existing journal, integrated export verifies every affected state. Retain required declared capital and one staged country. Tests added; CI and actual game/GUI verification pending.
+
+## I10-3a — multiple country drafts (2026-12-04)
+- Replaced singleton draft with stable-slot map, explicit selected draft reconfiguration/removal, independent journal transactions, combined native export. Frontend and native batch validation rejects duplicate identities, file paths and overlapping edited states or another draft capital transfer. Up to 100 drafts by editor policy; synthetic 70-identity tests authored. Shared-state composition is not supported; no full engine or Windows verification, CI pending.

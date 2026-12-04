@@ -62,7 +62,7 @@ const K:Record<string,string>={
  "War support (0–1)":"전쟁 지지도 (0–1)",
  "Elections allowed":"선거 허용",
  "Election frequency (months)":"선거 주기 (개월)",
- "One new country per session. Register without initial territory to leave ownership unchanged; a declared existing capital is still required. Core and claim IDs are independent of ownership. Up to 100 states per list. Existing capitals cannot be transferred. Edited states are excluded. Starting land OOB cloning requires territory. Placeholder flags and English names are generated.":"세션당 신규 국가 하나를 생성합니다. 초기 영토 없이 등록하면 소유권은 유지됩니다. 기존 주를 수도로 지정해야 합니다. 핵심주 및 영유권은 소유권과 독립적으로 설정합니다. 목록당 최대 100개 주를 지정할 수 있습니다. 기존 수도는 양도할 수 없으며 편집된 주는 제외됩니다. 시작 육군 편제 복제에는 영토가 필요합니다. 임시 국기와 영어 이름을 생성합니다.",
+ "Up to 100 new countries per session. An existing declared capital is required. Core and claim IDs are independent of ownership. Drafts cannot edit the same state or transfer another declared capital. Up to 100 states per list. Starting land OOB cloning requires territory. Placeholder flags and English names are generated.":"세션당 신규 국가를 최대 100개 제작할 수 있습니다. 기존 주를 수도로 지정해야 합니다. 핵심주와 영유권은 소유권과 독립적입니다. 여러 초안이 같은 주를 편집하거나 다른 국가의 수도를 양도할 수 없습니다. 목록당 최대 100개 주를 지정할 수 있습니다. 시작 육군 편제 복제에는 영토가 필요합니다. 임시 국기와 영어 이름을 생성합니다.",
  "Add cores to transferred states":"양도하는 주에 핵심주 추가",
  "Additional core state IDs (comma separated)":"추가 핵심주 ID (쉼표 구분)",
  "Claim state IDs (comma separated)":"영유권 주장 주 ID (쉼표 구분)",

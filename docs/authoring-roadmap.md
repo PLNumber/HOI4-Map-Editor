@@ -189,3 +189,6 @@ Add explicit no-initial-territory creation/reconfiguration mode, retaining a val
 
 ## I10-2b — independent initial core and claim edits
 Explicit core and claim ID lists, optional automatic cores for transferred states, independent political state sources for dormant and starting countries. Preserve ownership/controller on non-transfer edits; retain capital transfer safeguard and exact native source/export validation. State reservations cover all touched states and undo/reconfigure restores the original versions. Existing declared capital required; one staged identity remains. CI and game validation pending. Next I10-3 multi-country staging.
+
+## I10-3a — multiple independent country drafts
+Session map with stable numeric journal slots; explicit draft selection for rename/reconfigure/remove; native batch output validates tags, paths, state edits and transfers against other declared capitals. Up to 100 drafts (editor bound), 70-identity synthetic fixture. Overlapping state files are conservatively blocked even for different core/claim tags until shared-state composition is implemented. Creation requires no unrelated edits; original rename remains unchanged-session only. GUI/game and runtime scale benchmarking pending. Next: shared-state composition and basic initial history expansion.
