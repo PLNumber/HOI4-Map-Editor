@@ -491,3 +491,6 @@
 ## I10-6k4b1 — custom advisor slot/category model (2026-12-05)
 - Rechecked pinned TNO/Pax Britannica/TFR idea_tags and Idea modding wiki mirror. Added pure source-preserving new category and existing character-category extension planner, capacity and collision checks across all original idea slots, ledger keys and categories, effective catalog projection, synthetic tests. Model only; native export, journal/UI, localisation and in-game GUI integration remain pending. No execution claim; CI pending.
 - Replaced the default Tauri README template in both development and main branches with detailed installation, usage, export, testing and troubleshooting instructions. No development-code merge into main.
+
+## I10-6k4b2 — advisor category editor and native export (2026-12-05)
+- Previous I10-6k4b1 frontend CI passed; native was still running at start. Connected one editable category draft per session to a separate dialog, effective advisor catalog and chronological journal, dependency guard for assigned characters, export preview and native exact-source replay. Added native synthetic fixture for new category, repeated slots, extension, collisions and stale source. No generated localisation or game GUI layout; existing-mod import and engine/Windows GUI checks remain pending. Latest integrated CI pending.

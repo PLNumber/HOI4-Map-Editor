@@ -270,3 +270,6 @@ Add combined role/trait, recruitment and runtime fixture to TS/native tests; rej
 
 ## I10-6k4b1 — advisor category/slot planning
 R13 follow-up: pure source-span draft planner, new category or bounded extension, explicit ledger policy, complete source slot/category collision checks, effective advisor catalog and synthetic tests. Next I10-6k4b2: journal, UI and independent native replay/export; localisation/GFX/GUI layout remain separate. Not user-accessible yet.
+
+## I10-6k4b2 — integrated advisor category draft
+One active draft per session: new category or extension, slot ID/capacity, preview, apply/remove/undo/redo, effective character role selection and native source-span replay with baseline and collision validation. Source-only modification; no localisation/GUI layout generation or game verification. Next scientist role research and authoring.
