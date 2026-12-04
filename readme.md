@@ -1,7 +1,167 @@
-# Tauri + Vanilla TS
+# HOI4 Map Editor
 
-This template should help get you started developing with Tauri in vanilla HTML, CSS and Typescript.
+A Windows-first, development-stage desktop modding tool for Hearts of Iron IV, built with Tauri 2, Rust, TypeScript and WebGL 2/SVG. The goal is a complete native mod-authoring IDE, not just a map viewer.
 
-## Recommended IDE Setup
+**Development preview (v0.1.0).** The latest implementation is on [`feature/state-editor-base`](https://github.com/PLNumber/HOI4-Map-Editor/tree/feature/state-editor-base). The default `main` branch is not the latest editor. The application does not include HOI4 or its copyrighted assets. You need your own installed copy of the game. No claim of official Paradox affiliation or complete game compatibility is made.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## 1. Install / run
+
+### Option A — Windows CI package (no development toolchain)
+
+1. Open [GitHub Actions](https://github.com/PLNumber/HOI4-Map-Editor/actions/workflows/authoring-checks.yml).
+2. Choose a successful run on `feature/state-editor-base` with a successful `windows-package` job.
+3. Sign in to GitHub if required and download the `hoi4-map-editor-windows-<commit SHA>` artifact. Artifacts are retained for 14 days; if unavailable use Option B.
+4. Extract the ZIP to a local folder. Run the NSIS installer or the packaged application executable. Windows may show a warning for an unsigned development build; verify the repository, commit and published build checks before running it. WebView2 must be available.
+5. Launch the editor. A successful package build does not guarantee that every edit works in HOI4.
+
+### Option B — build from source
+
+Windows 10/11 is the primary target; CI runs on Windows. Other platforms are not currently verified.
+
+Install:
+
+- [Git](https://git-scm.com/downloads).
+- [Node.js 24](https://nodejs.org/) (the same major version as CI; includes npm).
+- [Rust stable via rustup](https://rustup.rs/), using the MSVC toolchain on Windows.
+- [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with Desktop development with C++ and a Windows SDK.
+- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+- A local installation of Hearts of Iron IV.
+
+See the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for platform setup. VS Code, rust-analyzer and the Tauri extension are optional.
+
+In PowerShell:
+
+```powershell
+git clone --branch feature/state-editor-base https://github.com/PLNumber/HOI4-Map-Editor.git
+cd HOI4-Map-Editor
+npm ci
+npm run tauri dev
+```
+
+For an existing checkout, commit or stash local changes first:
+
+```powershell
+git fetch origin
+git switch feature/state-editor-base
+git pull --ff-only origin feature/state-editor-base
+npm ci
+npm run tauri dev
+```
+
+The first Rust build and map import can be slow. To create a Windows installer:
+
+```powershell
+npm ci
+npm exec -- tauri build --bundles nsis
+```
+
+Outputs: `src-tauri/target/release/hoi4-map-editor.exe` and `src-tauri/target/release/bundle/nsis/`. `npm run dev` alone starts the frontend, not the complete desktop application. Native source loading and exporting require Tauri.
+
+## 2. Connect the game
+
+1. Start the desktop app and select English or 한국어.
+2. Click **Load vanilla**. On the first connection, choose the actual game installation directory, for example `C:\Program Files (x86)\Steam\steamapps\common\Hearts of Iron IV`. For another Steam library, use Steam → Library → Hearts of Iron IV → Manage → Browse local files.
+3. Select the directory containing `map/`, `common/`, `history/` and `localisation/`, not the Steam Workshop folder or the user mod directory.
+4. Allow the editor to build/load its map cache and index its source files. Additional environment layers are loaded via **Load environment**.
+5. Use **Change game folder** when available to select a different installation. Export validation is tied to the loaded source. Do not change the game files during an edit session.
+
+Original files are read-only inputs; game data and generated caches are kept locally, not distributed through Git. The manual **Open JSON** and **Open SVGs** options are legacy/read-only inspection paths, not a substitute for loading the game when authoring.
+
+## 3. Navigate and inspect
+
+| Action | Control |
+| --- | --- |
+| Pan / zoom | Drag with the mouse / scroll wheel; +, − and Fit controls |
+| Select | Click a map province; inspect the corresponding state and province |
+| Find | Enter an appropriate ID in the map search and click Find |
+| Change view | Select Province, State, Strategic region, Base owner, Terrain, Continent, Coastal, Impassable or Map attributes |
+| Map overlays | Toggle boundaries, restrictions and available transport/facility layers independently |
+| Sidebar | Hide inspector / Show inspector |
+| Source files | Vanilla sources: search indexed files and inspect supported text |
+| GPU rendering | Use WebGL 2 when available; SVG is the fallback |
+
+Map values are base/undated source data rather than a live simulation. Rail links, city/port markers and some other map anchors are schematic. Elevation values represent raw heightmap samples, not meters.
+
+## 4. Author mod content
+
+Load vanilla on the desktop first. Wait for the relevant definitions to be indexed. Select a map entity or open a domain editor (e.g. Countries, Ideologies or Characters), then use its available editing actions. An inactive control usually indicates missing definitions, unsupported source syntax or a restriction on the current session.
+
+Typical workflow:
+
+1. Select the desired province, state, region or content ID.
+2. Open the corresponding editor. Change only the fields you intend to override.
+3. Review validation messages and click Apply changes (or the relevant creation action); Cancel does not apply the edit.
+4. Inspect the effective data and related map layers. Use Undo/Redo to review changes.
+5. Export before closing the app or changing the loaded source. Drafts are session-based; do not rely on reopening an editable project from an exported package.
+
+### Current implemented scope (bounded operations)
+
+| Domain | Available examples |
+| --- | --- |
+| State | Manpower, resources, local supplies, buildings, category, ownership/control/core/claim, VP and supported names/history; province transfer, state split/create and restricted merge/removal |
+| Province | Existing terrain/continent properties, inland raster edits, restricted creation/merge |
+| Strategic region | Membership and bounded lifecycle, weather periods, naval terrain and selected modifiers |
+| Transport/environment | Railways, supply nodes, adjacencies, passage rules; indexed terrain/height/rivers/trees/cities raster drafts |
+| Placement | Supported building/unit/weather/ambient/city-group source records |
+| Countries | Registration, independent/static/dormant creation, selected history/politics, flags, cultures, names and bounded identity operations |
+| Ideologies | New groups/subtypes, selected existing fields, icons, faction names, direct rules/modifiers and localisation |
+| Characters | Independent characters, leader/commander/advisor roles, source-defined advisor slots, traits, portraits, initial recruitment, bounded triggered transfer events and selected original fields |
+
+These are **not** unrestricted CRUD editors. Some operations cannot be combined, depend on unique direct assignments, or require an unchanged session. Unsupported scripts, dynamic scopes, original hard deletion, arbitrary geometry changes, existing-mod import, general focus/event/decision/idea editors, complete project persistence, and full engine/DLC validation remain work in progress. Consult the [authoring roadmap](docs/authoring-roadmap.md) and [development history](HISTORY.md) for precise boundaries.
+
+### Example: change a state's manpower
+
+Load vanilla → State view → select a land province in the desired state → Edit → Basic properties → change Manpower → Apply changes → inspect Map attributes → Undo/Redo if necessary → Export.
+
+### Example: create a character
+
+Open Characters → create an independent character with a unique ID and name → select supported roles, traits and portraits → apply. Use the country editor's initial recruitment controls to associate the character with an eligible country. If creating a country in the same session, create it first. Newly authored supported identities can become available in dependent editors; not every reference type is supported.
+
+## 5. Export and test in HOI4
+
+1. Click **Export (n)** to review the staged changes.
+2. Click **Create mod package**. Resolve any validation errors instead of bypassing them.
+3. Read the returned output path. The editor generates native files in a separate package; it does not overwrite vanilla.
+4. Copy both the generated `.mod` descriptor and matching mod folder to your HOI4 user mod directory (usually `Documents\Paradox Interactive\Hearts of Iron IV\mod` on Windows; redirected Documents/OneDrive paths may differ).
+5. Check the descriptor path points to the copied mod folder. Start the Paradox launcher, add/enable the mod in a test playset, and initially disable unrelated mods.
+6. Launch HOI4, start an appropriate bookmark, verify the edited content in-game and inspect the game's logs (usually `Documents\Paradox Interactive\Hearts of Iron IV\logs\error.log`) for new errors.
+7. Keep a separate backup of your exported package. An exported mod is not automatically an editable project file.
+
+The exporter's static checks and CI are not a substitute for actual game testing. Some supported operations use replacement folders; review descriptor `replace_path` entries and interactions with other mods.
+
+## 6. Troubleshooting
+
+| Problem | Check |
+| --- | --- |
+| No vanilla found / load fails | Use the desktop app, select the game root (not a parent folder), check missing or modified game resources and the exact error |
+| Editing disabled | Manual JSON/SVG is read-only; load vanilla, let source indexing finish, choose a supported entity and check session restrictions |
+| Slow map interaction | Try WebGL 2, update graphics drivers, reduce optional overlays; SVG remains a fallback |
+| Rust or linker build fails | Verify Rust MSVC, C++ Build Tools, Windows SDK and WebView2 prerequisites |
+| npm build fails | Use Node 24 and `npm ci`; do not arbitrarily regenerate lockfiles |
+| Export rejected | Review stale source, duplicate IDs, conflicting edits and unresolved references; restore or undo offending changes |
+| Mod missing in launcher | Copy both descriptor and directory, verify the descriptor path and launcher playset |
+| Game crashes / mod not working | Disable unrelated mods, reproduce with the generated package, inspect error.log and report the exact game/editor version |
+
+When reporting an issue, include the editor commit, Windows version, HOI4 version/DLCs, reproduction steps, exact error and relevant logs. Do not upload game assets or private files.
+
+## 7. Developer checks
+
+```powershell
+npm ci
+node --experimental-strip-types --test
+npm run build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm exec -- tauri build --bundles nsis
+```
+
+CI runs frontend model tests/build, Rust tests and Windows NSIS packaging. See [AGENTS.md](AGENTS.md) for repository rules, [HISTORY.md](HISTORY.md) for verification history, [research notes](docs/research/) for evidence and [roadmap](docs/authoring-roadmap.md) for remaining coverage. Do not commit original game/mod data, local caches or generated user packages.
+
+## 한국어 빠른 시작
+
+1. [Actions](https://github.com/PLNumber/HOI4-Map-Editor/actions/workflows/authoring-checks.yml)에서 성공한 개발 브랜치의 Windows 패키지를 받거나, Git·Node.js 24·Rust·C++ 빌드 도구·WebView2 설치 후 위의 소스 실행 명령을 사용합니다.
+2. 앱의 언어를 한국어로 바꾸고 **바닐라 불러오기(Load vanilla)**에서 HOI4 설치 폴더를 선택합니다. 원본 게임 파일은 수정하지 않습니다.
+3. 지도에서 주/프로빈스를 선택하고 편집 버튼으로 들어갑니다. 국가·이념·인물은 별도 편집기에서 작업합니다. 적용 후 실행 취소/다시 실행으로 확인합니다.
+4. **Export → Create mod package**로 변경된 모딩 파일을 별도 출력합니다. 생성된 .mod 파일과 폴더를 사용자 HOI4 mod 폴더에 복사하고 런처에서 활성화합니다.
+5. 게임에서 직접 검증하고 오류 로그를 확인합니다. 편집은 아직 개발 단계이며, 세션을 종료하기 전에 내보내야 합니다.
+
+상세 설치 명령, 기능별 범위, 문제 해결, 테스트 방법은 위의 각 절을 참조하세요. 최신 개발 브랜치는 `feature/state-editor-base`입니다.
