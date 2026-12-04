@@ -1,5 +1,17 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Proposed replacement tag":"변경할 국가 태그",
+ "Audit tag replacement (read-only)":"태그 변경 영향 분석 (읽기 전용)",
+ "Choose a different three-letter uppercase tag":"다른 영문 대문자 세 글자 태그를 지정하세요",
+ "Target country tag already exists":"대상 국가 태그가 이미 존재합니다",
+ "Scanning both country tags…":"두 국가 태그 참조 탐색 중…",
+ "Read-only impact estimate; no existing country files are changed.":"읽기 전용 영향 분석입니다. 기존 국가 파일은 변경하지 않습니다.",
+ "Source candidates":"기존 태그 참조 후보",
+ "Target collision candidates":"새 태그 충돌 후보",
+ "Retained source files":"확보된 기존 태그 참조 파일",
+ "Incomplete audit; review scan issues and limits.":"불완전한 분석입니다. 탐색 오류 및 한도를 확인하세요.",
+ "Target references require manual resolution.":"대상 태그 참조는 수동 검토가 필요합니다.",
+ "Only first 250 paths shown":"처음 250개 경로만 표시",
  "Clone land OOB file":"복제할 육군 OOB 파일",
  "Relocate all supported land divisions":"지원되는 모든 육군 사단 재배치",
  "Destination land province ID":"배치할 육지 프로빈스 ID",

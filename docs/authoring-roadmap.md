@@ -156,3 +156,6 @@ Explicit selected original direct recruits, unique new IDs, allowlisted leader/c
 
 ## I8c-2d-2 — independent land OOB reconstruction
 Explicit source filename selection; supported division templates independently regenerated, optional all-division relocation to one validated land province in transferred territory, new native OOB file and history reference. Original naming groups removed; no equipment/air/naval/commander deep clone or automatic DLC selection. Next: bounded country tag lifecycle planning and integrated build/engine verification. Native/UI execution pending.
+
+## I9a-1 — draft tag rename and impact audit
+Rename a staged generated country by regenerating native files and replacing its atlas projections in the journal. Existing countries receive read-only old/new tag impact analysis with collision candidates and limits. Not an existing-country rename implementation. Next: complete build verification, staged deletion, and conservative original-country tag lifecycle with explicit rewrite/replace-path policy and dependency resolution.

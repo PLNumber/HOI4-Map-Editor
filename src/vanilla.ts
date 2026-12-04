@@ -1,3 +1,4 @@
+import {draftTagTransition} from './country-lifecycle';
 import type {DependencyReport} from './country-dependency-report';
 import {validateCountryCreate,validateCreationTexts,creationPaths,creationTransfers,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
 import {patchInitialReferences,referenceDraft,isOob,type RefDraft,type RefChange} from './country-initial-refs';
@@ -414,11 +415,12 @@ function mount(b:Bundle,local:boolean){
  function applyNewCountry(entries:readonly EditReplacement<CreatedCountry|undefined>[]){
   const ready=prepareReplacements(entries,id=>id===1?createdCountry:undefined,e=>e);
   if(ready.length!==1||ready[0].id!==1)throw Error('Invalid country creation transaction');
-  const {before,after}=ready[0],draft=after??before;if(!draft||before&&after&&before.plan.request.tag!==after.plan.request.tag)throw Error('Invalid country lifecycle');
-  const r=draft.plan.request,old=new Map((before?.states??[]).map(s=>[s.before.id,s])),next=new Map((after?.states??[]).map(s=>[s.before.id,s]));
+  const {before,after}=ready[0];if(!before&&!after)throw Error('Invalid country lifecycle');
+  const oldTag=before?.plan.request.tag,newTag=after?.plan.request.tag;
+  draftTagTransition(oldTag,newTag,[...politicalTags,...Object.keys(b.country_colors),...capitals.map(c=>c.tag)]);
+  const old=new Map((before?.states??[]).map(s=>[s.before.id,s])),next=new Map((after?.states??[]).map(s=>[s.before.id,s]));
   const union=new Set([...old.keys(),...next.keys()]);
-  if(before&&(capitals.indexOf(before.capital)<0||b.country_colors[r.tag]!==before.plan.request.color))throw Error('Stale country projection');
-  if(!before&&(politicalTags.includes(r.tag)||Object.prototype.hasOwnProperty.call(b.country_colors,r.tag)||capitals.some(c=>c.tag===r.tag)))throw Error('New country identity collision');
+  if(before&&(capitals.indexOf(before.capital)<0||b.country_colors[before.plan.request.tag]!==before.plan.request.color))throw Error('Stale country projection');
   if(after&&capitals.some(c=>c!==before?.capital&&c.state!==null&&next.has(c.state)))throw Error('Territory contains another declared capital');
   const batch:EditReplacement<Entity|undefined>[]=[];
   for(const id of union){const a=old.get(id),z=next.get(id),base=a?.before??z?.before;if(!base||a&&z&&a.before!==z.before)throw Error('Invalid original territory state');
@@ -426,13 +428,14 @@ function mount(b:Bundle,local:boolean){
    batch.push({id,before:expected,after:target});
   }
   applyReplacements(batch,true);
-  if(before){capitals.splice(capitals.indexOf(before.capital),1);delete b.country_colors[r.tag];}
-  if(after){b.country_colors[r.tag]=after.plan.request.color;capitals.push(after.capital);}
+  if(before){capitals.splice(capitals.indexOf(before.capital),1);delete b.country_colors[before.plan.request.tag];}
+  if(after){b.country_colors[after.plan.request.tag]=after.plan.request.color;capitals.push(after.capital);}
   createdCountry=after;overlayDirty=true;bordersDirty=true;
  }
  async function stageNewCountry(input:CountryCreate):Promise<void>{
   const previous=createdCountry;
-  if(previous?(!canReconfigureCountry()||previous.plan.request.tag!==input.tag||previous.plan.request.template!==input.template):!canCreateCountry())throw Error('Invalid country creation or reconfiguration session');
+  if(previous?(!canReconfigureCountry()||previous.plan.request.template!==input.template):!canCreateCountry())throw Error('Invalid country creation or reconfiguration session');
+  draftTagTransition(previous?.plan.request.tag,input.tag,[...politicalTags,...Object.keys(b.country_colors),...capitals.map(c=>c.tag)]);
   const ids=validateTerritoryIds(input.capital,input.stateIds??[input.capital]);
   const e=originalStates.get(input.capital);
   const valid=validateCountryCreate(input,politicalTags,e?{id:e.id,owner:e.base_owner,lossy:e.lossy_utf8}:undefined);
