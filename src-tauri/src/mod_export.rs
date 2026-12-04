@@ -818,19 +818,23 @@ fn country_leader_text(roles:&[CountryLeaderDraft],types:&BTreeMap<String,String
 #[derive(Deserialize)]
 #[serde(tag="role",deny_unknown_fields)]
 enum MilitaryDraft{
- #[serde(rename="corps_commander")] Corps{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8},
- #[serde(rename="field_marshal")] Marshal{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8},
- #[serde(rename="navy_leader")] Navy{skill:u8,attack_skill:u8,defense_skill:u8,maneuvering_skill:u8,coordination_skill:u8},
+ #[serde(rename="corps_commander")] Corps{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8,#[serde(default)] traits:Vec<String>},
+ #[serde(rename="field_marshal")] Marshal{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8,#[serde(default)] traits:Vec<String>},
+ #[serde(rename="navy_leader")] Navy{skill:u8,attack_skill:u8,defense_skill:u8,maneuvering_skill:u8,coordination_skill:u8,#[serde(default)] traits:Vec<String>},
 }
 fn military_role_text(d:Option<&MilitaryDraft>)->Result<String,String>{
  let Some(d)=d else{return Ok(String::new());};
- let (role,fields)=match d{
-  MilitaryDraft::Corps{skill,attack_skill,defense_skill,planning_skill,logistics_skill}=>("corps_commander",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)]),
-  MilitaryDraft::Marshal{skill,attack_skill,defense_skill,planning_skill,logistics_skill}=>("field_marshal",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)]),
-  MilitaryDraft::Navy{skill,attack_skill,defense_skill,maneuvering_skill,coordination_skill}=>("navy_leader",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("maneuvering_skill",*maneuvering_skill),("coordination_skill",*coordination_skill)]),
+ let (role,fields,traits)=match d{
+  MilitaryDraft::Corps{skill,attack_skill,defense_skill,planning_skill,logistics_skill,traits}=>("corps_commander",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)],traits),
+  MilitaryDraft::Marshal{skill,attack_skill,defense_skill,planning_skill,logistics_skill,traits}=>("field_marshal",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)],traits),
+  MilitaryDraft::Navy{skill,attack_skill,defense_skill,maneuvering_skill,coordination_skill,traits}=>("navy_leader",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("maneuvering_skill",*maneuvering_skill),("coordination_skill",*coordination_skill)],traits),
  };
  if fields.iter().any(|(_,v)|!(1..=10).contains(v)){return Err("Military skill must be an integer from 1 to 10".into());}
- let mut out=format!("  {role} = {{\n");for (key,value) in fields{out.push_str(&format!("   {key} = {value}\n"));}out.push_str("  }\n");Ok(out)
+ if traits.len()>16||traits.iter().any(|t|!political_identifier(t))||traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=traits.len(){return Err("Invalid unit trait references".into());}
+ let mut out=format!("  {role} = {{\n");for (key,value) in fields{out.push_str(&format!("   {key} = {value}\n"));}if !traits.is_empty(){out.push_str(&format!("   traits = {{ {} }}\n",traits.join(" ")));}out.push_str("  }\n");Ok(out)
+}
+fn military_trait_refs(d:&MilitaryDraft)->(&'static str,&[String]){
+ match d{MilitaryDraft::Corps{traits,..}=>("corps_commander",traits),MilitaryDraft::Marshal{traits,..}=>("field_marshal",traits),MilitaryDraft::Navy{traits,..}=>("navy_leader",traits)}
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -853,8 +857,8 @@ fn valid_character_draft_id(id:&str)->bool{!id.is_empty()&&id.len()<=96&&id.as_b
 fn character_name_key(id:&str)->String{format!("EDITOR_CHARACTER_{id}")}
 fn prepare_character_drafts(source:&Path,drafts:&[CharacterDraft],country_files:&BTreeMap<String,Vec<u8>>,other_files:&BTreeMap<String,Vec<u8>>,ideologies:&[IdeologyDraft],extensions:&[IdeologyTypeExtension])->Result<BTreeMap<String,Vec<u8>>,String>{
  let mut output=BTreeMap::new();if drafts.is_empty(){return Ok(output);}if drafts.len()>500{return Err("Too many character drafts".into());}
- let types=if drafts.iter().any(|d|!d.leaders.is_empty()){leader_type_catalog(source,ideologies,extensions)?}else{BTreeMap::new()};let has_advisors=drafts.iter().any(|d|!d.advisors.is_empty());let has_leader_traits=drafts.iter().any(|d|d.leaders.iter().any(|l|!l.traits.is_empty()));let mut traits=if has_advisors||has_leader_traits{advisor_trait_catalog(source)?}else{HashSet::new()};if let Some(raw)=other_files.get("common/country_leader/zz_editor_country_traits.txt"){let raw=std::str::from_utf8(raw).map_err(|_|"Invalid generated traits")?;let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing generated traits root")?;for id in direct_child_blocks(&raw[a..b])?{if !traits.insert(id){return Err("Generated trait collision".into());}}}let mut advisor_tokens=HashSet::new();let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
- for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());for l in &d.leaders{if l.traits.len()>16||l.traits.iter().any(|t|!political_identifier(t)||!traits.contains(t))||l.traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=l.traits.len(){return Err("Invalid country leader trait".into());}}let leaders=country_leader_text(&d.leaders,&types)?;let military=military_role_text(d.military.as_ref())?;let advisors=advisor_role_text(&d.id,&d.advisors,&traits)?;script.push_str(&format!(" {} = {{\n  name = {key}\n{leaders}{military}{advisors} }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));for a in &d.advisors{let token=advisor_token(&d.id,&a.slot);if !advisor_tokens.insert(token.to_ascii_lowercase())||!keys.insert(token.to_ascii_lowercase()){return Err("Duplicate advisor token".into());}loc.push_str(&format!(" {token}:0 \"{}\"\n",d.name));}}script.push_str("}\n");
+ let types=if drafts.iter().any(|d|!d.leaders.is_empty()){leader_type_catalog(source,ideologies,extensions)?}else{BTreeMap::new()};let has_advisors=drafts.iter().any(|d|!d.advisors.is_empty());let has_leader_traits=drafts.iter().any(|d|d.leaders.iter().any(|l|!l.traits.is_empty()));let mut traits=if has_advisors||has_leader_traits{advisor_trait_catalog(source)?}else{HashSet::new()};if let Some(raw)=other_files.get("common/country_leader/zz_editor_country_traits.txt"){let raw=std::str::from_utf8(raw).map_err(|_|"Invalid generated traits")?;let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing generated traits root")?;for id in direct_child_blocks(&raw[a..b])?{if !traits.insert(id){return Err("Generated trait collision".into());}}}let unit_catalog=if drafts.iter().any(|d|d.military.as_ref().is_some_and(|m|!military_trait_refs(m).1.is_empty())){unit_trait_catalog(source,other_files.get("common/unit_leader/zz_editor_unit_traits.txt"))?}else{BTreeMap::new()};let mut advisor_tokens=HashSet::new();let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
+ for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());for l in &d.leaders{if l.traits.len()>16||l.traits.iter().any(|t|!political_identifier(t)||!traits.contains(t))||l.traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=l.traits.len(){return Err("Invalid country leader trait".into());}}let leaders=country_leader_text(&d.leaders,&types)?;if let Some(m)=&d.military{let(role,refs)=military_trait_refs(m);for t in refs{if !unit_catalog.get(t).is_some_and(|types|unit_fits(types,role)){return Err("Unknown or incompatible unit trait".into());}}}let military=military_role_text(d.military.as_ref())?;let advisors=advisor_role_text(&d.id,&d.advisors,&traits)?;script.push_str(&format!(" {} = {{\n  name = {key}\n{leaders}{military}{advisors} }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));for a in &d.advisors{let token=advisor_token(&d.id,&a.slot);if !advisor_tokens.insert(token.to_ascii_lowercase())||!keys.insert(token.to_ascii_lowercase()){return Err("Duplicate advisor token".into());}loc.push_str(&format!(" {token}:0 \"{}\"\n",d.name));}}script.push_str("}\n");
  if advisor_tokens.iter().any(|t|ids.contains(t)){return Err("Advisor token collides with character identity".into());}
  let scan=|raw:&str|->Result<(),String>{for(a,b)in crate::province_create::spans(raw)?{let token=raw[a..b].trim_matches('"').to_ascii_lowercase();if ids.contains(&token)||advisor_tokens.contains(&token){return Err("Character or advisor identity already defined or referenced".into());}}Ok(())};
  for folder in ["common/characters","history/countries","common/ideas"]{if folder=="common/ideas"&&!has_advisors{continue;}let originals=flat_country_texts(source,folder)?;if originals.len()>4000||originals.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Character source scan limit exceeded".into());}for raw in originals.values(){scan(raw)?;}}
@@ -876,6 +880,66 @@ fn prepare_country_traits(source:&Path,drafts:&[CountryTraitDraft],country_files
  for(path,bytes)in [("common/country_leader/zz_editor_country_traits.txt",script.into_bytes()),("localisation/english/editor_country_traits_l_english.yml",loc.into_bytes())]{if fs::symlink_metadata(source.join(path)).is_ok()||country_files.keys().chain(files.keys()).any(|p|p.eq_ignore_ascii_case(path)){return Err("Trait output collision".into());}files.insert(path.into(),bytes);}
  Ok(())
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnitTraitDraft{id:String,name:String,description:String,types:Vec<String>,skills:Vec<UnitTraitSkill>,factors:Vec<IdeologyModifier>}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitTraitSkill{key:String,value:i32}
+fn unit_type_valid(t:&str)->bool{matches!(t,"all"|"land"|"navy"|"corps_commander"|"field_marshal"|"operative")}
+fn unit_fits(types:&[String],role:&str)->bool{types.iter().any(|t|t=="all"||if role=="navy_leader"{t=="navy"}else{t=="land"||t==role})}
+fn unit_skill_fits(types:&[String],key:&str)->bool{
+ match key{"attack_skill"|"defense_skill"=>true,"planning_skill"|"logistics_skill"=>unit_fits(types,"corps_commander")||unit_fits(types,"field_marshal"),"maneuvering_skill"|"coordination_skill"=>unit_fits(types,"navy_leader"),_=>false}
+}
+fn unit_types(body:&str)->Result<Option<Vec<String>>,String>{
+ let spans=crate::province_create::spans(body)?;let tokens:Vec<_>=spans.iter().map(|&(a,b)|&body[a..b]).collect();let mut depth=0usize;let mut found=None;
+ for(i,t)in tokens.iter().enumerate(){match *t{
+  "{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced unit trait")?,
+  "type" if depth==0&&i.checked_sub(1).and_then(|j|tokens.get(j)).copied()!=Some("=")=>{
+   if found.is_some()||tokens.get(i+1).copied()!=Some("="){return Ok(None);}
+   let Some(first)=tokens.get(i+2).copied()else{return Ok(None)};
+   let values=if first=="{"{let Some(end)=tokens[i+3..].iter().position(|t|*t=="}")else{return Ok(None)};tokens[i+3..i+3+end].to_vec()}else{vec![first]};
+   if values.is_empty()||values.iter().any(|t|!unit_type_valid(t))||values.iter().copied().collect::<HashSet<_>>().len()!=values.len()||values.len()>1&&values.contains(&"all"){return Ok(None);}
+   found=Some(values.into_iter().map(str::to_owned).collect());
+  },_=>{}
+ }}
+ Ok(found)
+}
+fn unit_trait_sources(source:&Path)->Result<BTreeMap<String,String>,String>{
+ let raws=flat_country_texts(source,"common/unit_leader")?;
+ if raws.is_empty()||raws.len()>500||raws.values().map(String::len).sum::<usize>()>80*1024*1024{return Err("Invalid unit trait sources".into());}Ok(raws)
+}
+fn unit_trait_catalog(source:&Path,generated:Option<&Vec<u8>>)->Result<BTreeMap<String,Vec<String>>,String>{
+ let raws=unit_trait_sources(source)?;let generated=generated.map(|b|std::str::from_utf8(b).map_err(|_|"Invalid generated unit traits")).transpose()?;
+ let mut counts:BTreeMap<String,usize>=BTreeMap::new();let mut rows=BTreeMap::new();
+ for raw in raws.values().map(String::as_str).chain(generated.into_iter()){
+  let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing unit traits root")?;let root=&raw[a..b];
+  let ids=direct_child_blocks(root)?;let mut local=HashSet::new();let mut duplicate=HashSet::new();
+  for id in &ids{*counts.entry(id.to_ascii_lowercase()).or_default()+=1;if !local.insert(id){duplicate.insert(id);}}
+  for id in &ids{if duplicate.contains(id){continue;}let(a,b)=direct_plain_block(root,id)?.ok_or("Missing unit trait")?;if let Some(types)=unit_types(&root[a..b])?{rows.insert(id.clone(),types);}}
+ }
+ rows.retain(|id,_|counts.get(&id.to_ascii_lowercase())==Some(&1));Ok(rows)
+}
+fn prepare_unit_traits(source:&Path,drafts:&[UnitTraitDraft],country_files:&BTreeMap<String,Vec<u8>>,files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
+ if drafts.is_empty(){return Ok(());}if drafts.len()>200{return Err("Too many unit traits".into());}
+ let mut keys=HashSet::new();let mut script=String::from("leader_traits = {\n");let mut loc=String::from("\u{feff}l_english:\n");
+ for d in drafts{
+  if !draft_ideology_id(&d.id)||!valid_name(&d.name)||!valid_name(&d.description)||d.name.chars().count()>100||d.description.chars().count()>100||!keys.insert(d.id.clone())||!keys.insert(format!("{}_desc",d.id))||d.types.is_empty()||d.types.len()>4||d.types.iter().any(|t|!matches!(t.as_str(),"land"|"navy"|"corps_commander"|"field_marshal"))||d.types.iter().collect::<HashSet<_>>().len()!=d.types.len()||d.skills.len()+d.factors.len()==0||d.skills.len()>6||d.factors.len()>6{return Err("Invalid unit trait".into());}
+  let scope=if d.types.len()==1{d.types[0].clone()}else{format!("{{ {} }}",d.types.join(" "))};
+  script.push_str(&format!(" {} = {{\n  type = {scope}\n  trait_type = personality_trait\n  new_commander_weight = {{ factor = 0 }}\n",d.id));
+  let mut seen=HashSet::new();for s in &d.skills{if !unit_skill_fits(&d.types,&s.key)||!(-100..=100).contains(&s.value)||!seen.insert(&s.key){return Err("Invalid unit trait skill".into());}script.push_str(&format!("  {} = {}\n",s.key,s.value));}
+  seen.clear();for s in &d.factors{if !unit_skill_fits(&d.types,&s.key)||!valid_modifier_value(&s.value)||!seen.insert(&s.key){return Err("Invalid unit trait factor".into());}script.push_str(&format!("  {}_factor = {}\n",s.key,s.value));}
+  script.push_str(" }\n");loc.push_str(&format!(" {}:0 \"{}\"\n {}_desc:0 \"{}\"\n",d.id,d.name,d.id,d.description));
+ }script.push_str("}\n");
+ let originals=unit_trait_sources(source)?;let country=flat_country_texts(source,"common/country_leader")?;
+ for raw in originals.values().chain(country.values()){if let Some((a,b))=direct_plain_block(raw,"leader_traits")?{for id in direct_child_blocks(&raw[a..b])?{let id=id.to_ascii_lowercase();if keys.contains(&id)||keys.contains(&format!("{id}_desc")){return Err("Original trait identity/localisation collision".into());}}}}
+ for(path,bytes)in country_files.iter().chain(files.iter()){if path.ends_with(".yml"){let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated localisation")?;for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){if keys.contains(&key.trim_end().to_ascii_lowercase()){return Err("Generated unit trait localisation collision".into());}}}}}
+ let folder=source.join("localisation");let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;if !canonical.starts_with(source)||fs::symlink_metadata(&folder).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid localisation root".into());}faction_loc_collision_scan(source,&canonical,&keys,&mut 0,&mut 0,0)?;
+ for(path,bytes)in [("common/unit_leader/zz_editor_unit_traits.txt",script.into_bytes()),("localisation/english/editor_unit_traits_l_english.yml",loc.into_bytes())]{if fs::symlink_metadata(source.join(path)).is_ok()||country_files.keys().chain(files.keys()).any(|p|p.eq_ignore_ascii_case(path)){return Err("Unit trait output collision".into());}files.insert(path.into(),bytes);}
+ Ok(())
+}
+
 fn election_date_valid(value:&str)->bool{
  let s=if value.starts_with('"'){match value.strip_prefix('"').and_then(|s|s.strip_suffix('"')){Some(s)=>s,None=>return false}}else{value};
  let fields:Vec<&str>=s.split('.').collect();
@@ -1497,8 +1561,8 @@ pub async fn export_new_country(request:NewCountryRequest)->Result<String,String
   })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
  }).await.map_err(|e|format!("Country export task failed: {e}"))?
 }
-fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>)->Result<String,String>{
- if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
+fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>)->Result<String,String>{
+ if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -1549,6 +1613,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  prepare_ideology_icons(&source,ideology_icons.as_deref().unwrap_or(&[]),ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]),new_country.as_deref().unwrap_or(&[]),&mut ideology_files)?;
  let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),ideologies,&changes,&country_changes)?;
  prepare_country_traits(&source,country_trait_drafts.as_deref().unwrap_or(&[]),&new_country_files,&mut ideology_files)?;
+ prepare_unit_traits(&source,unit_trait_drafts.as_deref().unwrap_or(&[]),&new_country_files,&mut ideology_files)?;
  let character_files=prepare_character_drafts(&source,character_drafts.as_deref().unwrap_or(&[]),&new_country_files,&ideology_files,ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]))?;
  validate_new_state_country_refs(&source,new_country.as_deref().unwrap_or(&[]),&changes)?;
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
@@ -1638,8 +1703,8 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  result
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts,unit_trait_drafts)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -1669,7 +1734,7 @@ mod tests{
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=2",2)]).is_err());
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=3 # keep\n2000.1.1={capital=1}",3)]).is_err());
   let modified="capital=2 # keep\n2000.1.1={capital=1}";
-  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
+  let package=PathBuf::from(export(&data,&game,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=package.file_name().unwrap().to_str().unwrap();
   assert_eq!(fs::read_to_string(package.join(slug).join("history/countries/AAA.txt")).unwrap(),modified);
   assert_eq!(fs::read_to_string(&file).unwrap(),raw);
@@ -1847,6 +1912,24 @@ mod tests{
   fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=\"GFX_ideology_custom_group_group\"}}").unwrap();assert!(prepare_ideology_icons(&root,std::slice::from_ref(&icon),std::slice::from_ref(&d),&[],&[],&mut BTreeMap::new()).is_err());
   icon.domain="ideology_type".into();icon.id="custom_type".into();icon.bytes.pop();assert!(prepare_ideology_icons(&root,&[icon],&[d],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
+
+ #[test]fn unit_traits_native_scope_and_outputs(){
+  assert_eq!(unit_types("type = { land navy } unit_type = { type = infantry }").unwrap().unwrap(),vec!["land".to_owned(),"navy".to_owned()]);
+  assert!(unit_types("type = land type = navy").unwrap().is_none());
+  let root=std::env::temp_dir().join(format!("hoi4-unit-traits-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+  for p in ["common/unit_leader","common/country_leader","localisation/english"]{fs::create_dir_all(root.join(p)).unwrap();}
+  let root=fs::canonicalize(root).unwrap();
+  fs::write(root.join("common/unit_leader/base.txt"),"leader_traits = { old = { type = land } }").unwrap();
+  fs::write(root.join("common/country_leader/base.txt"),"leader_traits = { political = {} }").unwrap();
+  let mut d=UnitTraitDraft{id:"custom_land".into(),name:"Custom".into(),description:"Description".into(),types:vec!["land".into()],skills:vec![UnitTraitSkill{key:"planning_skill".into(),value:2}],factors:vec![]};
+  let empty=BTreeMap::new();let mut out=BTreeMap::new();
+  prepare_unit_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();
+  let catalog=unit_trait_catalog(&root,out.get("common/unit_leader/zz_editor_unit_traits.txt")).unwrap();
+  assert!(unit_fits(&catalog["custom_land"],"field_marshal"));assert!(!unit_fits(&catalog["custom_land"],"navy_leader"));
+  assert!(String::from_utf8_lossy(&out["localisation/english/editor_unit_traits_l_english.yml"]).starts_with('\u{feff}'));
+  d.types=vec!["navy".into()];assert!(prepare_unit_traits(&root,&[d],&empty,&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
+ }
+
  #[test]fn generated_country_trait_validates_and_exports(){
  let root=std::env::temp_dir().join(format!("hoi4-country-traits-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));for p in ["common/country_leader","localisation/english"]{fs::create_dir_all(root.join(p)).unwrap();}fs::write(root.join("common/country_leader/base.txt"),"leader_traits={original={random=no}}").unwrap();let root=fs::canonicalize(root).unwrap();
  let mut d=CountryTraitDraft{id:"custom_trait".into(),name:"Custom Trait".into(),description:"Description".into(),modifiers:vec![IdeologyModifier{key:"stability_factor".into(),value:"-0.1".into()}]};let empty=BTreeMap::new();let mut out=BTreeMap::new();prepare_country_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();assert!(String::from_utf8_lossy(&out["common/country_leader/zz_editor_country_traits.txt"]).contains("stability_factor = -0.1"));d.id="original".into();assert!(prepare_country_traits(&root,&[d],&empty,&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
@@ -1855,9 +1938,9 @@ mod tests{
   let traits=HashSet::from(["test_trait".to_owned()]);let mut a=AdvisorDraft{slot:"high_command".into(),ledger:Some("army".into()),cost:Some(100),can_be_fired:Some(false),traits:vec!["test_trait".into()]};let raw=advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).unwrap();assert!(raw.contains("idea_token = EDITOR_ADV_AAA_new_high_command"));assert!(raw.contains("can_be_fired = no"));a.ledger=None;assert!(advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).is_err());a.slot="political_advisor".into();a.traits=vec!["unknown".into()];assert!(advisor_role_text("AAA_new",&[a],&traits).is_err());
  }
  #[test]fn military_roles_validate_branch_and_values(){
- let land=MilitaryDraft::Corps{skill:3,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2};let raw=military_role_text(Some(&land)).unwrap();assert!(raw.contains("corps_commander ="));assert!(raw.contains("planning_skill = 3"));assert!(!raw.contains("maneuvering_skill"));
- let navy=MilitaryDraft::Navy{skill:4,attack_skill:3,defense_skill:2,maneuvering_skill:5,coordination_skill:4};let raw=military_role_text(Some(&navy)).unwrap();assert!(raw.contains("navy_leader ="));assert!(raw.contains("coordination_skill = 4"));assert!(!raw.contains("planning_skill"));
- let invalid=MilitaryDraft::Marshal{skill:0,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2};assert!(military_role_text(Some(&invalid)).is_err());assert_eq!(military_role_text(None).unwrap(),"");
+ let land=MilitaryDraft::Corps{skill:3,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![]};let raw=military_role_text(Some(&land)).unwrap();assert!(raw.contains("corps_commander ="));assert!(raw.contains("planning_skill = 3"));assert!(!raw.contains("maneuvering_skill"));
+ let navy=MilitaryDraft::Navy{skill:4,attack_skill:3,defense_skill:2,maneuvering_skill:5,coordination_skill:4,traits:vec![]};let raw=military_role_text(Some(&navy)).unwrap();assert!(raw.contains("navy_leader ="));assert!(raw.contains("coordination_skill = 4"));assert!(!raw.contains("planning_skill"));
+ let invalid=MilitaryDraft::Marshal{skill:0,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![]};assert!(military_role_text(Some(&invalid)).is_err());assert_eq!(military_role_text(None).unwrap(),"");
  assert!(serde_json::from_str::<MilitaryDraft>(r#"{"role":"navy_leader","skill":1,"attack_skill":1,"defense_skill":1,"maneuvering_skill":1,"coordination_skill":1,"planning_skill":1}"#).is_err());
  }
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
@@ -2036,7 +2119,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
+  assert!(export(&data,&game,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }

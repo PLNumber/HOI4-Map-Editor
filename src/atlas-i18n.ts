@@ -525,6 +525,8 @@ const K:Record<string,string>={
  "Map placement draft":"지도 배치 초안",
  "Placement editing requires unchanged province and membership geometry.":"배치 편집에는 원본 프로빈스 및 소속 구조가 필요합니다.",
  "Edit cities":"도시 래스터 편집",
+ "Unit trait scope":"군 특성 적용 범위",
+ "Skill factor":"능력치 배율",
  "Placement pixel preview":"배치 픽셀 미리보기"
 };
 export function tr(lang:Language,key:string):string{

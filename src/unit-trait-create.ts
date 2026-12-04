@@ -46,7 +46,7 @@ export function validateUnitTraits(originals:readonly UnitTraitRecord[],drafts:r
  const used=new Set([...originals.flatMap(t=>[t.id,t.id+'_desc']),...reservedLocalisationKeys].map(k=>k.toLowerCase()));
  for(const d of drafts){
   const id=d.id.toLowerCase();
-  if(!/^[a-z][a-z0-9_]{0,63}$/.test(d.id)||used.has(id)||used.has(id+'_desc')||!validCreationName(d.name)||!validCreationName(d.description)||!validTypes(d.types)||d.types.some(t=>t==='operative'||t==='all')||!Array.isArray(d.skills)||!Array.isArray(d.factors)||d.skills.length+d.factors.length===0||d.skills.length>6||d.factors.length>6)throw Error('Invalid or conflicting unit trait');
+  if(!/^[a-z][a-z0-9_]{0,63}$/.test(d.id)||used.has(id)||used.has(id+'_desc')||!validCreationName(d.name)||!validCreationName(d.description)||!validTypes(d.types)||d.types.some((t:UnitTraitType)=>t==='operative'||t==='all')||!Array.isArray(d.skills)||!Array.isArray(d.factors)||d.skills.length+d.factors.length===0||d.skills.length>6||d.factors.length>6)throw Error('Invalid or conflicting unit trait');
   used.add(id);used.add(id+'_desc');
   const flat=new Set<string>(),factor=new Set<string>();
   for(const s of d.skills){if(!UNIT_TRAIT_SKILLS.includes(s.key)||!skillFits(d.types,s.key)||!Number.isInteger(s.value)||Math.abs(s.value)>100||flat.has(s.key))throw Error('Invalid or duplicate unit trait skill');flat.add(s.key);}

@@ -29,3 +29,14 @@ test('effective catalog excludes collisions and guards unresolved or wrong-branc
  assert.throws(()=>validateUnitTraitRefs(['old','old'],'field_marshal',records));
  assert.throws(()=>validateUnitTraitRefs(['custom_land'],'field_marshal',effectiveUnitTraits(original,stageUnitTrait(original,staged,d.id,null))));
 });
+
+test('character military assignment serializes compatible traits and blocks removal',async()=>{
+ const {validateCharacterDrafts,characterDraftSource,stageCharacterDraft}=await import('../src/character-create.ts');
+ const records=effectiveUnitTraits(original,[d]);
+ const chars=[{id:'AAA_new',name:'New',military:{role:'corps_commander',skill:1,attack_skill:1,defense_skill:1,planning_skill:1,logistics_skill:1,traits:[d.id]}}];
+ validateCharacterDrafts([],chars,[],[],records);
+ assert.match(characterDraftSource(chars).raw,/traits = \{ custom_land \}/);
+ assert.throws(()=>validateCharacterDrafts([],chars,[],[],original));
+ const staged=stageCharacterDraft([],[],chars[0].id,chars[0],[],[],records);
+ assert.notEqual(staged[0].military.traits,chars[0].military.traits);
+});

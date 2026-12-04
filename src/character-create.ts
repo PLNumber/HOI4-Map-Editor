@@ -1,3 +1,4 @@
+import type {UnitTraitRecord} from './unit-trait-create.ts';
 import {validCreationName} from './country-create.ts';
 import type {CharacterSource} from './character-catalog.ts';
 import {validateCountryLeaderRoles,countryLeaderText,type CountryLeaderDraft,type LeaderIdeologyType} from './character-leader.ts';
@@ -8,9 +9,9 @@ export const CHARACTER_DRAFT_PATH='common/characters/zz_editor_independent_chara
 export const CHARACTER_LOC_PATH='localisation/english/editor_independent_characters_l_english.yml';
 export function validCharacterId(id:string):boolean{return /^[A-Za-z][A-Za-z0-9_]{0,95}$/.test(id);}
 export function characterNameKey(id:string):string{if(!validCharacterId(id))throw Error('Invalid character ID');return 'EDITOR_CHARACTER_'+id;}
-export function validateCharacterDrafts(sourceIds:readonly string[],drafts:readonly CharacterDraft[],types?:readonly LeaderIdeologyType[],traitIds?:readonly string[]):void{
+export function validateCharacterDrafts(sourceIds:readonly string[],drafts:readonly CharacterDraft[],types?:readonly LeaderIdeologyType[],traitIds?:readonly string[],unitTraits?:readonly UnitTraitRecord[]):void{
  if(drafts.length>500)throw Error('Too many character drafts');const seen=new Set(sourceIds.map(s=>s.toLowerCase()));const tokens=new Set<string>();
- for(const d of drafts){if(!validCharacterId(d.id)||!validCreationName(d.name)||seen.has(d.id.toLowerCase()))throw Error('Invalid or colliding character ID/name');seen.add(d.id.toLowerCase());validateCountryLeaderRoles(d.leaders??[],types,traitIds);validateMilitaryDraft(d.military);validateAdvisorDrafts(d.advisors??[],traitIds);for(const a of d.advisors??[]){const key=advisorToken(d.id,a.slot).toLowerCase();if(tokens.has(key))throw Error('Duplicate advisor token');tokens.add(key);}}
+ for(const d of drafts){if(!validCharacterId(d.id)||!validCreationName(d.name)||seen.has(d.id.toLowerCase()))throw Error('Invalid or colliding character ID/name');seen.add(d.id.toLowerCase());validateCountryLeaderRoles(d.leaders??[],types,traitIds);validateMilitaryDraft(d.military,unitTraits);validateAdvisorDrafts(d.advisors??[],traitIds);for(const a of d.advisors??[]){const key=advisorToken(d.id,a.slot).toLowerCase();if(tokens.has(key))throw Error('Duplicate advisor token');tokens.add(key);}}
  for(const key of tokens)if(seen.has(key))throw Error('Advisor token collides with character identity');
 }
 export function characterDraftSource(drafts:readonly CharacterDraft[]):CharacterSource{
@@ -19,6 +20,6 @@ export function characterDraftSource(drafts:readonly CharacterDraft[]):Character
 export function characterDraftLocalisation(drafts:readonly CharacterDraft[]):string{
  validateCharacterDrafts([],drafts);return '\uFEFFl_english:\n'+drafts.map(d=>' '+characterNameKey(d.id)+':0 "'+d.name+'"\n'+(d.advisors??[]).map(a=>' '+advisorToken(d.id,a.slot)+':0 "'+d.name+'"\n').join('')).join('');
 }
-export function stageCharacterDraft(sourceIds:readonly string[],before:readonly CharacterDraft[],id:string,draft:CharacterDraft|null,types?:readonly LeaderIdeologyType[],traitIds?:readonly string[]):CharacterDraft[]{
- if(!validCharacterId(id)||draft&&draft.id!==id)throw Error('Character ID cannot be changed');const next=before.filter(d=>d.id!==id);if(draft)next.push({...draft,leaders:draft.leaders?.map(r=>({...r,traits:r.traits?.slice()})),military:draft.military?{...draft.military}:undefined,advisors:draft.advisors?.map(a=>({...a,traits:[...a.traits]}))});validateCharacterDrafts(sourceIds,next,types,traitIds);return next;
+export function stageCharacterDraft(sourceIds:readonly string[],before:readonly CharacterDraft[],id:string,draft:CharacterDraft|null,types?:readonly LeaderIdeologyType[],traitIds?:readonly string[],unitTraits?:readonly UnitTraitRecord[]):CharacterDraft[]{
+ if(!validCharacterId(id)||draft&&draft.id!==id)throw Error('Character ID cannot be changed');const next=before.filter(d=>d.id!==id);if(draft)next.push({...draft,leaders:draft.leaders?.map(r=>({...r,traits:r.traits?.slice()})),military:draft.military?{...draft.military,traits:draft.military.traits?.slice()}:undefined,advisors:draft.advisors?.map(a=>({...a,traits:[...a.traits]}))});validateCharacterDrafts(sourceIds,next,types,traitIds,unitTraits);return next;
 }

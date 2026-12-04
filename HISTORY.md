@@ -442,3 +442,6 @@
 
 ## I10-6g1 — unit leader trait model foundation (2026-12-04)
 - Rechecked R13, pinned vanilla/Great War Redux unit trait sources and Character modding wiki. Added typed original catalog parser, scope compatibility, bounded personality trait draft staging/validation, deterministic script and English localisation serializers, synthetic model tests. Prior I10-6f1 frontend and native CI passed; Windows package was running before this change. This is a model-only slice; no UI, journal, inventory or native export connection yet. New CI and GUI/game validation pending.
+
+## I10-6g2 — unit trait draft UI and export (2026-12-04)
+- I10-6g1 model tests 368/368 passed, full TypeScript build failed TS7006 (typed callback corrected here). Connected separate unit trait draft dialog, source inventory, shared journal, character military role selection, dependency guards, native revalidation and export. Added synthetic integration tests. Existing originals read-only; only scripted personality traits with flat skills/factors supported. Current CI, Windows GUI and engine validation pending.
