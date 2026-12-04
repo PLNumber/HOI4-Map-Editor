@@ -144,3 +144,6 @@ One staged new country, up to 100 original states including its capital, existin
 
 ## I8c-2a — selective country template inheritance
 Copy supported undated scalar settings and optionally unique validated direct initial technologies into the existing new-country plan. Explicit copied/skipped report and exclusion of unsafe template-owned references. This is a bounded clone foundation, not a complete country duplication or dependency-graph solution. Next: dependency inventory and safe handling of remaining references (ideas, laws, flags, characters, OOB, focus/event/scripted relationships) before full tag lifecycle. Full build/game verification pending.
+
+## I8c-2b — lexical country reference audit
+Local bounded scan of original source text and file paths; distinguish exact tokens, quoted tokens, identifier components and path candidates with location and scope/limit diagnostics. No semantic graph, draft/source-layer merge, or rename/delete authorization. Next: structured reference resolution, explicit safe clone policies for remaining assets, and validated tag lifecycle; full build/game validation pending.

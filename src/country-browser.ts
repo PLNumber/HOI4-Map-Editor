@@ -1,3 +1,4 @@
+import {DEPENDENCY_KINDS,dependencyRows,dependencyIncomplete,type DependencyKind,type DependencyReport} from './country-dependency-report.ts';
 import {validateCountryCreate,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,TEMPLATE_SETTING_FIELDS,inheritTemplateSettings,type CountryCreate} from './country-create.ts';
 import {referenceCatalog,initialReferences,oobCatalog,isOob,type RefKind,type RefChange} from './country-initial-refs.ts';
 import {popularityEntries,popularityUnits} from './country-popularity.ts';
@@ -10,7 +11,7 @@ import {CULTURE_FIELDS,cultureCatalog,type CultureCatalog,type CultureField,type
 import {countryNameLanguage,countryNameSlots,NAME_LANGUAGES,type CountryNameEdit} from './country-name-edit.ts';
 import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined;createdCountryInput:()=>CountryCreate|undefined;canReconfigure:()=>boolean};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined;createdCountryInput:()=>CountryCreate|undefined;canReconfigure:()=>boolean;scanDependencies:(tag:string)=>Promise<DependencyReport>};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -120,11 +121,39 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    else if(dialog.open){creationNote.textContent=options.label('Country updated in session');render();if(created){const index=entries.findIndex(e=>e.tag===created.tag);if(index>=0){list.value=String(index);void show();}}}
   }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;createButton.disabled=editingCreation?!options.canReconfigure():!options.canCreate();}
  });
+ const dependencies=document.createElement('fieldset');dependencies.hidden=true;
+ const dependencyLegend=document.createElement('legend');dependencyLegend.textContent=options.label('Country reference audit');
+ const dependencyScan=document.createElement('button');dependencyScan.type='button';dependencyScan.textContent=options.label('Scan original source references');
+ const dependencyNote=document.createElement('p');dependencyNote.setAttribute('role','status');
+ const dependencyWarning=document.createElement('p');dependencyWarning.textContent=options.label('Lexical candidates only, not a semantic dependency graph. Scans original local source, not session drafts; zero matches do not prove safe deletion.');
+ const dependencyFilter=document.createElement('select');dependencyFilter.setAttribute('aria-label',options.label('Reference kind'));
+ const dependencyLabels:Record<DependencyKind,string>={bare_token:'Exact bare token',quoted_token:'Exact quoted token',identifier_part:'Identifier component',path:'File or directory name'};
+ for(const k of ['all',...DEPENDENCY_KINDS] as const){const o=document.createElement('option');o.value=k;o.textContent=options.label(k==='all'?'All reference candidates':dependencyLabels[k]);dependencyFilter.append(o);}
+ const dependencyQuery=document.createElement('input');dependencyQuery.placeholder=options.label('Filter file path or token');dependencyQuery.setAttribute('aria-label',dependencyQuery.placeholder);
+ const dependencyResults=document.createElement('pre');dependencyResults.style.maxHeight='300px';dependencyResults.style.overflow='auto';dependencyResults.style.whiteSpace='pre-wrap';dependencyResults.style.overflowWrap='anywhere';
+ let dependencyTag='',dependencyRequest=0,dependencyReport:DependencyReport|undefined,dependencyBusy=false;
+ function resetDependencies(){dependencyRequest++;dependencyTag='';dependencyReport=undefined;dependencies.hidden=true;dependencyQuery.value='';dependencyFilter.value='all';dependencyNote.textContent='';dependencyResults.textContent='';dependencyScan.disabled=dependencyBusy;}
+ function renderDependencies(){
+  const r=dependencyReport;if(!r)return;
+  const {rows,matched}=dependencyRows(r,dependencyFilter.value as DependencyKind|'all',dependencyQuery.value);
+  dependencyNote.textContent=r.tag+' · '+r.files+' '+options.label('files visited')+' · '+r.text_files+' '+options.label('text files scanned')+' · '+r.total_hits+' '+options.label('reference candidates')+'\n'+DEPENDENCY_KINDS.map(k=>options.label(dependencyLabels[k])+': '+r.counts[k]).join(' · ')+'\n'+options.label('Scanned roots')+': '+r.roots.join(', ')+'\n'+options.label('Missing roots')+': '+(r.missing.join(', ')||'—')+'\n'+(dependencyIncomplete(r)?options.label('Incomplete scan or result list; do not use as proof of safe deletion.')+'\n':'')+options.label('Scan issues')+': '+r.issue_count+'\n'+options.label('Showing retained matches')+': '+rows.length+' / '+matched+' ('+r.hits.length+' / '+r.total_hits+')';
+  const lines=rows.map(h=>h.path+(h.line===null?'':':'+h.line+':'+h.column)+' · '+options.label(dependencyLabels[h.kind])+' · '+h.token);
+  if(r.issues.length)lines.push('',options.label('Scan issues')+':',...r.issues);
+  dependencyResults.textContent=lines.join('\n')||options.label('No retained candidates match this filter');
+ }
+ dependencyFilter.addEventListener('change',renderDependencies);dependencyQuery.addEventListener('input',renderDependencies);
+ dependencyScan.addEventListener('click',async()=>{
+  if(!dependencyTag||dependencyBusy)return;const tag=dependencyTag,id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;dependencyReport=undefined;dependencyResults.textContent='';dependencyNote.textContent=options.label('Scanning local source files…');
+  try{const report=await options.scanDependencies(tag);if(id!==dependencyRequest||!dialog.open||report.tag!==tag)return;dependencyReport=report;renderDependencies();}
+  catch(err){if(id===dependencyRequest)dependencyNote.textContent=String(err);}
+  finally{dependencyBusy=false;dependencyScan.disabled=false;}
+ });
+ dependencies.append(dependencyLegend,dependencyWarning,dependencyScan,dependencyFilter,dependencyQuery,dependencyNote,dependencyResults);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
  const flags=countryFlagPanel({list:options.listFlags,read:options.readFlags,draft:options.flagDraft,apply:options.applyFlag,restore:options.restoreFlag,editable:()=>catalogComplete&&options.editable()});
  const territory=countryTerritoryPanel({rows:options.territoryRows,selected:options.territorySelected,setSelected:options.setTerritorySelected,apply:options.applyTerritory,editable:()=>catalogComplete&&options.editable(),label:options.label});
- dialog.append(heading,status,search,list,info,territory.root,creation,edit,politicsForm,refsForm,colorForm,nameForm,cultureForm,flags.root,source,close);document.body.append(dialog);
+ dialog.append(heading,status,search,list,info,territory.root,creation,edit,politicsForm,refsForm,colorForm,nameForm,cultureForm,flags.root,dependencies,source,close);document.body.append(dialog);
  let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
  let selected:{entry:CountryEntry;raw:string}|undefined;
  let selectedColor:{entry:CountryEntry;raw:string}|undefined;
@@ -229,7 +258,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   try{options.applyReference(refTarget.entry,refTarget.raw,{kind:refKind.value as RefKind,key,enabled},loadedRefs);void show();}catch(err){refNote.textContent=String(err);}
  }
  refAdd.addEventListener('click',()=>applyRef(true));refRemove.addEventListener('click',()=>applyRef(false));
- function resetEdit(){resetCreation();resetRefs();resetPolitics();territory.reset();flags.reset();resetCulture();resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
+ function resetEdit(){resetDependencies();resetCreation();resetRefs();resetPolitics();territory.reset();flags.reset();resetCulture();resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}
  function render(){const q=search.value.trim().toLowerCase();list.replaceChildren();entries.forEach((e,i)=>{const name=options.name(e.tag);if(q&&!e.tag.toLowerCase().includes(q)&&!name.toLowerCase().includes(q))return;const o=document.createElement('option');o.value=String(i);o.textContent=e.tag+' · '+name+(e.issues.length?' ⚠':'');list.append(o);});info.textContent='';source.textContent='';selection++;resetEdit();}
  async function show(){resetEdit();const index=list.selectedIndex<0?-1:Number(list.value),e=entries[index];if(!e)return;const request=++selection;const lines=[e.tag+' · '+options.name(e.tag),'Tag: '+e.tagPath,'Definition: '+(e.definition??'—'),'History: '+(e.history??'—')];if(e.sharedWith.length)lines.push('Shared definition: '+e.sharedWith.join(', '));lines.push(...e.issues);info.textContent=lines.join('\n');source.textContent='Loading…';
   const colorPromise=options.paths().includes(COLOR_PATH)?options.read(COLOR_PATH).catch(()=>null):Promise.resolve(null);
@@ -239,6 +268,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(colorRaw!==null){const fields=['color','color_ui'] as const;colorField.replaceChildren();for(const field of fields){const value=countryColor(colorRaw,e.tag,field);if(value===null)continue;lines.push(field+': '+value);const opt=document.createElement('option');opt.value=field;opt.textContent=options.label(field==='color'?'Map color':'UI color');colorField.append(opt);}
    if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
   info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
+  if(/^[A-Z0-9]{3}$/.test(e.tag)){dependencyTag=e.tag;dependencies.hidden=false;dependencyScan.disabled=dependencyBusy;}
   if(options.createdCountry()?.tag===e.tag){
    const draft=options.createdCountryInput();info.textContent+='\n'+options.label('New country draft. Reconfigure below, or use the main Export or Undo controls.');
    if(draft&&options.canReconfigure()){editingCreation=true;creationTemplate=e;creation.hidden=false;newTag.value=draft.tag;newTag.readOnly=true;newName.value=draft.name;newAdjective.value=draft.adjective;newColor.value=draft.color;newCapital.value=String(draft.capital);newStateIds.value=(draft.stateIds??[draft.capital]).join(', ');newIdeology.value=draft.ideology;inheritTech.disabled=false;inheritTech.checked=draft.inheritTechnologies===true;const settings=draft.settings??DEFAULT_COUNTRY_SETTINGS;newResearch.value=String(settings.researchSlots);newConvoys.value=String(settings.convoys);newStability.value=String(settings.stability);newWarSupport.value=String(settings.warSupport);newElections.checked=settings.elections;newFrequency.value=String(settings.electionFrequency);createButton.textContent=options.label('Update new country');createButton.disabled=creationBusy;}
