@@ -1,9 +1,10 @@
 import {directNode,parseScript} from './script-document.ts';
 import {ContentRegistry} from './content-registry.ts';
 import {validateIdeologyRules,type IdeologyRule} from './ideology-rules.ts';
+import {validateIdeologyModifiers,type IdeologyModifier} from './ideology-modifiers.ts';
 import {validCreationName} from './country-create.ts';
 export type IdeologyTypeDraft={id:string;name:string;description:string};
-export type IdeologyDraft={id:string;name:string;description:string;color:string;types:IdeologyTypeDraft[];rules?:IdeologyRule[]};
+export type IdeologyDraft={id:string;name:string;description:string;color:string;types:IdeologyTypeDraft[];rules?:IdeologyRule[];modifiers?:IdeologyModifier[]};
 export type IdeologyTypeExtension={path:string;original:string;group:string;type:IdeologyTypeDraft};
 export const MAX_IDEOLOGY_TYPES=256;
 const ident=(s:string)=>/^[a-z][a-z0-9_]{0,63}$/.test(s);
@@ -16,7 +17,7 @@ export function validateIdeologyDrafts(source:{groups:readonly string[];types:re
  if(drafts.length>100)throw Error('Too many ideology drafts');const ids=new Set([...source.groups,...source.types].map(x=>x.toLowerCase()));
  const loc=new Set<string>([...source.groups.flatMap(id=>[id,id+'_noun',id+'_desc']),...source.types.flatMap(id=>[id,id+'_desc'])].map(k=>k.toLowerCase()));let total=0;
  for(const d of drafts){
-  validateIdeologyRules(d.rules??[]);
+  validateIdeologyRules(d.rules??[]);validateIdeologyModifiers(d.modifiers??[]);
   if(!ident(d.id)||!validCreationName(d.name)||!validCreationName(d.description)||!/^#[0-9a-f]{6}$/.test(d.color)||!Array.isArray(d.types)||!d.types.length||d.types.length>MAX_IDEOLOGY_TYPES)throw Error('Invalid ideology fields');
   total+=d.types.length;if(total>2000)throw Error('Too many ideology types');
   for(const ty of d.types)if(!ident(ty.id)||!validCreationName(ty.name)||!validCreationName(ty.description))throw Error('Invalid ideology type fields');
