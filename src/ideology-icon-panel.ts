@@ -8,7 +8,7 @@ export function ideologyIconPanel(o:Options){
  function draw(bytes?:number[]){const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');ctx.clearRect(0,0,n,n);if(bytes){const image=decodeFlagTga(Uint8Array.from(bytes));ctx.putImageData(new ImageData(new Uint8ClampedArray(image.rgba),n,n),0,0);}}
  function current(){const t=selected();return t&&o.drafts().find(d=>d.id===t.id&&d.domain===t.domain);}
  function controls(){input.disabled=!selected()||!o.editable();apply.disabled=!prepared||input.disabled;remove.disabled=!current()||input.disabled;}
- function select(){ticket++;prepared=undefined;input.value='';draw(current()?.bytes);const t=selected();note.textContent=t?ideologySpriteName(t)+' · '+n+' × '+n:'';controls();}
+ function select(){ticket++;prepared=undefined;input.value='';draw(current()?.bytes);const t=selected();note.textContent=t?ideologySpriteName(t)+' · '+n+' × '+n+(t.binding?' · '+o.label('Original texture')+': '+t.binding.texture+' · '+o.label('Original preview unavailable'):''):'';controls();}
  function reset(){ticket++;targets=[];list.replaceChildren();prepared=undefined;input.value='';root.hidden=true;draw();controls();}
  function refresh(){const prior=selected();targets=[...o.targets()];list.replaceChildren();targets.forEach((t,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=ideologySpriteName(t);list.append(option);});const index=prior?targets.findIndex(t=>t.id===prior.id&&t.domain===prior.domain):-1;if(index>=0)list.value=String(index);root.hidden=!targets.length;select();}
  list.addEventListener('change',select);
