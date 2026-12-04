@@ -243,3 +243,6 @@ Nine observed scalar fields, optional new-group settings and existing direct rep
 
 ## I10-5e4b — dynamic faction name pools
 New-group names and append-only original quoted-key pools, English localisation generation, source/hash-equivalent baseline and collision checks, shared journal and draft deletion guard. Existing names remain unchanged; existing references displayed as keys. Engine selection, multilingual names, original reorder/removal and active factions deferred.
+
+## I10-6a — character catalog and identity registry
+See [R13 character authoring](research/13-character-authoring.md). Read-only source and country-draft character definitions, role multiplicity, portrait/name references, unknown fields and direct initial recruitment references; filter/pagination, duplicate identity and partial-source diagnostics. Add leader-trait source inventory roots. Next I10-6b independent character drafts with native export and effective recruitment catalog. Trait authoring and full role/conditional editors separate.
