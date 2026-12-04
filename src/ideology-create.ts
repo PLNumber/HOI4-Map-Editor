@@ -1,7 +1,9 @@
 import {parseScript} from './script-document.ts';
 import {ContentRegistry} from './content-registry.ts';
 import {validCreationName} from './country-create.ts';
-export type IdeologyDraft={id:string;name:string;description:string;color:string;typeId:string;typeName:string};
+export type IdeologyTypeDraft={id:string;name:string;description:string};
+export type IdeologyDraft={id:string;name:string;description:string;color:string;types:IdeologyTypeDraft[]};
+export const MAX_IDEOLOGY_TYPES=256;
 const ident=(s:string)=>/^[a-z][a-z0-9_]{0,63}$/.test(s);
 export function sourceIdeologyIds(raws:readonly string[]):{groups:string[];types:string[]}{
  const groups:string[]=[],types:string[]=[];
@@ -10,6 +12,13 @@ export function sourceIdeologyIds(raws:readonly string[]):{groups:string[];types
 }
 export function validateIdeologyDrafts(source:{groups:readonly string[];types:readonly string[]},drafts:readonly IdeologyDraft[]):ContentRegistry{
  if(drafts.length>100)throw Error('Too many ideology drafts');const ids=new Set([...source.groups,...source.types].map(x=>x.toLowerCase()));
- for(const d of drafts){if(!ident(d.id)||!ident(d.typeId)||!validCreationName(d.name)||!validCreationName(d.typeName)||!validCreationName(d.description)||!/^#[0-9a-f]{6}$/.test(d.color))throw Error('Invalid ideology fields');for(const id of [d.id,d.typeId]){if(ids.has(id.toLowerCase()))throw Error('Ideology ID collision: '+id);ids.add(id.toLowerCase());}}
- return new ContentRegistry([...source.groups.filter((x,_i,a)=>a.filter(y=>y.toLowerCase()===x.toLowerCase()).length===1).map(id=>({domain:'ideology' as const,id,origin:'source' as const})),...source.types.filter((x,_i,a)=>a.filter(y=>y.toLowerCase()===x.toLowerCase()).length===1).map(id=>({domain:'ideology_type' as const,id,origin:'source' as const})),...drafts.flatMap(d=>[{domain:'ideology' as const,id:d.id,label:d.name,origin:'draft' as const},{domain:'ideology_type' as const,id:d.typeId,label:d.typeName,origin:'draft' as const}])]);
+ const loc=new Set<string>();let total=0;
+ for(const d of drafts){
+  if(!ident(d.id)||!validCreationName(d.name)||!validCreationName(d.description)||!/^#[0-9a-f]{6}$/.test(d.color)||!Array.isArray(d.types)||!d.types.length||d.types.length>MAX_IDEOLOGY_TYPES)throw Error('Invalid ideology fields');
+  total+=d.types.length;if(total>2000)throw Error('Too many ideology types');
+  for(const ty of d.types)if(!ident(ty.id)||!validCreationName(ty.name)||!validCreationName(ty.description))throw Error('Invalid ideology type fields');
+  for(const id of [d.id,...d.types.map(t=>t.id)]){if(ids.has(id.toLowerCase()))throw Error('Ideology ID collision: '+id);ids.add(id.toLowerCase());}
+  for(const key of [d.id,d.id+'_noun',d.id+'_desc',...d.types.flatMap(t=>[t.id,t.id+'_desc'])]){if(loc.has(key))throw Error('Duplicate generated ideology localisation key: '+key);loc.add(key);}
+ }
+ return new ContentRegistry([...source.groups.filter((x,_i,a)=>a.filter(y=>y.toLowerCase()===x.toLowerCase()).length===1).map(id=>({domain:'ideology' as const,id,origin:'source' as const})),...source.types.filter((x,_i,a)=>a.filter(y=>y.toLowerCase()===x.toLowerCase()).length===1).map(id=>({domain:'ideology_type' as const,id,origin:'source' as const})),...drafts.flatMap(d=>[{domain:'ideology' as const,id:d.id,label:d.name,origin:'draft' as const},...d.types.map(t=>({domain:'ideology_type' as const,id:t.id,label:t.name,origin:'draft' as const}))])]);
 }
