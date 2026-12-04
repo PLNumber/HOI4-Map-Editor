@@ -117,6 +117,8 @@ fn flag_target(path:&str,old:&str,new:&str)->Option<(String,String,u16,u16)>{
  Some((format!("gfx/flags/{dir}{new}{}.tga",&stem[old.len()..]),stem.into(),w,h))
 }
 fn prepare(root:&Path,old:&str,new:&str)->Result<Plan,String>{
+ let canonical=fs::canonicalize(root).map_err(|e|e.to_string())?;
+ let root=canonical.as_path();
  if !valid_pair(old,new){return Err("Choose distinct valid country tags".into());}
  let mut p=Plan::new(old,new);
  let original=scan(root,old)?;let target=scan(root,new)?;
