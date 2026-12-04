@@ -439,3 +439,6 @@
 
 ## I10-6f1 — country traits (2026-12-04)
 - Fixed prior advisor TS7006 implicit callback types. R13 country/unit schema analysis. Added independent country trait draft editor with twelve observed modifiers, native separate script/localisation output and collision guards, effective catalog and leader/advisor assignment and shared journal. Synthetic tests added; latest CI and engine tests pending. Unit traits, existing trait editing, custom slots, arbitrary modifiers and conditions remain deferred.
+
+## I10-6g1 — unit leader trait model foundation (2026-12-04)
+- Rechecked R13, pinned vanilla/Great War Redux unit trait sources and Character modding wiki. Added typed original catalog parser, scope compatibility, bounded personality trait draft staging/validation, deterministic script and English localisation serializers, synthetic model tests. Prior I10-6f1 frontend and native CI passed; Windows package was running before this change. This is a model-only slice; no UI, journal, inventory or native export connection yet. New CI and GUI/game validation pending.

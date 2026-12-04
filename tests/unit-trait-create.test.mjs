@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseUnitTraitSource,unitTraitFits,validateUnitTraits,effectiveUnitTraits,validateUnitTraitRefs,stageUnitTrait,unitTraitScript,unitTraitLocalisation} from '../src/unit-trait-create.ts';
+const original=parseUnitTraitSource('common/unit_leader/source.txt','leader_traits = { old = { type = { land navy } trait_type = personality_trait unit_type = { type = infantry } } sea = { type = navy } bad = { type = land type = navy } spy = { type = operative } }');
+const d={id:'custom_land',name:'Custom land',description:'Description',types:['land'],skills:[{key:'planning_skill',value:2}],factors:[{key:'attack_skill',value:'-0.25'}]};
+test('direct trait types distinguish branch, lists and ambiguous definitions',()=>{
+ assert.deepEqual(original[0].types,['land','navy']);assert.equal(original[2].types,null);
+ assert.equal(unitTraitFits(original[0].types,'navy_leader'),true);
+ assert.equal(unitTraitFits(original[1].types,'field_marshal'),false);
+ assert.equal(unitTraitFits(original[3].types,'corps_commander'),false);
+ assert.throws(()=>parseUnitTraitSource('bad','leader_traits = {} leader_traits = {}'));
+});
+test('creation emits scoped personality trait and BOM English localisation',()=>{
+ const raw=unitTraitScript([d]);assert.match(raw,/type = land/);assert.match(raw,/trait_type = personality_trait/);assert.match(raw,/new_commander_weight = \{ factor = 0 \}/);assert.match(raw,/planning_skill = 2/);assert.match(raw,/attack_skill_factor = -0.25/);
+ assert.deepEqual(parseUnitTraitSource('generated',raw)[0].types,['land']);
+ assert.equal(unitTraitLocalisation([d]),'\uFEFFl_english:\n custom_land:0 "Custom land"\n custom_land_desc:0 "Description"\n');
+});
+test('invalid scope, injection, duplicate skills and cross-domain localisation collision rejected',()=>{
+ for(const draft of [{...d,id:'old'},{...d,types:['navy']},{...d,types:['all']},{...d,skills:[{key:'planning_skill',value:1.5}]},{...d,skills:[...d.skills,...d.skills]},{...d,factors:[{key:'attack_skill',value:'1 # bad'}]}])assert.throws(()=>validateUnitTraits(original,[draft]));
+ assert.throws(()=>validateUnitTraits(original,[d],['CUSTOM_LAND_DESC']));
+});
+test('effective catalog excludes collisions and guards unresolved or wrong-branch references',()=>{
+ const staged=stageUnitTrait(original,[],d.id,d);assert.notEqual(staged[0].skills,d.skills);
+ const records=effectiveUnitTraits([...original,{...original[1],id:'SEA'}],staged);
+ assert.equal(records.some(t=>t.id.toLowerCase()==='sea'),false);
+ validateUnitTraitRefs(['old','custom_land'],'field_marshal',records);
+ assert.throws(()=>validateUnitTraitRefs(['custom_land'],'navy_leader',records));
+ assert.throws(()=>validateUnitTraitRefs(['bad'],'field_marshal',records));
+ assert.throws(()=>validateUnitTraitRefs(['old','old'],'field_marshal',records));
+ assert.throws(()=>validateUnitTraitRefs(['custom_land'],'field_marshal',effectiveUnitTraits(original,stageUnitTrait(original,staged,d.id,null))));
+});
