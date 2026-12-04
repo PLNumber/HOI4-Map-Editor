@@ -396,3 +396,7 @@
 ## I10-5d3a-fix / I10-5d3b (2026-12-04)
 - CI 47307490131 failed because overescaped path/channel regexes in ideology-color.ts broke TypeScript/Vite; corrected in 96ab2b0, frontend CI passed, native still running at last check. No native test result from failed build.
 - Rechecked TFR localisation and R12; existing unique plain group/type localisation keys in standard language files are editable through journal and native replacement output. Source identity, duplicates, original value and generated output keys checked. Formatted/long descriptions, new keys and full localisation precedence remain unsupported. Synthetic tests added; latest integrated CI, GUI and game validation pending.
+
+## I10-5d3b-fix / I10-5d3c (2026-12-04)
+- CI 47308398619 frontend passed, native E0425 old scanner call in new-country creation; fixed in 34b617d. R12 rechecked empty subtype syntax in three pinned references before adding bounded original-group extensions.
+- New subtype draft add/update/remove with shared registry and journal; native validates identity, source baseline, known localisation collisions and composes original-file insertion with RGB edits. Synthetic tests added. No full script dependency migration, new missing types blocks or full localisation precedence. Latest CI/GUI/game verification pending.
