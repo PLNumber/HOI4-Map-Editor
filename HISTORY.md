@@ -421,3 +421,6 @@
 
 ## I10-5e4b — dynamic faction name pools (2026-12-04)
 - R12 pinned KR/TFR/TNO pool scan. Added independent staged faction name lists for new groups and existing plain pools, deterministic English keys, native span insertion and localisation collision scan, Korean UI and synthetic tests. Prior 5e4a frontend passed; native pending at start. Original keys unchanged, no active faction simulation or multilingual editing. Latest CI/game validation pending.
+
+## I10-6a — character registry and browser (2026-12-04)
+- R13 pinned newly uploaded vanilla and five mod samples; observed repeated advisors, multi-role characters, scientists, unassigned roles, GFX and file portraits. Added read-only character catalog with case-insensitive collision handling, source/draft identity, role counts, source preview and initial direct recruitment references, search/filter/pagination; exposed leader trait sources. Synthetic tests added. Prior ideology frontend/native passed, Windows package pending at start. New character creation, role editing, recruitment editing of new IDs, full engine/GUI validation remain pending.
