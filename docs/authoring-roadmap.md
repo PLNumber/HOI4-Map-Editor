@@ -210,3 +210,6 @@ R12 extended with pinned reference multiplicity observations. Ordered independen
 
 ## I10-5d1 — existing-country ruling ideology integration
 R12/R11 rechecked pinned histories. Existing direct and dated ruling_party edits consume active draft group IDs; native revalidates with the same draft generation, and ideology removal checks staged politics references. Existing popularity keys remain unchanged; new key allocation and original ideology definition editing follow separately. CI and engine verification pending.
+
+## I10-5d2 — additive popularity allocations
+R12 updated: append selected known group keys to existing flat direct/dated popularity blocks, preserve original key order and source spans; exact 100% validation in both layers, no automatic redistribution, original key deletion or missing block creation. Browser adds zero-valued rows explicitly; journal can undo additions. Tests expanded; CI, GUI and engine checks pending.
