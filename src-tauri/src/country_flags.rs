@@ -20,7 +20,7 @@ fn read_one(source:&Path,stem:&str,dir:&str)->Result<Vec<u8>,String>{
  fs::read(path).map_err(|e|e.to_string())
 }
 fn dimensions(b:&[u8],w:u16,h:u16)->bool{b.len()>=18&&u16::from_le_bytes([b[12],b[13]])==w&&u16::from_le_bytes([b[14],b[15]])==h}
-fn native_tga(b:&[u8],w:u16,h:u16)->bool{
+pub(crate) fn native_tga(b:&[u8],w:u16,h:u16)->bool{
  if !dimensions(b,w,h)||b.len()!=18+w as usize*h as usize*4||b[2]!=2||b[16]!=32||b[17]!=8{return false;}
  b[..18].iter().enumerate().all(|(i,&v)|matches!(i,2|12|13|14|15|16|17)||v==0)
 }
