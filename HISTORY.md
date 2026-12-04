@@ -348,3 +348,6 @@
 
 ## I10-1b — independent country creation (2026-12-04)
 - Compare five actual country definitions (R08 follow-up), including TNO tag-specific 2D culture. Add independent country entry point, separate observed 3D/2D choices, native catalog verification, no mandatory country template in this mode. Preserve original template creation and optional cloning workflow; independent mode rejects template grants/clones, keeps current one-country/territory/capital restrictions, native plan and reversible journal. Add three TS and one Rust synthetic tests; execution pending CI. No engine asset-pair/GUI/game verification. Previous 194a7ec frontend CI passed, native in progress when inspected. Main unchanged.
+
+## I10-2 research extension — civil-war country activation (2026-12-04)
+- User identifies mid-game civil-war factions as core. Inspect pinned TFR/TNO country tags, history/state cross-references and civil-war effect/event/on_action files; record findings and deferred activation design in R08 and roadmap. Four TNO faction capitals are GER-owned in sampled literal source; TFR A24 capital is YEM-owned. No effective scenario or current event reachability claim. Documentation only, no runtime code/test execution; main unchanged.

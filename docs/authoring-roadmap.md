@@ -177,3 +177,6 @@ Evidence in R08 follow-up. Numeric ordinary new identities now supported under c
 
 ## I10-1b — independent country creation
 R08 culture evidence; separate independent creation with two observed graphical culture fields, no template grants/assets, native revalidation; template mode retained. Mandatory initial territory and single staged country remain. Tests authored, CI pending. Next I10-2 research and decouple capital, ownership and core semantics. No engine compatibility claim.
+
+### I10-2 priority clarification — dormant and civil-war countries
+User explicitly identifies mid-game civil-war factions as core modding functionality. R08 extension confirms ordinary pre-registered tags with separate histories and capitals under other owners, and scripted transfer/OOB/war/effects examples. Prioritize country registration without initial territory; later multi-country drafts and linked event/effect/decision/on_action activation authoring. Distinguish releasable, predefined scripted and engine dynamic/cosmetic mechanisms. Do not claim runtime activation or implement a simulation from static observations.
