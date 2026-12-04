@@ -463,3 +463,6 @@
 
 ## I10-6i2 — independent initial recruitment (2026-12-04)
 - Connected new independent character definitions to the existing original-country initial reference panel and native export; case-folded duplicate definition exclusion, one initial country policy and deletion guard in the transaction journal. Synthetic tests added. Previous I10-6i1 CI still running at start; current CI, actual GUI/game validation pending. New-country targets and runtime nationality/civil-war handling not complete.
+
+## I10-6i3 — new country initial recruitment (2026-12-05)
+- I10-6i2 CI 47329655943 frontend/native/Windows package passed. Connected generated static/dormant country history targets to independent recruitment UI, effective preview and native export after source regeneration; shared duplicate assignment and country baseline guard; synthetic frontend tests. Existing country creation order restriction retained. Runtime nationality, civil-war handling and new CI/game validation pending.

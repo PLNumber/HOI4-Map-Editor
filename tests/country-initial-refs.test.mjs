@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {referenceCatalog,initialReferences,patchInitialReferences,referenceDraft,validateIndependentRecruitments} from '../src/country-initial-refs.ts';
+import {referenceCatalog,initialReferences,patchInitialReferences,referenceDraft,validateIndependentRecruitments,validateGeneratedRecruitmentBaseline} from '../src/country-initial-refs.ts';
 const raw='\ufeffcapital=1\r\nset_technology={ old=1 # keep\r\n unknown=1 }\r\nadd_ideas={ law spirit }\r\nif={limit={always=yes} set_technology={ conditional=1 }}\r\n';
 const tech=referenceCatalog(['technologies={old={} new={} dup={} }','technologies={dup={} }'],'set_technology');
 const ideas=referenceCatalog(['ideas={country={spirit={} new_spirit={}} economy={law={} new_law={}}}'],'add_ideas');
@@ -29,4 +29,13 @@ test('independent characters have one initial country and cannot be removed whil
  assert.throws(()=>validateIndependentRecruitments([draft],[a,b]));
  assert.throws(()=>validateIndependentRecruitments([], [a],[draft]));
  assert.doesNotThrow(()=>validateIndependentRecruitments([],[],[draft]));
+});
+
+test('new country assignment protects the exact generated history baseline',()=>{
+ const path='history/countries/AAA - Editor.txt',raw='set_politics={ ruling_party=neutrality }',catalog=new Map([['AAA_new','character']]);
+ const d=referenceDraft('AAA',path,raw,raw,undefined,{kind:'recruit_character',key:'AAA_new',enabled:true},catalog);
+ assert.doesNotThrow(()=>validateGeneratedRecruitmentBaseline([d],'AAA',{[path]:raw}));
+ assert.throws(()=>validateGeneratedRecruitmentBaseline([d],'AAA',undefined));
+ assert.throws(()=>validateGeneratedRecruitmentBaseline([d],'AAA',{[path]:raw+'\ncapital=2'}));
+ assert.doesNotThrow(()=>validateGeneratedRecruitmentBaseline([],'AAA',undefined));
 });

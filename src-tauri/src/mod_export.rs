@@ -1336,7 +1336,7 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
  }
  Ok(next)
 }
-fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countries:&mut BTreeMap<String,String>,characters:&[CharacterDraft])->Result<(),String>{
+fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countries:&mut BTreeMap<String,String>,characters:&[CharacterDraft],generated:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}
  if drafts.len()>1000{return Err("Too many reference drafts".into());}
  let histories=flat_country_texts(source,"history/countries")?;let tags=flat_country_texts(source,"common/country_tags")?;
@@ -1344,6 +1344,13 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
  for d in drafts{
   bytes=bytes.saturating_add(d.original.len()).saturating_add(d.modified.len());
   if bytes>40*1024*1024||!valid_country_tag(&d.tag)||!seen.insert(d.tag.clone())||d.changes.is_empty()||d.changes.len()>2000{return Err("Invalid country reference draft".into());}
+  let generated_path=format!("history/countries/{} - Editor.txt",d.tag);
+  if d.path==generated_path&&generated.contains_key(&generated_path){
+   let original=std::str::from_utf8(&generated[&generated_path]).map_err(|_|"Invalid generated history")?;
+   if original!=d.original||d.changes.iter().any(|c|c.kind!="recruit_character"||!c.enabled||!independent.contains(c.key.as_str())||!assigned.insert(c.key.as_str())){return Err("Invalid generated country recruitment".into());}
+   let expected=patch_country_references(original,&d.changes)?;if expected!=d.modified{return Err("Unexpected generated history reference changes".into());}
+   generated.insert(generated_path,expected.into_bytes());continue;
+  }
   let name=d.path.strip_prefix("history/countries/").ok_or("Invalid history path")?;
   if name.contains(['/','\\',':','\0'])||country_history_tag(name).as_deref()!=Some(d.tag.as_str())||histories.keys().filter(|n|country_history_tag(n).as_deref()==Some(d.tag.as_str())).count()!=1{return Err("Ambiguous country history".into());}
   let original=histories.get(name).ok_or("Missing history file")?;if original!=&d.original{return Err("Country history changed since loading".into());}
@@ -1786,7 +1793,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  prepare_ideology_attribute_edits(&source,ideology_attribute_edits.as_deref().unwrap_or(&[]),&mut ideology_files)?;
  prepare_faction_names(&source,ideology_faction_names.as_deref().unwrap_or(&[]),ideologies,&mut ideology_files)?;
  prepare_ideology_icons(&source,ideology_icons.as_deref().unwrap_or(&[]),ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]),new_country.as_deref().unwrap_or(&[]),&mut ideology_files)?;
- let new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),ideologies,&changes,&country_changes)?;
+ let mut new_country_files=integrated_country_files(&source,new_country.as_deref().unwrap_or(&[]),ideologies,&changes,&country_changes)?;
  prepare_country_traits(&source,country_trait_drafts.as_deref().unwrap_or(&[]),&new_country_files,&mut ideology_files)?;
  prepare_unit_traits(&source,unit_trait_drafts.as_deref().unwrap_or(&[]),&new_country_files,&mut ideology_files)?;
  let character_files=prepare_character_drafts(&source,character_drafts.as_deref().unwrap_or(&[]),&new_country_files,&ideology_files,ideologies,ideology_type_extensions.as_deref().unwrap_or(&[]))?;
@@ -1794,7 +1801,7 @@ fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Ve
  let flags=crate::country_flags::prepare(&source,&country_flags)?;
  let mut countries=country_capital_files(&source,&changes,&country_changes)?;
  merge_country_politics(&source,&country_politics,ideologies,&mut countries)?;
- merge_country_references(&source,&country_references,&mut countries,character_drafts.as_deref().unwrap_or(&[]))?;
+ merge_country_references(&source,&country_references,&mut countries,character_drafts.as_deref().unwrap_or(&[]),&mut new_country_files)?;
  for (path,body) in country_culture_files(&source,&country_cultures)?{if countries.insert(path,body).is_some(){return Err("Country source collision".into());}}
  if let Some(draft)=&country_color{countries.insert("common/countries/colors.txt".into(),country_color_file(&source,draft)?);}
  let environment=crate::environment::prepare_edits(&source,&environment_changes)?;

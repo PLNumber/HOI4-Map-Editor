@@ -25,7 +25,7 @@ import {draftTagTransition} from './country-lifecycle';
 import {draftTerritoryChanges} from './country-draft-removal';
 import type {DependencyReport} from './country-dependency-report';
 import {validateCountryCreate,validateCreationTexts,creationPaths,creationStateEdits,creationTransfers,validateTerritoryIds,validatePoliticalIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
-import {patchInitialReferences,referenceDraft,isOob,validateIndependentRecruitments,type RefDraft,type RefChange} from './country-initial-refs';
+import {patchInitialReferences,referenceDraft,isOob,validateIndependentRecruitments,validateGeneratedRecruitmentBaseline,type RefDraft,type RefChange} from './country-initial-refs';
 import {popularityEntries} from './country-popularity';
 import {patchPolitics,politicsDraft,politicsValue,politicsIdeologyReferences,type PoliticsDraft,type PoliticsChange} from './country-politics';
 import {planTerritory,type TerritoryAction} from './country-territory';
@@ -287,7 +287,7 @@ function mount(b:Bundle,local:boolean){
  mountUnitTraitBrowser(sourceButton,{label:t,load:async()=>{await loadAdvisorTraits();return loadOriginalUnitTraits();},drafts:()=>unitTraitDrafts,reserved:unitReserved,editable:()=>canEdit&&!exporting&&!envBusy&&!rasterBusy,apply:editUnitTraits});
  mountCharacterBrowser(sourceButton,{label:t,loadLeaderTypes,loadAdvisorTraits,loadUnitTraits,drafts:()=>characterDrafts,editable:()=>canEdit&&!exporting&&!envBusy&&!rasterBusy,apply:editCharacters,paths:()=>inventory?.files.map(f=>f.path)??[],ready:()=>inventory!==null,read:async path=>effectiveCountryHistory(path)??await invoke<string>('read_vanilla_source',{path}),generated:()=>countryDraftsList().flatMap(d=>Object.entries(d.plan.texts).filter(([p])=>/^(common\/characters|history\/countries)\/.+\.txt$/i.test(p)).map(([path,raw])=>({path,raw})))});
  mountIdeologyBrowser(sourceButton,{label:t,paths:()=>inventory?.files.map(f=>f.path)??[],readOriginal:path=>invoke<string>('read_vanilla_source',{path}),drafts:()=>ideologyDrafts,factionNames:()=>ideologyFactionNames,applyFactionNames:editFactionNames,attributeEdits:()=>ideologyAttributeEdits,applyAttribute:editIdeologyAttribute,countries:()=>effectiveCountryTags().filter(tag=>/^[A-Z][A-Z0-9]{2}$/.test(tag)&&!/^D\d{2}$/.test(tag)),originalIcons:()=>invoke<IdeologyIconTarget[]>('list_original_ideology_icons'),icons:()=>ideologyIcons,applyIcon:editIdeologyIcon,modifierEdits:()=>ideologyModifierEdits,applyModifier:editIdeologyModifier,ruleEdits:()=>ideologyRuleEdits,applyRule:editIdeologyRule,extensions:()=>ideologyTypeExtensions,applyExtensions:stageIdeologyExtensions,locEdits:()=>ideologyLocEdits,applyLoc:editIdeologyLoc,colorEdits:()=>ideologyColorEdits,applyColor:editIdeologyColor,editable:()=>canEdit&&!exporting&&!envBusy&&!rasterBusy,apply:stageIdeologies});
- mountCountryBrowser(sourceButton,{draftCharacterSource:()=>characterDraftSource(characterDrafts).raw,draftIdeologies:()=>ideologyDrafts.map(d=>d.id),paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>([...countryStateProjection.values()].find(s=>s.source===path)?.raw??countryDraftsList().find(d=>Object.prototype.hasOwnProperty.call(d.plan.texts,path))?.plan.texts[path])??(path===COLOR_PATH?countryColorDraft?.modified:(effectiveCountryHistory(path)??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory,applyPolitics:editCountryPolitics,applyReference:editCountryReference,canCreate:canCreateCountry,createCountry:stageNewCountry,createdCountries:createdCountryEntries,createdCountryInput:tag=>countryDraftSlot(tag)?.[1].plan.request,canReconfigure:canReconfigureCountry,removeCountryDraft,scanDependencies:tag=>invoke<DependencyReport>('scan_country_dependencies',{tag}),canRenameOriginal:canRenameOriginalCountry,planRename:planOriginalRename,exportRename:exportOriginalRename});
+ mountCountryBrowser(sourceButton,{draftCharacterSource:()=>characterDraftSource(characterDrafts).raw,draftIdeologies:()=>ideologyDrafts.map(d=>d.id),paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>effectiveCountryHistory(path)??([...countryStateProjection.values()].find(s=>s.source===path)?.raw??countryDraftsList().find(d=>Object.prototype.hasOwnProperty.call(d.plan.texts,path))?.plan.texts[path])??(path===COLOR_PATH?countryColorDraft?.modified:(effectiveCountryHistory(path)??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory,applyPolitics:editCountryPolitics,applyReference:editCountryReference,canCreate:canCreateCountry,createCountry:stageNewCountry,createdCountries:createdCountryEntries,createdCountryInput:tag=>countryDraftSlot(tag)?.[1].plan.request,canReconfigure:canReconfigureCountry,removeCountryDraft,scanDependencies:tag=>invoke<DependencyReport>('scan_country_dependencies',{tag}),canRenameOriginal:canRenameOriginalCountry,planRename:planOriginalRename,exportRename:exportOriginalRename});
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
@@ -501,6 +501,7 @@ function mount(b:Bundle,local:boolean){
   const {id,before,after}=ready[0];
   const others=countryDraftsList().filter(d=>d!==before);validateCountryBatch([...others,...(after?[after]:[])].map(d=>d.plan));if(!before&&!after)throw Error('Invalid country lifecycle');
   const oldTag=before?.plan.request.tag,newTag=after?.plan.request.tag;
+  if(before)validateGeneratedRecruitmentBaseline(countryReferenceDrafts,oldTag!,after?.plan.texts);
   if(after&&characterDrafts.length){const ids=Object.entries(after.plan.texts).filter(([p])=>p.startsWith('common/characters/')).flatMap(([path,raw])=>parseCharacterSource({path,raw,origin:'draft'}).map(r=>r.id));validateCharacterDrafts(ids,characterDrafts);}
   draftTagTransition(oldTag,newTag,[...politicalTags,...Object.keys(b.country_colors),...capitals.map(c=>c.tag)]);
   const next=new Set(after?creationTransfers(after.plan.request).map(s=>s.id):[]);
@@ -566,7 +567,9 @@ function mount(b:Bundle,local:boolean){
   return patchPolitics(capital.modified,politics.changes,known);
  }
  function effectiveCountryHistory(path:string):string|undefined{
+  const generated=countryDraftsList().find(d=>Object.prototype.hasOwnProperty.call(d.plan.texts,path))?.plan.texts[path];
   const base=politicalCountryHistory(path),refs=countryReferenceDrafts.find(d=>d.path===path);
+  if(generated!==undefined&&refs){if(generated!==refs.original)throw Error('Stale generated country history');return patchInitialReferences(generated,refs.changes);}
   if(!refs)return base;
   if(base===undefined)return refs.modified;
   const original=countryDrafts.get(path)?.original??countryPoliticsDrafts.find(d=>d.path===path)?.original;
@@ -578,10 +581,12 @@ function mount(b:Bundle,local:boolean){
   for(const next of ready){validateIndependentRecruitments(characterDrafts,next);countryReferenceDrafts=next;}
  }
  function editCountryReference(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>){
-  if(!canEdit||exporting||entry.issues.length||!entry.history||!politicalTags.includes(entry.tag))throw Error('Unresolved country history');
+  const created=countryDraftSlot(entry.tag)?.[1];
+  if(!canEdit||exporting||entry.issues.length||!entry.history||(!created&&!politicalTags.includes(entry.tag)))throw Error('Unresolved country history');
+  if(created&&(change.kind!=='recruit_character'||!characterDrafts.some(d=>d.id===change.key)||creationPaths(created.plan.request).history!==entry.history))throw Error('New country supports independent character recruitment only');
   const path=entry.history,previous=countryReferenceDrafts.find(d=>d.path===path),effective=effectiveCountryHistory(path);
   if(effective!==undefined&&effective!==raw)throw Error('Stale country history selection');
-  const original=previous?.original??countryDrafts.get(path)?.original??countryPoliticsDrafts.find(d=>d.path===path)?.original??raw;
+  const original=previous?.original??created?.plan.texts[path]??countryDrafts.get(path)?.original??countryPoliticsDrafts.find(d=>d.path===path)?.original??raw;
   const draft=referenceDraft(entry.tag,path,original,previous?.modified??original,previous,change,catalog);
   if(draft?.modified===previous?.modified)return;
   const before=countryReferenceDrafts,after=before.filter(d=>d.path!==path);if(draft)after.push(draft);

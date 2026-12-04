@@ -23,6 +23,10 @@ export function validateIndependentRecruitments(drafts:readonly {id:string}[],re
   if(!ids.has(c.key))continue;const old=assigned.get(c.key);if(old&&old!==d.tag)throw Error('Character already recruited by '+old+': '+c.key);assigned.set(c.key,d.tag);
  }
 }
+// Keep a staged assignment attached to exactly the generated history it was based on.
+export function validateGeneratedRecruitmentBaseline(references:readonly RefDraft[],tag:string,next:Readonly<Record<string,string>>|undefined):void{
+ for(const d of references)if(d.tag===tag&&next?.[d.path]!==d.original)throw Error('Remove initial character assignments before changing or deleting this country');
+}
 function block(raw:string,kind:RefKind){
  if(kind!=='set_technology'&&kind!=='add_ideas')throw Error('Invalid reference kind');
  const n=directNode(raw,[kind]);if(!n||!plain(raw,n)||n.close===null)throw Error('Existing unique direct block required: '+kind);
