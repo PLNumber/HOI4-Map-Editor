@@ -144,7 +144,7 @@ fn filename(source:&str)->Result<&str,String>{
  if name.is_empty()||!name.ends_with(".txt")||name.contains(['/', '\\', ':','\0'])||name.chars().any(char::is_control)||name=="."||name==".." {return Err("Invalid state filename".into());}
  Ok(name)
 }
-fn create_file(path:&Path,bytes:&[u8])->Result<(),String>{
+pub(crate) fn create_file(path:&Path,bytes:&[u8])->Result<(),String>{
  let mut f=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
  f.write_all(bytes).and_then(|_|f.sync_all()).map_err(|e|e.to_string())
 }
@@ -195,7 +195,7 @@ fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String
 }
 #[derive(Deserialize)]
 pub struct CountryCapitalChange{tag:String,path:String,original:String,modified:String,state:u32}
-fn country_scalar_span(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
+pub(crate) fn country_scalar_span(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  let tokens=crate::province_create::spans(raw)?;
  let token=|i:usize|tokens.get(i).map(|&(a,b)|&raw[a..b]);
  let mut depth=0usize;let mut found=None;
@@ -213,7 +213,7 @@ fn country_scalar_span(raw:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  Ok(found)
 }
 fn valid_country_tag(tag:&str)->bool{tag.len()==3&&tag.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit())}
-fn country_history_tag(name:&str)->Option<String>{
+pub(crate) fn country_history_tag(name:&str)->Option<String>{
  let stem=Path::new(name).file_stem()?.to_str()?;
  let tag=stem.get(..3)?.to_ascii_uppercase();
  let tail=stem.get(3..)?;

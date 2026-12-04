@@ -1,3 +1,4 @@
+import {canExportRename,type NativeRenamePreview} from './country-rename.ts';
 import {validRenameTag,renamePreflight} from './country-lifecycle.ts';
 import {DEPENDENCY_KINDS,dependencyRows,dependencyIncomplete,type DependencyKind,type DependencyReport} from './country-dependency-report.ts';
 import {validateCountryCreate,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,TEMPLATE_SETTING_FIELDS,inheritTemplateSettings,landOobCandidates,type CountryCreate} from './country-create.ts';
@@ -12,7 +13,7 @@ import {CULTURE_FIELDS,cultureCatalog,type CultureCatalog,type CultureField,type
 import {countryNameLanguage,countryNameSlots,NAME_LANGUAGES,type CountryNameEdit} from './country-name-edit.ts';
 import {COLOR_PATH,countryColor,type ColorField} from './country-color-edit.ts';
 import {countryCatalog,countryScalar,type CountryEntry} from './country-catalog.ts';
-type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined;createdCountryInput:()=>CountryCreate|undefined;canReconfigure:()=>boolean;scanDependencies:(tag:string)=>Promise<DependencyReport>};
+type Options={paths:()=>readonly string[];read:(path:string)=>Promise<string>;name:(tag:string)=>string;label:(text:string)=>string;editable:()=>boolean;applyCapital:(entry:CountryEntry,raw:string,state:number)=>void;applyColor:(entry:CountryEntry,raw:string,field:ColorField,value:string)=>void;nameEdits:()=>readonly CountryNameEdit[];applyName:(entry:CountryEntry,edit:CountryNameEdit)=>void;readOriginal:(path:string)=>Promise<string>;applyCulture:(entry:CountryEntry,raw:string,change:CultureChange,catalog:CultureCatalog)=>void;listFlags:(tag:string)=>Promise<string[]>;readFlags:(tag:string,stem:string)=>Promise<number[][]>;flagDraft:(stem:string)=>FlagSet|undefined;applyFlag:(tag:string,stem:string,original:number[][],current:number[][],modified:number[][])=>void;restoreFlag:(stem:string)=>void;territoryRows:()=>TerritoryRow[];territorySelected:()=>number[];setTerritorySelected:(ids:number[])=>void;applyTerritory:(tag:string,ids:readonly number[],action:TerritoryAction)=>number;applyPolitics:(entry:CountryEntry,raw:string,change:PoliticsChange,ideologies:ReadonlySet<string>)=>void;applyReference:(entry:CountryEntry,raw:string,change:RefChange,catalog:ReadonlyMap<string,string>)=>void;createCountry:(input:CountryCreate)=>Promise<void>;canCreate:()=>boolean;createdCountry:()=>CountryEntry|undefined;createdCountryInput:()=>CountryCreate|undefined;canReconfigure:()=>boolean;scanDependencies:(tag:string)=>Promise<DependencyReport>;canRenameOriginal:()=>boolean;planRename:(oldTag:string,newTag:string)=>Promise<NativeRenamePreview>;exportRename:(oldTag:string,newTag:string,digest:string)=>Promise<string>};
 export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const button=document.createElement('button');button.type='button';button.textContent=options.label('Countries');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(940px, 90vw)';dialog.style.maxHeight='85vh';
@@ -171,10 +172,16 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const renameLabel=document.createElement('label');renameLabel.textContent=options.label('Proposed replacement tag')+' ';
  const renameTag=document.createElement('input');renameTag.maxLength=3;renameTag.placeholder='XYZ';renameLabel.append(renameTag);
  const renameButton=document.createElement('button');renameButton.type='button';renameButton.textContent=options.label('Audit tag replacement (read-only)');
+ const nativeRenameButton=document.createElement('button');nativeRenameButton.type='button';nativeRenameButton.textContent=options.label('Prepare native rename package');
+ const nativeRenameExport=document.createElement('button');nativeRenameExport.type='button';nativeRenameExport.textContent=options.label('Export validated rename package');nativeRenameExport.disabled=true;
+ const nativeRenameWarning=document.createElement('p');nativeRenameWarning.textContent=options.label('Separate mod from an unchanged original session. Replaces the complete country-history directory; copies renamed flags and patches supported references. Unresolved candidates block export. This is not full semantic or game validation.');
+ let nativeRenamePlan:NativeRenamePreview|undefined;
+ function syncNativeRename(){const target=renameTag.value.trim();nativeRenameButton.disabled=dependencyBusy||!options.canRenameOriginal()||!dependencyTag||!validRenameTag(target)||target===dependencyTag||entries.some(e=>e.tag===target);nativeRenameExport.disabled=dependencyBusy||!canExportRename(nativeRenamePlan,dependencyTag,target,options.canRenameOriginal());}
+ renameTag.addEventListener('input',()=>{dependencyRequest++;nativeRenamePlan=undefined;renameResult.textContent='';syncNativeRename();});
  const renameResult=document.createElement('pre');renameResult.style.whiteSpace='pre-wrap';renameResult.style.maxHeight='300px';renameResult.style.overflow='auto';renameResult.style.overflowWrap='anywhere';
  const dependencyResults=document.createElement('pre');dependencyResults.style.maxHeight='300px';dependencyResults.style.overflow='auto';dependencyResults.style.whiteSpace='pre-wrap';dependencyResults.style.overflowWrap='anywhere';
  let dependencyTag='',dependencyRequest=0,dependencyReport:DependencyReport|undefined,dependencyBusy=false;
- function resetDependencies(){dependencyRequest++;dependencyTag='';dependencyReport=undefined;dependencies.hidden=true;dependencyQuery.value='';dependencyFilter.value='all';dependencyNote.textContent='';dependencyResults.textContent='';renameResult.textContent='';renameTag.value='';dependencyScan.disabled=dependencyBusy;renameButton.disabled=dependencyBusy;}
+ function resetDependencies(){dependencyRequest++;dependencyTag='';dependencyReport=undefined;dependencies.hidden=true;dependencyQuery.value='';dependencyFilter.value='all';dependencyNote.textContent='';dependencyResults.textContent='';renameResult.textContent='';renameTag.value='';nativeRenamePlan=undefined;dependencyScan.disabled=dependencyBusy;renameButton.disabled=dependencyBusy;syncNativeRename();}
  function renderDependencies(){
   const r=dependencyReport;if(!r)return;
   const {rows,matched}=dependencyRows(r,dependencyFilter.value as DependencyKind|'all',dependencyQuery.value);
@@ -185,17 +192,17 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  }
  dependencyFilter.addEventListener('change',renderDependencies);dependencyQuery.addEventListener('input',renderDependencies);
  dependencyScan.addEventListener('click',async()=>{
-  if(!dependencyTag||dependencyBusy)return;const tag=dependencyTag,id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;dependencyReport=undefined;dependencyResults.textContent='';dependencyNote.textContent=options.label('Scanning local source files…');
+  if(!dependencyTag||dependencyBusy)return;const tag=dependencyTag,id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();dependencyReport=undefined;dependencyResults.textContent='';dependencyNote.textContent=options.label('Scanning local source files…');
   try{const report=await options.scanDependencies(tag);if(id!==dependencyRequest||!dialog.open||report.tag!==tag)return;dependencyReport=report;renderDependencies();}
   catch(err){if(id===dependencyRequest)dependencyNote.textContent=String(err);}
-  finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;}
+  finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
  });
  renameButton.addEventListener('click',async()=>{
   const source=dependencyTag,target=renameTag.value.trim();
   if(!source||dependencyBusy)return;
   if(!validRenameTag(target)||source===target){renameResult.textContent=options.label('Choose a different three-letter uppercase tag');return;}
   if(entries.some(e=>e.tag===target)){renameResult.textContent=options.label('Target country tag already exists');return;}
-  const id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;renameResult.textContent=options.label('Scanning both country tags…');
+  const id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();renameResult.textContent=options.label('Scanning both country tags…');
   try{
    const a=await options.scanDependencies(source);if(id!==dependencyRequest||!dialog.open)return;
    const z=await options.scanDependencies(target);if(id!==dependencyRequest||!dialog.open)return;
@@ -204,9 +211,28 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    renameResult.textContent=[source+' → '+target,options.label('Read-only impact estimate; no existing country files are changed.'),options.label('Source candidates')+': '+p.sourceHits,options.label('Target collision candidates')+': '+p.targetHits,options.label('Retained source files')+': '+p.files.length,...(p.incomplete?[options.label('Incomplete audit; review scan issues and limits.')]:[]),...(p.collisionCandidates?[options.label('Target references require manual resolution.')]:[]),...p.files.slice(0,250).map(([path,n])=>path+' · '+n),...(p.files.length>250?[options.label('Only first 250 paths shown')]:[])].join('\n');
    dependencyReport=a;renderDependencies();
   }catch(err){if(id===dependencyRequest)renameResult.textContent=String(err);}
-  finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;}
+  finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
  });
- dependencies.append(dependencyLegend,dependencyWarning,dependencyScan,dependencyFilter,dependencyQuery,dependencyNote,dependencyResults,renameLabel,renameButton,renameResult);
+ nativeRenameButton.addEventListener('click',async()=>{
+  const old=dependencyTag,target=renameTag.value.trim();if(nativeRenameButton.disabled)return;
+  const id=++dependencyRequest;nativeRenamePlan=undefined;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();renameResult.textContent=options.label('Preparing native rename…');
+  try{const plan=await options.planRename(old,target);if(id!==dependencyRequest||!dialog.open)return;
+   if(plan.source!==old||plan.target!==target)throw Error('Mismatched native rename plan');
+   nativeRenamePlan=plan;
+   renameResult.textContent=[old+' → '+target,options.label('Package files')+': '+plan.file_count,options.label('Complete country history files')+': '+plan.history_files,options.label('Unresolved blockers')+': '+plan.blocker_count,...plan.blockers,'',options.label('Changed or renamed files'),...plan.files].join('\n');
+  }catch(err){if(id===dependencyRequest)renameResult.textContent=String(err);}
+  finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
+ });
+ nativeRenameExport.addEventListener('click',async()=>{
+  const old=dependencyTag,target=renameTag.value.trim(),p=nativeRenamePlan;
+  if(dependencyBusy||!canExportRename(p,old,target,options.canRenameOriginal()))return;
+  if(!window.confirm(options.label('Export a separate country rename mod? Original files and current atlas stay unchanged.')+'\n'+old+' → '+target))return;
+  const id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();
+  try{const path=await options.exportRename(old,target,p.digest);if(id===dependencyRequest&&dialog.open){renameResult.textContent=options.label('Rename package exported')+': '+path;nativeRenamePlan=undefined;}}
+  catch(err){if(id===dependencyRequest){nativeRenamePlan=undefined;renameResult.textContent=String(err);}}
+  finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
+ });
+ dependencies.append(dependencyLegend,dependencyWarning,dependencyScan,dependencyFilter,dependencyQuery,dependencyNote,dependencyResults,renameLabel,renameButton,nativeRenameWarning,nativeRenameButton,nativeRenameExport,renameResult);
  const source=document.createElement('pre');source.style.maxHeight='32vh';source.style.overflow='auto';source.style.whiteSpace='pre-wrap';
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
  const flags=countryFlagPanel({list:options.listFlags,read:options.readFlags,draft:options.flagDraft,apply:options.applyFlag,restore:options.restoreFlag,editable:()=>catalogComplete&&options.editable()});
@@ -326,7 +352,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(colorRaw!==null){const fields=['color','color_ui'] as const;colorField.replaceChildren();for(const field of fields){const value=countryColor(colorRaw,e.tag,field);if(value===null)continue;lines.push(field+': '+value);const opt=document.createElement('option');opt.value=field;opt.textContent=options.label(field==='color'?'Map color':'UI color');colorField.append(opt);}
    if(catalogComplete&&options.editable()&&!e.issues.length&&colorField.options.length){selectedColor={entry:e,raw:colorRaw};picker.value=countryColor(colorRaw,e.tag,colorField.value as ColorField)!;colorForm.hidden=false;}}
   info.textContent=lines.concat(sections.flatMap(s=>s.summary)).join('\n');source.textContent=sections.map(s=>s.preview).join('\n\n');
-  if(/^[A-Z0-9]{3}$/.test(e.tag)){dependencyTag=e.tag;dependencies.hidden=false;dependencyScan.disabled=dependencyBusy;renameButton.disabled=dependencyBusy;}
+  if(/^[A-Z0-9]{3}$/.test(e.tag)){dependencyTag=e.tag;dependencies.hidden=false;dependencyScan.disabled=dependencyBusy;renameButton.disabled=dependencyBusy;syncNativeRename();}
   if(options.createdCountry()?.tag===e.tag){
    const draft=options.createdCountryInput();info.textContent+='\n'+options.label('New country draft. Reconfigure below, or use the main Export or Undo controls.');
    if(draft&&options.canReconfigure()){editingCreation=true;creationTemplate=e;creation.hidden=false;newTag.value=draft.tag;newTag.readOnly=false;newName.value=draft.name;newAdjective.value=draft.adjective;newColor.value=draft.color;newCapital.value=String(draft.capital);newStateIds.value=(draft.stateIds??[draft.capital]).join(', ');newIdeology.value=draft.ideology;inheritTech.disabled=false;inheritTech.checked=draft.inheritTechnologies===true;populateCloneIdeas(draft.inheritIdeas??[],draft.inheritIdeas??[]);populateCloneCharacters(draft.cloneCharacters??[],draft.cloneCharacters??[]);populateCloneFlags([],draft.flagTemplate?.stem??'');populateCloneOob(draft.template,draft.cloneLandOob?.stem??'',draft.cloneLandOob?.destination??null);const settings=draft.settings??DEFAULT_COUNTRY_SETTINGS;newResearch.value=String(settings.researchSlots);newConvoys.value=String(settings.convoys);newStability.value=String(settings.stability);newWarSupport.value=String(settings.warSupport);newElections.checked=settings.elections;newFrequency.value=String(settings.electionFrequency);createButton.textContent=options.label('Update new country');createButton.disabled=creationBusy;}

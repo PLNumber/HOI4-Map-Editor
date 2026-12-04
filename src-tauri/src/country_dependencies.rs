@@ -7,9 +7,9 @@ const MAX_BYTES:u64=512*1024*1024;
 const MAX_FILE:u64=16*1024*1024;
 const MAX_HITS:usize=3000;
 #[derive(Serialize)]
-struct Hit{path:String,line:Option<usize>,column:Option<usize>,kind:&'static str,token:String}
+pub(crate) struct Hit{pub(crate) path:String,pub(crate) line:Option<usize>,pub(crate) column:Option<usize>,pub(crate) kind:&'static str,pub(crate) token:String}
 #[derive(Serialize)]
-pub struct Report{tag:String,roots:Vec<String>,missing:Vec<String>,files:usize,text_files:usize,bytes:u64,total_hits:usize,counts:BTreeMap<&'static str,usize>,hits:Vec<Hit>,issue_count:usize,issues:Vec<String>,truncated:bool,limited:bool}
+pub struct Report{tag:String,roots:Vec<String>,missing:Vec<String>,files:usize,text_files:usize,bytes:u64,pub(crate) total_hits:usize,counts:BTreeMap<&'static str,usize>,pub(crate) hits:Vec<Hit>,pub(crate) issue_count:usize,pub(crate) issues:Vec<String>,pub(crate) truncated:bool,pub(crate) limited:bool}
 impl Report{
  fn new(tag:&str)->Self{Self{tag:tag.into(),roots:vec![],missing:vec![],files:0,text_files:0,bytes:0,total_hits:0,counts:["bare_token","quoted_token","identifier_part","path"].into_iter().map(|k|(k,0)).collect(),hits:vec![],issue_count:0,issues:vec![],truncated:false,limited:false}}
  fn issue(&mut self,path:&str,msg:&str){self.issue_count+=1;if self.issues.len()<200{self.issues.push(format!("{path}: {msg}"));}}
@@ -35,6 +35,7 @@ fn scan_text(raw:&str,path:&str,report:&mut Report){
  let tag=report.tag.clone();
  tokens(raw,|token,line,column,quoted|{if matches_tag(token,&tag){let kind=if token==tag{if quoted{"quoted_token"}else{"bare_token"}}else{"identifier_part"};report.hit(path,Some(line),Some(column),kind,token);}},true);
 }
+pub(crate) fn remaining_reference_count(raw:&str,tag:&str)->usize{let mut n=0;tokens(raw,|token,_,_,_|{if matches_tag(token,tag){n+=1;}},true);n}
 fn text_file(path:&Path)->bool{path.extension().and_then(|s|s.to_str()).is_some_and(|s|matches!(s.to_ascii_lowercase().as_str(),"txt"|"yml"|"yaml"|"gfx"|"asset"|"gui"|"lua"|"csv"|"json"|"map"))}
 fn relative(root:&Path,path:&Path)->String{path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\',"/")}
 fn scan_file(root:&Path,path:&Path,report:&mut Report){
@@ -72,7 +73,7 @@ fn walk(root:&Path,dir:&Path,depth:usize,report:&mut Report){
   match fs::symlink_metadata(&path){Ok(m) if m.file_type().is_symlink()=>report.issue(&rel,"Symbolic link skipped"),Ok(m) if m.is_dir()=>walk(root,&path,depth+1,report),Ok(m) if m.is_file()=>scan_file(root,&path,report),Ok(_)=>report.issue(&rel,"Unsupported file type"),Err(e)=>report.issue(&rel,&e.to_string())}
  }
 }
-fn scan(root:&Path,tag:&str)->Result<Report,String>{
+pub(crate) fn scan(root:&Path,tag:&str)->Result<Report,String>{
  if tag.len()!=3||!tag.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit()){return Err("Invalid country tag".into());}
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let mut report=Report::new(tag);

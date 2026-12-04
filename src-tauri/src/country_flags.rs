@@ -25,7 +25,7 @@ fn native_tga(b:&[u8],w:u16,h:u16)->bool{
  b[..18].iter().enumerate().all(|(i,&v)|matches!(i,2|12|13|14|15|16|17)||v==0)
 }
 // Validate actual pixel payload, not just the header, before cloning original bytes.
-fn valid_copy_tga(b:&[u8],w:u16,h:u16)->bool{
+pub(crate) fn valid_copy_tga(b:&[u8],w:u16,h:u16)->bool{
  if !dimensions(b,w,h)||b[1]!=0||!matches!(b[2],2|10)||!matches!(b[16],24|32)||b[17]&192!=0{return false;}
  let stride=(b[16]/8)as usize;let mut at=18+b[0]as usize;let mut remaining=w as usize*h as usize;
  if b[2]==2{return at.checked_add(remaining*stride).is_some_and(|end|end<=b.len());}

@@ -1,3 +1,4 @@
+import type {NativeRenamePreview} from './country-rename';
 import {draftTagTransition} from './country-lifecycle';
 import type {DependencyReport} from './country-dependency-report';
 import {validateCountryCreate,validateCreationTexts,creationPaths,creationTransfers,validateTerritoryIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,type CountryCreate,type CountryCreatePlan,type CountryCreateRequest} from './country-create';
@@ -210,7 +211,7 @@ function mount(b:Bundle,local:boolean){
  const buildingDefinitions=()=>buildingCatalogReady?catalog.get('Buildings')??[]:[];
  const sourceDialog=el<HTMLDialogElement>('v-source-dialog'),sourceStatus=el('v-source-status'),sourceList=el('v-source-list'),sourcePreview=el('v-source-preview'),sourceFilter=el<HTMLInputElement>('v-source-filter'),sourceCategory=el<HTMLSelectElement>('v-source-category');
  const sourceCount=el('v-source-count'),sourceButton=el<HTMLButtonElement>('v-sources');let sourceRequest=0;
- mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>createdCountry?.plan.texts[path]??(path===COLOR_PATH?countryColorDraft?.modified:(effectiveCountryHistory(path)??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory,applyPolitics:editCountryPolitics,applyReference:editCountryReference,canCreate:canCreateCountry,createCountry:stageNewCountry,createdCountry:createdCountryEntry,createdCountryInput:()=>createdCountry?.plan.request,canReconfigure:canReconfigureCountry,scanDependencies:tag=>invoke<DependencyReport>('scan_country_dependencies',{tag})});
+ mountCountryBrowser(sourceButton,{paths:()=>inventory?.files.map(f=>f.path)??[],read:async path=>createdCountry?.plan.texts[path]??(path===COLOR_PATH?countryColorDraft?.modified:(effectiveCountryHistory(path)??countryCultureDrafts.find(d=>d.path===path)?.modified))??await invoke<string>('read_vanilla_source',{path}),name:tag=>countryLabels.get(tag)??tag,label:t,editable:()=>canEdit&&capitalLoaded&&!exporting&&!stateLifecycleChanged(),applyCapital:editCountryCapital,applyColor:editCountryColor,nameEdits:()=>countryNameEdits,applyName:editCountryName,readOriginal:path=>invoke<string>('read_vanilla_source',{path}),applyCulture:editCountryCulture,listFlags:tag=>invoke<string[]>('list_country_flags',{tag}),readFlags:(tag,stem)=>invoke<number[][]>('read_country_flags',{tag,stem}),flagDraft:stem=>countryFlagDrafts.find(d=>d.stem===stem),applyFlag:editCountryFlag,restoreFlag:restoreCountryFlag,territoryRows,territorySelected:()=>[...territorySelection],setTerritorySelected,applyTerritory:editCountryTerritory,applyPolitics:editCountryPolitics,applyReference:editCountryReference,canCreate:canCreateCountry,createCountry:stageNewCountry,createdCountry:createdCountryEntry,createdCountryInput:()=>createdCountry?.plan.request,canReconfigure:canReconfigureCountry,scanDependencies:tag=>invoke<DependencyReport>('scan_country_dependencies',{tag}),canRenameOriginal:canCreateCountry,planRename:planOriginalRename,exportRename:exportOriginalRename});
  const overlay=new TransportOverlay(document.querySelector<SVGSVGElement>('#v-transport')!),overlayLegend=el('v-transport-legend');
  const overlayLayers=new Set<OverlayLayer>(),anchors=new Map<number,Point>();let overlayDirty=true,overlayDiagnostic:string[]=[];
  const overlayInput=(layer:OverlayLayer)=>el<HTMLInputElement>('v-overlay-'+layer);
@@ -405,6 +406,14 @@ function mount(b:Bundle,local:boolean){
   if(countryColor(raw,entry.tag,field)===value)return;
   const before=countryColorDraft,after=colorDraft(raw,before,{tag:entry.tag,field,value});
   if(edits.commit([{id:1,before,after}],applyCountryColor))refreshAfterTransaction();
+ }
+ async function planOriginalRename(oldTag:string,newTag:string):Promise<NativeRenamePreview>{
+  if(!canCreateCountry()||!politicalTags.includes(oldTag)||politicalTags.includes(newTag))throw Error('Rename requires an unchanged original country session');
+  exporting=true;refreshEditButtons();try{return await invoke<NativeRenamePreview>('plan_country_rename',{oldTag,newTag});}finally{exporting=false;refreshEditButtons();}
+ }
+ async function exportOriginalRename(oldTag:string,newTag:string,digest:string):Promise<string>{
+  if(!canCreateCountry()||!politicalTags.includes(oldTag)||politicalTags.includes(newTag))throw Error('Rename requires an unchanged original country session');
+  exporting=true;refreshEditButtons();try{return await invoke<string>('export_country_rename',{oldTag,newTag,digest});}finally{exporting=false;refreshEditButtons();}
  }
  function canCreateCountry(){return canEdit&&capitalLoaded&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!newProvince&&!mergedProvince;}
  function canReconfigureCountry(){return !!createdCountry&&canEdit&&capitalLoaded&&!exporting&&!envBusy&&!rasterBusy&&!stateLifecycleChanged()&&!newProvince&&!mergedProvince;}

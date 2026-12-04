@@ -159,3 +159,6 @@ Explicit source filename selection; supported division templates independently r
 
 ## I9a-1 — draft tag rename and impact audit
 Rename a staged generated country by regenerating native files and replacing its atlas projections in the journal. Existing countries receive read-only old/new tag impact analysis with collision candidates and limits. Not an existing-country rename implementation. Next: complete build verification, staged deletion, and conservative original-country tag lifecycle with explicit rewrite/replace-path policy and dependency resolution.
+
+## I9a-2 — bounded original-country rename
+Native preview and separate package export, with SHA256 revalidation, complete country-history replacement, registration/state/color/localisation/flag migration, and supported typed country references. Block unresolved lexical candidates, conflicts and incomplete source audits. Existing atlas/session stays unchanged. Next: explicit resolution of retained non-country identifiers and safe reference migrations, then deletion planning and integrated lifecycle support. Full CI and actual HOI4 load verification required; no claim of unrestricted original-country rename.

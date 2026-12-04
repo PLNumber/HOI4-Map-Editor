@@ -1,5 +1,15 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Prepare native rename package":"네이티브 태그 변경 모드 계획",
+ "Export validated rename package":"검증된 태그 변경 모드 출력",
+ "Separate mod from an unchanged original session. Replaces the complete country-history directory; copies renamed flags and patches supported references. Unresolved candidates block export. This is not full semantic or game validation.":"변경 없는 원본 세션에서 별도 모드를 출력합니다. 전체 국가 역사 디렉터리를 교체하고 새 태그 국기와 지원되는 참조를 작성합니다. 미해결 참조 후보가 있으면 출력을 차단합니다. 완전한 의미 분석이나 게임 검증은 아닙니다.",
+ "Preparing native rename…":"네이티브 태그 변경 계획 생성 중…",
+ "Package files":"패키지 파일",
+ "Complete country history files":"전체 국가 역사 파일",
+ "Unresolved blockers":"미해결 차단 사유",
+ "Changed or renamed files":"수정 또는 이름 변경 파일",
+ "Export a separate country rename mod? Original files and current atlas stay unchanged.":"별도의 국가 태그 변경 모드를 내보내겠습니까? 원본 파일 및 현재 지도는 변경되지 않습니다.",
+ "Rename package exported":"태그 변경 모드 출력 완료",
  "Proposed replacement tag":"변경할 국가 태그",
  "Audit tag replacement (read-only)":"태그 변경 영향 분석 (읽기 전용)",
  "Choose a different three-letter uppercase tag":"다른 영문 대문자 세 글자 태그를 지정하세요",
