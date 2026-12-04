@@ -237,3 +237,6 @@ R12 updated reference snapshot; unique original plain spriteType retargeting via
 
 ## I10-5e3c — national ideology icons
 Country selector (effective original/draft tags), separate scoped group/type targets, native tag/definition and ideology validation, shared TGA/GFX output and journal, draft removal reference guards. Existing national sprite replacement, dynamic/cosmetic identities and engine validation pending.
+
+## I10-5e4a — direct AI/diplomacy attributes
+Nine observed scalar fields, optional new-group settings and existing direct replacements; yes/no flags and nonnegative tension coefficients, journal and native composition. No inferred AI exclusivity/defaults. Dynamic faction name localisation and country AI strategy modules separate. Engine verification pending.
