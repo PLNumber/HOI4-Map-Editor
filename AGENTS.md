@@ -143,3 +143,6 @@
 ## Complete native mod production (2026-12-04)
 - User's final acceptance goal: support all native HOI4 modifiable domains end-to-end, including creation, editing, duplication, deletion, dependencies, localisation, scripts, assets, persistence, native packaging and actual game validation. Track missing/restricted features explicitly; structured editors plus a validated raw source/asset fallback. No claim of complete support from an inventory, isolated unit test or read-only view.
 - I1 country research: see docs/research/07-country-authoring.md. Country definition paths may be shared by multiple tags; no silent mutation of shared definitions. Keep central per-tag colors, individual definitions and histories distinct. Enable edits only with safe transaction, native export and validation.
+
+## Native country authoring acceptance (2026-12-04)
+- User reaffirmed that the deliverable is a modding IDE, not a map/data viewer. Country creation must produce native tag registration, definition, history, localisation, flags, coherent state references and a loadable mod package. I8a is only a bounded separate-package foundation; follow with integrated project persistence, editing, duplication, deletion, reference validation and actual HOI4 load testing. Never describe static verification as engine validation; do not silently clone unrelated scripted dependencies.

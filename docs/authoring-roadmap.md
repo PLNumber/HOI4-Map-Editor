@@ -132,3 +132,6 @@ Existing direct OOB scalar replacement against unique flat unit filenames; direc
 
 ## I7d — dated country history values
 Existing unique direct day blocks and date-specific political/initial numeric values, canonical dates, exact span preservation, existing session journal and combined export. No new date blocks, hour dates, arbitrary effects or dated reference CRUD yet. Next I8 country creation and duplication, starting with native tag/definition/history/localisation lifecycle. Full Windows/game verification pending.
+
+## I8a — standalone country creation
+New tag, country definition, initial history, English name/adjective, six placeholder flag files, one existing state transfer/core and native descriptors; explicit template cultures and ruling ideology. Clean original session, no atlas insertion or session undo. Reject known collisions and declared capital displacement. I8b: live country lifecycle/undo, multiple states and editable initial setup; I8c: dependency-aware duplication and shared definitions. Full native build/game validation pending.

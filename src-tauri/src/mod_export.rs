@@ -710,6 +710,102 @@ fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countri
  }
  Ok(())
 }
+// Standalone, minimal new-country package. No source installation writes.
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct NewCountryRequest{tag:String,name:String,adjective:String,color:String,capital:u32,template:String,ideology:String,state_source:String,state_original:String,owner:String}
+fn new_country_tag_exists(raw:&str,tag:&str)->Result<bool,String>{
+ let ts=crate::province_create::spans(raw)?;
+ Ok(ts.iter().any(|&(a,b)|raw[a..b].trim_matches('"').eq_ignore_ascii_case(tag)))
+}
+fn template_cultures(source:&Path,tags:&BTreeMap<String,String>,tag:&str)->Result<(String,String),String>{
+ let mut definition=None;
+ for raw in tags.values(){if let Some((a,b))=country_scalar_span(raw,tag)?{if definition.replace(raw[a..b].to_owned()).is_some(){return Err("Duplicate template tag".into());}}}
+ let value=definition.ok_or("Missing template country")?;
+ let relative=value.strip_prefix('"').and_then(|s|s.strip_suffix('"')).ok_or("Unsupported template definition")?;
+ if !relative.starts_with("countries/")||relative.contains(['\\',':','\0'])||relative.split('/').any(|s|s.is_empty()||s=="."||s==".."){return Err("Invalid template path".into());}
+ let folder=fs::canonicalize(source.join("common/countries")).map_err(|e|e.to_string())?;
+ let path=fs::canonicalize(source.join("common").join(relative)).map_err(|e|e.to_string())?;
+ if !folder.starts_with(source)||!path.starts_with(&folder)||!path.is_file()||fs::metadata(&path).map_err(|e|e.to_string())?.len()>16*1024*1024{return Err("Invalid template file".into());}
+ let raw=fs::read_to_string(path).map_err(|e|e.to_string())?;
+ let mut values=Vec::new();
+ for key in ["graphical_culture","graphical_culture_2d"]{let(a,b)=country_scalar_span(&raw,key)?.ok_or("Missing template culture")?;let value=&raw[a..b];if !reference_id(value){return Err("Unsupported template culture".into());}values.push(value.to_owned());}
+ Ok((values.remove(0),values.remove(0)))
+}
+fn new_country_state(raw:&str,capital:u32,owner:&str,tag:&str)->Result<String,String>{
+ let(id,members)=crate::vanilla_loader::export_state_membership(raw)?;
+ if id!=capital||members.is_empty()||!valid_country_tag(owner)||new_country_tag_exists(raw,tag)?{return Err("Invalid or already referenced state identity".into());}
+ let(start,end)=direct_plain_block(raw,"state")?.ok_or("Missing state block")?;
+ let(hs,he)=direct_plain_block(&raw[start..end],"history")?.ok_or("Missing state history")?;
+ let hstart=start+hs;let hend=start+he;
+ let body=&raw[hstart..hend];let(a,b)=country_scalar_span(body,"owner")?.ok_or("Existing direct owner required")?;
+ if &body[a..b]!=owner{return Err("Original owner mismatch".into());}
+ let controller=country_scalar_span(body,"controller")?;
+ if controller.is_some_and(|(a,b)|&body[a..b]!=owner){return Err("State has a distinct controller; resolve before creation".into());}
+ let mut patches=vec![(hstart+a,hstart+b)];if let Some((a,b))=controller{patches.push((hstart+a,hstart+b));}
+ let nl=if raw.contains("\r\n"){"\r\n"}else{"\n"};
+ let mut next=raw.to_owned();next.insert_str(hend,&format!("{nl}\t\tadd_core_of = {tag}{nl}\t"));
+ patches.sort_by_key(|p|p.0);for(a,b)in patches.into_iter().rev(){next.replace_range(a..b,tag);}
+ if crate::vanilla_loader::export_state_membership(&next)?!=(id,members){return Err("State membership changed".into());}
+ Ok(next)
+}
+fn new_country_flag(w:u16,h:u16,rgb:[u8;3])->Vec<u8>{
+ let mut out=vec![0;18+w as usize*h as usize*4];out[2]=2;out[12..14].copy_from_slice(&w.to_le_bytes());out[14..16].copy_from_slice(&h.to_le_bytes());out[16]=32;out[17]=8;
+ for y in 0..h as usize{for x in 0..w as usize{let i=18+(y*w as usize+x)*4;let c=if y>=h as usize/3&&y<2*h as usize/3{[240,240,240]}else{rgb};out[i..i+4].copy_from_slice(&[c[2],c[1],c[0],255]);}}out
+}
+fn prepare_new_country(source:&Path,r:&NewCountryRequest)->Result<BTreeMap<String,Vec<u8>>,String>{
+ if r.tag.len()!=3||!r.tag.bytes().all(|b|b.is_ascii_uppercase())||!valid_country_tag(&r.template)||!valid_country_tag(&r.owner)||r.capital==0||!valid_name(&r.name)||!valid_name(&r.adjective)||r.name.chars().count()>100||r.adjective.chars().count()>100||!political_identifier(&r.ideology){return Err("Invalid new country identity".into());}
+ let hex=r.color.strip_prefix('#').ok_or("Invalid RGB")?;
+ if hex.len()!=6||!hex.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid RGB".into());}
+ let rgb=[u8::from_str_radix(&hex[0..2],16).map_err(|_|"Invalid RGB")?,u8::from_str_radix(&hex[2..4],16).map_err(|_|"Invalid RGB")?,u8::from_str_radix(&hex[4..6],16).map_err(|_|"Invalid RGB")?];
+ let tags=flat_country_texts(source,"common/country_tags")?;
+ let histories=flat_country_texts(source,"history/countries")?;
+ let states=flat_country_texts(source,"history/states")?;
+ for raw in tags.values().chain(histories.values()).chain(states.values()){if new_country_tag_exists(raw,&r.tag)?{return Err("New tag already appears in original sources".into());}}
+ if histories.keys().any(|n|country_history_tag(n).as_deref()==Some(r.tag.as_str())){return Err("Country history already exists".into());}
+ let mut owners=0;for raw in tags.values(){if country_scalar_span(raw,&r.owner)?.is_some(){owners+=1;}}if owners!=1{return Err("Missing or ambiguous former owner".into());}
+ let (culture,culture2d)=template_cultures(source,&tags,&r.template)?;
+ if !ideology_groups(source)?.contains(&r.ideology){return Err("Unknown or ambiguous ruling ideology".into());}
+ // Conservatively reject any explicit capital reference to the transferred state, even in a conditional or date.
+ for raw in histories.values(){let ts=crate::province_create::spans(raw)?;for group in ts.windows(3){if &raw[group[0].0..group[0].1]=="capital"&&&raw[group[1].0..group[1].1]=="="&&raw[group[2].0..group[2].1].parse::<u32>().ok()==Some(r.capital){return Err("State is an existing declared capital".into());}}}
+ let name=filename(&r.state_source)?;let raw=states.get(name).ok_or("Missing original state")?;
+ if raw!=&r.state_original{return Err("Original state changed since loading".into());}
+ let mut ids=0;for text in states.values(){if crate::vanilla_loader::export_state_membership(text)?.0==r.capital{ids+=1;}}if ids!=1{return Err("Ambiguous state ID".into());}
+ let state=new_country_state(raw,r.capital,&r.owner,&r.tag)?;
+ let tag=&r.tag;let ideology=&r.ideology;
+ let mut files:BTreeMap<String,Vec<u8>>=BTreeMap::new();
+ let definition=format!("Editor_{tag}.txt");
+ files.insert(format!("common/country_tags/zz_editor_{tag}.txt"),format!("{tag} = \"countries/{definition}\"\n").into_bytes());
+ files.insert(format!("common/countries/{definition}"),format!("graphical_culture = {culture}\ngraphical_culture_2d = {culture2d}\ncolor = rgb {{ {} {} {} }}\n",rgb[0],rgb[1],rgb[2]).into_bytes());
+ files.insert(format!("history/countries/{tag} - Editor.txt"),format!("capital = {}\nset_research_slots = 2\nset_stability = 0.5\nset_war_support = 0.5\nset_politics = {{ ruling_party = {ideology} elections_allowed = no }}\nset_popularities = {{ {ideology} = 100 }}\n",r.capital).into_bytes());
+ let lang="english";let loc_root=source.join("localisation/english");let canonical=fs::canonicalize(&loc_root).map_err(|e|e.to_string())?;if !canonical.starts_with(source){return Err("Invalid localisation root".into());}
+ let mut loc=BTreeMap::new();country_loc_sources(source,&canonical,lang,&mut loc,0)?;
+ for raw in loc.values(){for line in raw.lines(){if let Some((key,_))=line.trim_start_matches('\u{feff}').trim_start().split_once(':'){let key=key.trim_end();if key==tag||key.starts_with(&format!("{tag}_")){return Err("Country localisation key already exists".into());}}}}
+ let mut loc_body=String::from("\u{feff}l_english:\n");
+ for key in [tag.to_owned(),format!("{tag}_DEF"),format!("{tag}_{ideology}"),format!("{tag}_{ideology}_DEF")]{loc_body.push_str(&format!(" {key}:0 \"{}\"\n",r.name));}
+ for key in [format!("{tag}_ADJ"),format!("{tag}_{ideology}_ADJ")]{loc_body.push_str(&format!(" {key}:0 \"{}\"\n",r.adjective));}
+ files.insert(format!("localisation/english/editor_{tag}_l_english.yml"),loc_body.into_bytes());
+ for (dir,w,h) in [("",82,52),("medium/",41,26),("small/",10,7)]{for stem in [tag.to_owned(),format!("{tag}_{ideology}")]{files.insert(format!("gfx/flags/{dir}{stem}.tga"),new_country_flag(w,h,rgb));}}
+ for path in files.keys(){if fs::symlink_metadata(source.join(path)).is_ok(){return Err(format!("New file collides with source: {path}"));}}
+ files.insert(r.state_source.clone(),state.into_bytes());
+ Ok(files)
+}
+#[tauri::command]
+pub async fn export_new_country(request:NewCountryRequest)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
+  let files=prepare_new_country(&source,&request)?;
+  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
+  let output=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
+  let slug=format!("hoi4_country_{}_{stamp}",request.tag);let package=output.join(&slug);fs::create_dir(&package).map_err(|e|e.to_string())?;
+  let result=(||{let mod_dir=package.join(&slug);for(relative,bytes)in files{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing output parent")?).map_err(|e|e.to_string())?;create_file(&path,&bytes)?;}
+   let descriptor=format!("name=\"HOI4 Country {}\"\ntags={{\n \"Alternative History\"\n}}\n",request.tag);
+   create_file(&mod_dir.join("descriptor.mod"),descriptor.as_bytes())?;create_file(&package.join(format!("{slug}.mod")),format!("{descriptor}path=\"mod/{slug}\"\n").as_bytes())?;
+   Ok(package.to_string_lossy().into_owned())
+  })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
+ }).await.map_err(|e|format!("Country export task failed: {e}"))?
+}
 fn export(data:&Path,source:&Path,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>)->Result<String,String>{
  if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty())||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
@@ -990,6 +1086,13 @@ mod tests{
   assert_eq!(patch_country_politics(raw,&changes,&ideologies).unwrap(),expected);
   assert!(patch_country_politics(&format!("{raw}1939.1.1={{set_stability=0.1}}"),&changes,&ideologies).is_err());
   assert!(country_date_scope(raw,"1939.01.01").is_err());assert!(country_date_scope(raw,"1939.2.30").is_err());
+ }
+ #[test]fn new_country_state_and_flags_are_native(){
+  let raw="\u{feff}state={id=12 provinces={1 2} history={owner=AAA # keep\r\n controller=AAA add_core_of=AAA 1939.1.1={owner=BBB}}}";
+  let next=new_country_state(raw,12,"AAA","XYZ").unwrap();
+  assert!(next.contains("owner=XYZ # keep"));assert!(next.contains("controller=XYZ"));assert!(next.contains("add_core_of = XYZ"));assert!(next.contains("add_core_of=AAA"));assert!(next.contains("1939.1.1={owner=BBB}"));
+  assert!(new_country_state(&raw.replace("controller=AAA","controller=BBB"),12,"AAA","XYZ").is_err());assert!(new_country_state(raw,13,"AAA","XYZ").is_err());
+  let flag=new_country_flag(82,52,[1,2,3]);assert_eq!(flag.len(),18+82*52*4);assert_eq!(&flag[18..22],&[3,2,1,255]);
  }
  #[test]fn name_validation(){
   assert!(valid_name("서울"));assert!(valid_name("São Paulo"));assert!(!valid_name("a\nb"));assert!(!valid_name("$KEY$"));assert!(!valid_name("a\"b"));

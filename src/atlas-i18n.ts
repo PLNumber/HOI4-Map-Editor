@@ -1,5 +1,16 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Create country (separate mod)":"국가 생성 (별도 모드)",
+ "New country tag":"신규 국가 태그",
+ "Country name":"국가명",
+ "Country adjective":"국가 형용사",
+ "Country color":"국가 색상",
+ "Ruling ideology ID":"집권 이념 ID",
+ "Creates a separate mod from an unchanged source. Transfers one state and adds its core; inherits only the selected country graphical cultures. Includes placeholder flags and English names, two research slots and no elections. Does not change the current session.":"변경 없는 원본에서 별도 모드를 생성합니다. 주 하나를 양도하고 핵심 주를 추가하며, 선택한 국가의 그래픽 문화권만 계승합니다. 임시 국기, 영어 국가명, 연구 슬롯 2개, 선거 없음으로 시작합니다. 현재 편집 세션은 변경하지 않습니다.",
+ "Create and export country":"국가 생성 및 내보내기",
+ "Transfer this state and export a new country?":"이 주를 양도하고 새 국가 모드를 내보내겠습니까?",
+ "Creating separate mod…":"별도 모드 생성 중…",
+ "Created separate mod":"별도 모드 생성 완료",
  "History date scope":"국가 역사 날짜 범위",
  "Undated initial history":"날짜 없는 초기 역사",
  "Existing direct fields in the selected date only. Other dates and conditional effects are preserved. Additive effects show deltas, not final totals.":"선택한 날짜의 기존 직접 항목만 변경합니다. 다른 날짜와 조건부 효과는 보존합니다. 증감 명령은 최종 보유량이 아닌 변화량입니다.",
