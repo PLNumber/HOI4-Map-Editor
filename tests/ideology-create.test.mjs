@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sourceIdeologyIds,validateIdeologyDrafts} from '../src/ideology-create.ts';
-const source=sourceIdeologyIds(['ideologies={old_group={types={old_type={}} color={1 2 3}}}']);
-const draft={id:'new_group',name:'New group',description:'Description',color:'#123456',typeId:'new_type',typeName:'New type'};
-test('effective group/type registry includes source and new definitions',()=>{const reg=validateIdeologyDrafts(source,[draft]);assert.deepEqual(reg.ids('ideology'),['new_group','old_group']);assert.equal(reg.resolve('ideology_type','new_type').origin,'draft');assert.equal(validateIdeologyDrafts(source,[]).resolve('ideology','new_group'),undefined);});
-test('reject group/type collision and unsafe localisation',()=>{for(const patch of [{id:'old_group'},{typeId:'old_type'},{typeId:'new_group'},{id:'../bad'},{description:'bad"quote'},{color:'#abc'}])assert.throws(()=>validateIdeologyDrafts(source,[{...draft,...patch}]));assert.throws(()=>validateIdeologyDrafts(source,[draft,draft]));});
+import {sourceIdeologyIds,validateIdeologyDrafts,MAX_IDEOLOGY_TYPES} from '../src/ideology-create.ts';
+const source=sourceIdeologyIds(['ideologies={old_group={types={old_type={} old_type2={}} color={1 2 3}}}']);
+const ty=(id)=>({id,name:'Type '+id,description:'Type description'});
+const draft={id:'new_group',name:'New group',description:'Description',color:'#123456',types:[ty('new_type'),ty('second_type')]};
+test('effective group/type registry includes source and multiple new types',()=>{const reg=validateIdeologyDrafts(source,[draft]);assert.deepEqual(reg.ids('ideology'),['new_group','old_group']);assert.equal(reg.resolve('ideology_type','new_type').origin,'draft');assert.equal(reg.resolve('ideology_type','second_type').origin,'draft');assert.equal(reg.resolve('ideology','second_type'),undefined);assert.equal(validateIdeologyDrafts(source,[]).resolve('ideology','new_group'),undefined);});
+test('reject group/type collision and unsafe localisation',()=>{for(const patch of [{id:'old_group'},{types:[ty('old_type')]},{types:[ty('new_group')]},{id:'../bad'},{description:'bad"quote'},{color:'#abc'},{types:[]},{types:[ty('new_type'),ty('new_type')]},{types:[ty('new_group_desc')]},{types:[{...ty('safe'),description:'bad"quote'}]}])assert.throws(()=>validateIdeologyDrafts(source,[{...draft,...patch}]));assert.throws(()=>validateIdeologyDrafts(source,[draft,draft]));});
+test('type count is variable and capped as an editor policy',()=>{const many=Array.from({length:MAX_IDEOLOGY_TYPES},(_,i)=>ty('type_'+i));assert.equal(validateIdeologyDrafts(source,[{...draft,types:many}]).ids('ideology_type').length,MAX_IDEOLOGY_TYPES+2);assert.throws(()=>validateIdeologyDrafts(source,[{...draft,types:[...many,ty('extra')]}]));});
