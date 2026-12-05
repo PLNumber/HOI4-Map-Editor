@@ -160,3 +160,6 @@
 
 ## Effective content identities (2026-12-04)
 - Newly authored content must be registered in a shared domain-specific effective catalog and become selectable by supported dependent editors without restarting or exporting. Maintain source/draft distinction and refresh after commit/undo/redo; reject ambiguous identity and dangling references, and revalidate native exports against the same effective definitions. Do not claim support for arbitrary scripted dependencies until implemented. Original-only operations must remain explicitly original-only.
+
+## Studio UI architecture (2026-12-05)
+- User rejects accumulating toolbar buttons and monolithic edit forms. Global commands belong in a menu bar, domain editors in grouped navigation, contextual commands in the active workspace, and domain details in functional tabs. Preserve existing native export and shared journal handlers; migrate incrementally, no unsupported controls presented as implemented. Reuse studio-ui.ts tabs and dialog composition; visible controls retain identity, form validation must reveal inactive tabs, and source/draft restrictions remain explicit. Long term: independently docked work tabs, shared search/selection/field controls, complete Korean/English localisation, manual Windows GUI acceptance. UI work takes priority over I10-7 until shell and editor usability are reviewed.

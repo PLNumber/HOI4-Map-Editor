@@ -176,3 +176,7 @@ Before further authoring, run the latest development branch with `npm ci` and `n
 4. Apply, inspect generated script, undo and redo. Edit a separate original character's supported field, restore it, and confirm unrelated fields stay unchanged.
 5. Recruit the new character in a country history. Export using the native mod output workflow; inspect generated character, history, localisation and any event files. Never copy output over vanilla.
 6. Enable only the disposable mod in the HOI4 launcher. Start a fresh game, verify the expected character/role and inspect `Documents/Paradox Interactive/Hearts of Iron IV/logs/error.log`. Record exact game version, DLC, editor commit and reproduction steps for issues. A successful CI package is not an actual GUI or engine test.
+
+## Studio UI preview (UI-1a)
+
+After loading vanilla, use the top File/Edit/View/Settings menus for global operations and the left navigation for country, ideology, character and trait editors. The map toolbar contains only contextual controls. Country, ideology and character dialogs have functional tabs; character and ideology draft forms have nested role/settings tabs. Existing apply actions and session Undo/Redo are unchanged. Docked multi-editor workspaces and full translation remain future work.

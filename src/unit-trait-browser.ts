@@ -5,7 +5,7 @@ import {UNIT_MODIFIER_FIELDS,UNIT_MODIFIER_BLOCKS,unitModifierFits,type UnitModi
 import {UNIT_TRAIT_SKILLS,stageUnitTrait,type UnitTraitDraft,type UnitTraitRecord,type UnitTraitType,type UnitTraitSkill} from './unit-trait-create.ts';
 type Options={label:(s:string)=>string;load:()=>Promise<UnitTraitRecord[]>;drafts:()=>readonly UnitTraitDraft[];editable:()=>boolean;reserved:()=>readonly string[];apply:(drafts:UnitTraitDraft[])=>void};
 export function mountUnitTraitBrowser(anchor:HTMLElement,o:Options){
- const button=document.createElement('button');button.type='button';button.textContent=o.label('Unit leader traits');anchor.after(button);
+ const button=document.createElement('button');button.type='button';button.textContent=o.label('Unit leader traits');button.dataset.studioDomain='unitTraits';anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(680px,92vw)';dialog.style.maxHeight='85vh';
  const title=document.createElement('h2');title.textContent=o.label('Unit leader traits');const status=document.createElement('p');status.setAttribute('role','status');
  const list=document.createElement('select');list.setAttribute('aria-label',o.label('Trait drafts'));const form=document.createElement('form');

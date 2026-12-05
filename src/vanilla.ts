@@ -1,3 +1,4 @@
+import {mountStudioShell} from './studio-ui';
 import {focusDefinitionIds} from './focus-catalog';
 import {scientistDefinitionIds,type ScientistCatalog} from './character-scientist';
 import {cloneUnitGrowth} from './unit-trait-growth';
@@ -2045,7 +2046,8 @@ function mount(b:Bundle,local:boolean){
  viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved){const p=point(e.clientX,e.clientY);select(!p?null:useGpu&&gpu?gpu.pick(p.x,p.y):pickSvg(p.x,p.y));}drag=null;}});
  viewport.addEventListener('lostpointercapture',()=>{drag=null;});viewport.addEventListener('pointercancel',()=>{drag=null;});
  function refreshCount(){el('v-count').textContent=language==='ko'?b.provinces.length.toLocaleString()+' 프로빈스 · '+Object.keys(b.states).length+' 주 · '+Object.keys(b.regions).length+' 전략 지역':b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';}
- languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
+ const refreshStudioLabels=mountStudioShell(t);
+ languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);refreshStudioLabels();refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
  borders();visibility();fit();changeMode();perf.textContent='Initializing WebGL 2…';renderer.value='gpu';activateRenderer();void loadSources();
 }

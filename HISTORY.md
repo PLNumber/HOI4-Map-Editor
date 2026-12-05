@@ -518,3 +518,6 @@
 
 ## I10-6L — character integration audit and smoke-test handoff
 - Audited original/draft catalog and journal paths, native output and scope serialization. Unified snapshot cloning, recalculated character source identities against current generated countries, cleared failed focus/scientist/advisor catalog reloads, enabled read-only idea tag browsing. Expanded native integrated country/character fixture with scientist, focus completion/ambiguity and advisor hire/dismiss rules; TS nested snapshot regression added. I10-6k7c frontend CI passed; current final CI and real Windows/HOI4 smoke test remain pending. No claim of complete character authoring or game compatibility.
+
+## UI-1a — studio shell and functional tabs
+- Reparent existing actions without replacing handlers: File/Edit/View/Settings menus, grouped left domain navigation, compact map toolbar. Added keyboard-accessible reusable functional tabs; country, character and ideology editors split by domain section, with nested character and ideology draft tabs and native invalid-field reveal. Startup File menu groups legacy inputs. Existing editors are still modal, not independent docked workspaces. Other editor internals, complete localisation and Windows GUI checks remain pending.

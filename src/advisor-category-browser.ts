@@ -1,7 +1,7 @@
 import {planAdvisorCategory,type AdvisorCategoryDraft,type IdeaTagSource} from './advisor-category-create.ts';
 type Options={label:(s:string)=>string;editable:()=>boolean;load:()=>Promise<readonly IdeaTagSource[]>;draft:()=>AdvisorCategoryDraft|null;apply:(draft:AdvisorCategoryDraft|null)=>void};
 export function mountAdvisorCategoryEditor(anchor:HTMLElement,o:Options){
- const button=document.createElement('button');button.type='button';button.textContent=o.label('Advisor categories');anchor.after(button);
+ const button=document.createElement('button');button.type='button';button.textContent=o.label('Advisor categories');button.dataset.studioDomain='advisorCategories';anchor.after(button);
  const dialog=document.createElement('dialog');dialog.className='v-state-dialog';document.body.append(dialog);
  const form=document.createElement('form');dialog.append(form);
  const heading=document.createElement('h2');heading.textContent=o.label('Advisor categories');form.append(heading);

@@ -1,7 +1,7 @@
 import {COUNTRY_TRAIT_SPRITE_FRAMES,COUNTRY_TRAIT_MODIFIERS,stageCountryTrait,type CountryTraitDraft} from './country-trait-create.ts';
 type Options={label:(s:string)=>string;load:()=>Promise<string[]>;drafts:()=>readonly CountryTraitDraft[];editable:()=>boolean;apply:(drafts:CountryTraitDraft[])=>void};
 export function mountCountryTraitBrowser(anchor:HTMLElement,o:Options){
- const button=document.createElement('button');button.type='button';button.textContent=o.label('Country traits');anchor.after(button);
+ const button=document.createElement('button');button.type='button';button.textContent=o.label('Country traits');button.dataset.studioDomain='countryTraits';anchor.after(button);
  const dialog=document.createElement('dialog');dialog.style.width='min(640px,92vw)';dialog.style.maxHeight='85vh';
  const title=document.createElement('h2');title.textContent=o.label('Country traits');const status=document.createElement('p');status.setAttribute('role','status');const list=document.createElement('select');list.setAttribute('aria-label',o.label('Trait drafts'));const form=document.createElement('form');
  const field=(label:string,max:number)=>{const l=document.createElement('label');l.style.display='block';l.textContent=o.label(label)+' ';const i=document.createElement('input');i.maxLength=max;i.required=true;l.append(i);form.append(l);return i;};const id=field('Trait ID',64),name=field('English trait name',200),description=field('English trait description',200);
