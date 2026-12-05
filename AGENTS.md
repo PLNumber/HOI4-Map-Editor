@@ -169,3 +169,5 @@
 - UI-2a common editor layout: retain existing DOM controls, option values, validation, apply handlers and journal; search is a presentation-only filter that preserves selected options. Use a persistent entity list beside functional property tabs and common action rows. Catalog loading may prepare an inactive fresh tab; only active fresh tabs may mutate. No claim of per-entity tab support or complete localisation.
 
 - UI-2b: reference pickers preserve the real select values and option ordering; multi-reference selection uses explicit checkboxes and removable selected chips with bounded result pages. Native validation reveals the first invalid field and its functional tab. Display model errors explicitly; do not bypass native validation or claim full semantic field mapping. Retain accessible fallback for required/single selects.
+
+- UI-3a map inspector uses explicit semantic sections rather than an accumulated button/field list; group overlay controls by purpose without altering IDs, renderer, or source validation. Keep map-operation dialogs bounded and preserve state-tab validation. Do not change game semantics during layout migration.

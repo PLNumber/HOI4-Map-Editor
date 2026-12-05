@@ -186,3 +186,5 @@ UI-1b: use the left navigation or opened work tabs to switch between the map and
 UI-2a: country, character, ideology and trait workspaces use a left entity list and right property area. Search filters displayed options while retaining selected values; trait and advisor forms have functional tabs. Apply still commits the entire current draft to the session journal, not a separate file per tab.
 
 UI-2b: multi-reference fields use searchable checkboxes and removable selected chips. Selection remains intact while filtering or paging. Invalid native inputs reveal their functional tab; script/model validation errors are displayed as alerts. Some complex model errors remain section-level rather than field-specific.
+
+UI-3a: the map Layers panel groups borders, rendering, transport, cities/economy, military facilities and environment. Inspector tabs separate province, state, strategic region, transport, environment and placements, displaying only available sections. State and province edit actions remain tied to the selected region. Geometry, transport and other specialized editing dialogs remain separate.

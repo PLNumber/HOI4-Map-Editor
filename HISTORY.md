@@ -530,3 +530,6 @@
 
 ## UI-2b — reference selection and validation feedback
 - Added checkbox-style multi-reference picker, selected chips and paginated search backed by the original native selection; extended to character roles, scientist traits, country inheritance and existing reference controls. Single reference search retains the native selector. Native validation reveals the first invalid tab/field; character read-stage failures reveal the owning section and model errors receive a visible alert. Search model tests extended. UI-2a frontend/native/Windows package CI passed; latest UI-2b CI and GUI not verified. Engine validation and arbitrary script condition authoring remain unchanged.
+
+## UI-3a — contextual map inspector and grouped layers
+- Grouped existing map overlay controls; added context-sensitive inspector tabs for overview, province, state, strategic region, transport, environment and placements. Separated province tools from state actions, kept selection-dependent controls and existing handlers; state editor reveals first invalid input. Fixed UI-2b test expectation: substring `12` also matches 12, 112, 212 plus 120–129 (13 total). UI-2b native passed, frontend test failed (corrected), latest CI/GUI pending. Complex map operations remain modal.

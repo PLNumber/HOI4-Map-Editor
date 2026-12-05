@@ -309,3 +309,6 @@ Shared two-pane entity editors, presentation-only search, common action rows, tr
 
 ## UI-2b — reference and feedback components
 Multi-select chips, paginated filtered reference results, first invalid field reveal and explicit error styling. Next UI-3 map editing UX; actual WebView2 interaction remains to be tested.
+
+## UI-3a — map workspace organization
+Grouped layers, inspector domain sections, state/province action split and validation reveal. Next UI-3b: map edit flows and contextual controls refinement, then country editor. Latest CI and real map smoke test pending.

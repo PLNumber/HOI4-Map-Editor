@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Display options":"표시 옵션",
+ "Transport and supply":"교통·보급",
+ "Cities and economy":"도시·경제",
+ "Military facilities":"군사 시설",
+ "Transport":"교통망",
+ "Environment":"환경",
+ "Placements":"오브젝트 배치",
+ "Province tools":"프로빈스 도구",
  "References":"참조 항목",
  "Selected references":"선택한 참조",
  "No references selected":"선택한 참조 없음",

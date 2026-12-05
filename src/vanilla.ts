@@ -1,3 +1,5 @@
+import {MapInspector,type InspectorSection} from './studio-map-ui';
+import {installStudioValidation} from './studio-components';
 import {mountStudioShell} from './studio-ui';
 import {focusDefinitionIds} from './focus-catalog';
 import {scientistDefinitionIds,type ScientistCatalog} from './character-scientist';
@@ -137,6 +139,7 @@ function mount(b:Bundle,local:boolean){
  const atlasTag=document.querySelector<HTMLElement>('header .tag')!;
  const refreshAtlasTag=()=>{atlasTag.textContent=t(canEdit?'Vanilla atlas · base state editing (experimental)':'Vanilla atlas · read only');};refreshAtlasTag();
  const modeEl=el<HTMLSelectElement>('v-mode'), query=el<HTMLInputElement>('v-query'), inspector=el('v-inspect'), status=el('v-status');
+ const mapInspector=new MapInspector(inspector,t);let inspectTarget=mapInspector.target('overview');
  const crisp=el<HTMLInputElement>('v-crisp');
  const svg=document.querySelector<SVGSVGElement>('#v-map')!;
  const fills=document.createElementNS(NS,'g'), lines=document.createElementNS(NS,'g'), hi=document.createElementNS(NS,'path');
@@ -713,6 +716,7 @@ function mount(b:Bundle,local:boolean){
  const editorPages=['base','resources','buildings','province','names','politics','vp','history'] as const;
  function stateEditorPage(page:typeof editorPages[number]){for(const key of editorPages){el('v-state-page-'+key).hidden=key!==page;el('v-state-tab-'+key).setAttribute('aria-pressed',String(key===page));}}
  for(const page of editorPages)el('v-state-tab-'+page).addEventListener('click',()=>stateEditorPage(page));
+ installStudioValidation(stateDialog,t);let stateInvalid=false;stateDialog.addEventListener('invalid',ev=>{if(stateInvalid||!(ev.target instanceof HTMLElement))return;const page=editorPages.find(key=>el('v-state-page-'+key).contains(ev.target as Node));if(page){stateInvalid=true;stateEditorPage(page);queueMicrotask(()=>{stateInvalid=false;});}},true);
  let editingState:Entity|null=null;
  let collectStateChanges:(()=>StateChanges)|null=null;
  function applyState(e:Entity,changes:StateChanges){
@@ -1281,12 +1285,12 @@ function mount(b:Bundle,local:boolean){
  function placementActions(p:Province){
   if(!canEdit)return;const bar=document.createElement('div');bar.className='v-raster-controls';
   for(const [i,path] of PLACEMENT_PATHS.entries()){if(i===0&&p.state===null||inventory&&!inventory.files.some(f=>f.path===path))continue;const button=document.createElement('button');button.type='button';button.textContent=t(['Building placements','Unit positions','Weather positions','Ambient objects','City density'][i]);button.disabled=!placementReady();button.addEventListener('click',()=>void openPlacement(path,p));bar.append(button);}
-  inspector.append(bar);
+  inspectTarget.append(bar);
  }
  function environmentActions(p:Province){
   if(!canEdit)return;const bar=document.createElement('div');bar.className='v-raster-controls';
   for(const layer of ENV_LAYERS){if(layer==='cities'&&inventory&&!inventory.files.some(f=>f.path==='map/cities.bmp'))continue;const button=document.createElement('button');button.type='button';const count=environmentDrafts.get(layer)!.size;button.textContent=t('Edit '+layer)+(count?' · '+count.toLocaleString()+' px':'');button.addEventListener('click',()=>void openEnvironmentEditor(layer,p));bar.append(button);}
-  inspector.append(bar);
+  inspectTarget.append(bar);
  }
  function applyRasterReplacement(entries:readonly EditReplacement<RasterDraft>[]){
   if(!rasterGrid)throw Error('Raster source unavailable');
@@ -1647,16 +1651,16 @@ function mount(b:Bundle,local:boolean){
   }
   action('Edit special adjacencies',()=>openTransportEditor(TRANSPORT_PATHS[2],p));action('Edit passage rules',()=>openTransportEditor(TRANSPORT_PATHS[3],p));
   if(railSelection.length){const info=document.createElement('p');info.textContent=t('Selected route')+': '+railSelection.join(' → ');bar.append(info);}
-  inspector.append(bar);
+  inspectTarget.append(bar);
  }
  function inspectorEditAction(e:Entity,p:Province){
   const bar=document.createElement('div');bar.className='v-inspector-action';
   const title=document.createElement('span');title.textContent=label(e)+' · '+t('State ID')+' '+e.id;title.title=title.textContent;
   const button=document.createElement('button');button.id='v-edit-selected-state';button.type='button';button.className='v-primary';button.textContent=t('Edit state');button.addEventListener('click',()=>openStateEditor(e,p));
-  const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);
+  const actions=document.createElement('div');actions.className='v-inspector-edit-actions';actions.append(button);const provinceActions=document.createElement('div');provinceActions.className='v-inspector-edit-actions studio-map-action-grid';
   const territory=document.createElement('button');territory.type='button';territory.textContent=t(territorySelection.has(e.id)?'Remove from territory selection':'Add to territory selection')+' ('+territorySelection.size+')';territory.disabled=e.lossy_utf8||exporting;territory.addEventListener('click',()=>{const next=new Set(territorySelection);if(next.has(e.id))next.delete(e.id);else next.add(e.id);setTerritorySelected([...next]);});actions.append(territory);
-  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province');newProvince.addEventListener('click',()=>void openNewProvince(p));actions.append(newProvince);const mergeProvince=document.createElement('button');mergeProvince.type='button';mergeProvince.textContent=t('Merge and remove province');mergeProvince.disabled=b.provinces.some(q=>q.id>p.id)||hasSessionChanges();mergeProvince.addEventListener('click',()=>void openProvinceMerge(p));actions.append(mergeProvince);}
-  bar.append(title,actions);inspector.append(bar);
+  if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));provinceActions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));provinceActions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));provinceActions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));provinceActions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));provinceActions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province');newProvince.addEventListener('click',()=>void openNewProvince(p));provinceActions.append(newProvince);const mergeProvince=document.createElement('button');mergeProvince.type='button';mergeProvince.textContent=t('Merge and remove province');mergeProvince.disabled=b.provinces.some(q=>q.id>p.id)||hasSessionChanges();mergeProvince.addEventListener('click',()=>void openProvinceMerge(p));provinceActions.append(mergeProvince);}
+  bar.append(title,actions);inspectTarget.append(bar);if(provinceActions.childElementCount){const section=document.createElement('section');section.className='studio-map-action-section';const h=document.createElement('h3');h.textContent=t('Province tools');section.append(h,provinceActions);mapInspector.target('province').append(section);}
  }
  undoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.undo())refreshAfterTransaction(true);}catch(err){status.textContent=String(err);}});
  redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction(true);}catch(err){status.textContent=String(err);}});
@@ -1872,8 +1876,8 @@ function mount(b:Bundle,local:boolean){
  function visibility(){fills.setAttribute('shape-rendering',crisp.checked?'crispEdges':'auto');update();}
  function moving(){lastCameraMove=performance.now();clearHover();schedule();}
  new ResizeObserver(()=>{rect=viewport.getBoundingClientRect();update();}).observe(viewport);
- function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=t(name);v.textContent=value===null||value===undefined?t('Not defined'):['Type','Terrain','Coastal (raw)','Impassable','Color'].includes(name)||['Not loaded','Not specified','Unresolved','Unresolved / unsupported','None'].includes(String(value))?t(String(value)):String(value);row.append(key,v);inspector.append(row);}
- function heading(s:string){const h=document.createElement('h2');h.textContent=t(s);inspector.append(h);}
+ function field(name:string,value:unknown){const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=t(name);v.textContent=value===null||value===undefined?t('Not defined'):['Type','Terrain','Coastal (raw)','Impassable','Color'].includes(name)||['Not loaded','Not specified','Unresolved','Unresolved / unsupported','None'].includes(String(value))?t(String(value)):String(value);row.append(key,v);inspectTarget.append(row);}
+ function heading(s:string){const h=document.createElement('h2');h.textContent=t(s);inspectTarget.append(h);}
  function entityDetail(title:string,e:Entity){
   heading(title);field('ID',e.id);field('Display name',label(e));field('Source label',sourceLabel(e.source,e.name));field('Name key',e.name);field('Members',e.members.length);field('Source',e.source);
   if(title==='State'){field('Base owner (raw)',e.base_owner);field('Manpower',e.manpower);field('Category',e.category);field('Local supplies',e.local_supplies);field('Impassable',e.impassable);}
@@ -1896,7 +1900,7 @@ function mount(b:Bundle,local:boolean){
     for(const id of ids){const row=document.createElement('div');row.className='v-attribute-link';const btn=document.createElement('button');btn.type='button';btn.textContent=t('Province '+id);btn.addEventListener('click',()=>{const p=byId.get(id);if(p){modeEl.value='province';changeMode();select(id);focus([p]);}});row.append(btn);
      const values=[...(d.provinceBuildings.get(id)||new Map<string,number|null>())].map(([k,v])=>displayKey(k)+': '+(v===null?'unresolved':v));
      if(d.vp.has(id))values.unshift('VP: '+(d.vp.get(id)??'unresolved'));const txt=document.createElement('small');txt.textContent=values.join(' · ');row.append(txt);section.append(row);}
-    inspector.append(section);
+    inspectTarget.append(section);
    }
    if(d.issues.length)fieldsSection('Structured data diagnostics',d.issues.map((v,i)=>({key:String(i+1),value:v})));
   }
@@ -1904,7 +1908,7 @@ function mount(b:Bundle,local:boolean){
    if(!values.length)return;
    const section=document.createElement('details'),title=document.createElement('summary');title.textContent=t(label);section.append(title);
    for(const v of values){const row=document.createElement('div');row.className='v-field';const k=document.createElement('span'),value=document.createElement('span');k.textContent=v.key;value.textContent=v.value;row.append(k,value);section.append(row);}
-   inspector.append(section);
+   inspectTarget.append(section);
   }
   if(title==='State'){
    fieldsSection('Resources & economic definitions',e.fields.filter(f=>['resources','manpower','local_supplies','state_category','buildings_max_level_factor'].includes(f.key)));
@@ -1913,16 +1917,16 @@ function mount(b:Bundle,local:boolean){
    fieldsSection('All direct history assignments',e.history);
   }
   if(title==='Strategic region'){
-   if(canEdit&&!e.lossy_utf8){const button=document.createElement('button');button.type='button';button.textContent=t('Edit strategic region');button.addEventListener('click',()=>openRegionEditor(e));inspector.append(button);for(const [key,open] of [['Strategic region structure',openRegionStructure],['Edit regional weather',openRegionWeather]] as const){const action=document.createElement('button');action.type='button';action.textContent=t(key);action.addEventListener('click',()=>open(e));inspector.append(action);}}
+   if(canEdit&&!e.lossy_utf8){const button=document.createElement('button');button.type='button';button.textContent=t('Edit strategic region');button.addEventListener('click',()=>openRegionEditor(e));inspectTarget.append(button);for(const [key,open] of [['Strategic region structure',openRegionStructure],['Edit regional weather',openRegionWeather]] as const){const action=document.createElement('button');action.type='button';action.textContent=t(key);action.addEventListener('click',()=>open(e));inspectTarget.append(action);}}
    const w=regionWeather(e);const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=t('Weather periods')+' ('+w.periods.length+')';section.append(summary);
    const note=document.createElement('small');note.textContent=t('Weather weights, not live weather or normalized probabilities.');section.append(note);
    for(const [i,p] of w.periods.entries()){const block=document.createElement('details'),header=document.createElement('summary');header.textContent=t('Period')+' '+(i+1)+' · '+p.between.join(' – ')+' · '+(p.temperature?p.temperature.join(' ~ ')+' °C':'?');block.append(header);
     for(const k of WEATHER_KEYS){if(!Object.prototype.hasOwnProperty.call(p.weights,k))continue;const row=document.createElement('div');row.className='v-field';const key=document.createElement('span'),v=document.createElement('span');key.textContent=t(k);v.textContent=p.weights[k]===null?t('Unresolved'):String(p.weights[k]);row.append(key,v);block.append(row);}section.append(block);}
-   inspector.append(section);if(w.issues.length)fieldsSection('Weather diagnostics',w.issues.map((value,i)=>({key:String(i+1),value})));
+   inspectTarget.append(section);if(w.issues.length)fieldsSection('Weather diagnostics',w.issues.map((value,i)=>({key:String(i+1),value})));
    fieldsSection('Weather & region definitions',e.fields.filter(f=>['weather','naval_terrain','static_modifiers'].includes(f.key)));
   }
   fieldsSection('All top-level assignments',e.fields.filter(f=>!['history','provinces'].includes(f.key)));
-  const raw=document.createElement('details');const summary=document.createElement('summary');summary.textContent=t('Raw source')+(e.lossy_utf8?' (lossy UTF-8 display)':'');const pre=document.createElement('pre');pre.textContent=e.raw;raw.append(summary,pre);inspector.append(raw);
+  const raw=document.createElement('details');const summary=document.createElement('summary');summary.textContent=t('Raw source')+(e.lossy_utf8?' (lossy UTF-8 display)':'');const pre=document.createElement('pre');pre.textContent=e.raw;raw.append(summary,pre);inspectTarget.append(raw);
  }
  function syncGpuSelection(ids:Set<number>,path:string){
   if(!gpu||!useGpu)return;
@@ -1930,24 +1934,25 @@ function mount(b:Bundle,local:boolean){
   gpu.setSelection(path);schedule();
  }
  function select(id:number|null){
-  selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');inspector.replaceChildren();
+  selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');
   const p=id===null?undefined:byId.get(id);
-  if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');return;}
+  const preferred:InspectorSection=mode==='region'?'region':stateMode()?'state':mode==='owner'?'overview':'province';mapInspector.reset((p?.id??'none')+':'+mode,p?t('Province ID')+' '+p.id+(p.state!==null?' · '+t('State ID')+' '+p.state:''):t('Inspect a region'),p?preferred:'overview');inspectTarget=mapInspector.target('overview');
+  if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');mapInspector.finish();return;}
   if(rasterDraft.size)field('Raster draft',rasterDraft.size+' · '+t('Atlas geometry reflects the current raster draft; external references require review.'));
-  const editable=state(p);if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspector.append(button);}
-  transportActions(p);environmentActions(p);placementActions(p);
+  const editable=state(p);inspectTarget=mapInspector.target('state');if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){inspectTarget=mapInspector.target('province');const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspectTarget.append(button);}
+  inspectTarget=mapInspector.target('transport');transportActions(p);inspectTarget=mapInspector.target('environment');environmentActions(p);inspectTarget=mapInspector.target('placement');placementActions(p);inspectTarget=mapInspector.target('overview');
   const key=group(p),members=groups.get(key)||[p];hi.setAttribute('d',members.map(v=>v.path).join(''));
   const ids=new Set(members.map(v=>v.id)),outline=b.boundaries.filter(e=>ids.has(e.a)!==ids.has(e.b)).map(e=>e.path).join('');selectedLine.setAttribute('d',outline);syncGpuSelection(ids,outline);
   if(mode==='owner'&&owner(p)&&p.kind==='land'){heading('Base owner: '+(countryLabels.get(owner(p)!)||owner(p)));field('Country tag',owner(p));field('Land provinces',members.length);field('States',new Set(members.map(v=>v.state)).size);field('Color',validColor(b.country_colors[owner(p)!])?'Game color':'Fallback display color');field('Interpretation','Undated owner directive; not a resolved scenario.');}
-  heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);const elevation=heightByProvince.get(p.id);if(elevation){field('Elevation mean (raw)',elevation.mean.toFixed(2));field('Elevation min / max (raw)',elevation.min+' / '+elevation.max);}field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('Explicit blocked neighbors',b.blocked_pairs==null?'Not loaded':(blockedByProvince.get(p.id)||[]).map(n=>String(n)+(drawnBlocked.has(keyOf(p.id,n))?'':' (no shared edge)')).join(', ')||'None');field('State ID',p.state);field('Region ID',p.region);
-  if(riverAudit){const r=riverAudit.byProvince.get(p.id);field('River cells',r?.cells??0);field('Interior river cells',r?.interior??0);field('Boundary-contact river cells',r?.boundary??0);field('Cross-province river links',r?.transitions??0);field('Boundary-following river links',r?.following??0);field('River interpretation','Geometric observations only; not game crossing rules.');}
-  if(localized.has('VICTORY_POINTS_'+p.id))field('Victory point name',localized.get('VICTORY_POINTS_'+p.id));
-  if(rails!==null){const links=railByProvince.get(p.id)||[];field('Railway paths',links.length);for(const r of links)field('Railway line '+r.line,'Level '+r.level+' · '+r.provinces.join(' → '));}
+  inspectTarget=mapInspector.target('province');heading('Province '+p.id);field('Type',p.kind);field('RGB',p.rgb);field('Terrain',p.terrain);field('Coastal (raw)',p.coastal);field('Continent ID',p.continent);field('Area (pixels)',p.area);const elevation=heightByProvince.get(p.id);if(elevation){field('Elevation mean (raw)',elevation.mean.toFixed(2));field('Elevation min / max (raw)',elevation.min+' / '+elevation.max);}field('Shared-edge neighbors',neighbors.get(p.id)?.size??0);field('Explicit blocked neighbors',b.blocked_pairs==null?'Not loaded':(blockedByProvince.get(p.id)||[]).map(n=>String(n)+(drawnBlocked.has(keyOf(p.id,n))?'':' (no shared edge)')).join(', ')||'None');field('State ID',p.state);field('Region ID',p.region);
+  inspectTarget=mapInspector.target('environment');if(riverAudit){const r=riverAudit.byProvince.get(p.id);field('River cells',r?.cells??0);field('Interior river cells',r?.interior??0);field('Boundary-contact river cells',r?.boundary??0);field('Cross-province river links',r?.transitions??0);field('Boundary-following river links',r?.following??0);field('River interpretation','Geometric observations only; not game crossing rules.');}
+  inspectTarget=mapInspector.target('province');if(localized.has('VICTORY_POINTS_'+p.id))field('Victory point name',localized.get('VICTORY_POINTS_'+p.id));
+  inspectTarget=mapInspector.target('transport');if(rails!==null){const links=railByProvince.get(p.id)||[];field('Railway paths',links.length);for(const r of links)field('Railway line '+r.line,'Level '+r.level+' · '+r.provinces.join(' → '));}
   if(supply!==null){const nodes=supplyByProvince.get(p.id)||[];field('Supply node levels',nodes.map(r=>r.level).join(', ')||'Not specified');if(nodes.length&&rails!==null&&!railByProvince.has(p.id))field('Supply connectivity',t('No declared railway at this province; port and other supply routes require review.'));}
   if(special!==null){const records=specialByProvince.get(p.id)||[];field('Special adjacency references',records.length);for(const r of records)field('Adjacency line '+r.line,r.from+' ↔ '+r.to+' · '+(r.type||'unspecified type')+(r.through===null?'':' via '+r.through)+(r.rule?' · '+r.rule:'')+(r.comment?' · '+r.comment:''));}
-  if(mode==='metric'&&p.kind==='land'){const v=value(p);field(metric.label,v===undefined?'Not specified':v===null?'Unresolved / unsupported':v);}
+  inspectTarget=mapInspector.target('province');if(mode==='metric'&&p.kind==='land'){const v=value(p);field(metric.label,v===undefined?'Not specified':v===null?'Unresolved / unsupported':v);}
   const pd=p.state===null?undefined:data.get(p.state);if(pd){if(pd.vp.has(p.id))field('Direct victory points',pd.vp.get(p.id)??'Unresolved');for(const [k,v] of pd.provinceBuildings.get(p.id)||[])field(displayKey(k)+' (province)',v??'Unresolved');}
-  const s=state(p);if(s)entityDetail('State',s);const r=b.regions[String(p.region)];if(r)entityDetail('Strategic region',r);
+  const s=state(p);inspectTarget=mapInspector.target('state');if(s)entityDetail('State',s);const r=b.regions[String(p.region)];inspectTarget=mapInspector.target('region');if(r)entityDetail('Strategic region',r);mapInspector.finish();
   query.value=stateMode()&&p.state!==null&&p.kind==='land'?String(p.state):mode==='region'?String(p.region):mode==='owner'&&owner(p)&&p.kind==='land'?owner(p)!:String(p.id);
   status.textContent=mode==='owner'?b.political_status:t('Selected '+key.replace(':',' '));
  }
@@ -1973,8 +1978,8 @@ function mount(b:Bundle,local:boolean){
    if(mode==='region'){
     const e=b.regions[q]||Object.values(b.regions).find(r=>r.name?.toLowerCase()===q.toLowerCase());
     if(e&&Array.isArray(e.members)&&e.members.length===0){
-     select(null);inspector.replaceChildren();entityDetail('Strategic region',e);
-     field('Geometry','No provinces assigned');status.textContent='Empty strategic region '+e.id+' — definition retained; no map area.';
+     select(null);mapInspector.reset('empty-region:'+e.id,label(e),'region');inspectTarget=mapInspector.target('region');entityDetail('Strategic region',e);
+     field('Geometry','No provinces assigned');mapInspector.finish();status.textContent='Empty strategic region '+e.id+' — definition retained; no map area.';
      query.value=String(e.id);return;
     }
    }
@@ -2048,7 +2053,7 @@ function mount(b:Bundle,local:boolean){
  viewport.addEventListener('lostpointercapture',()=>{drag=null;});viewport.addEventListener('pointercancel',()=>{drag=null;});
  function refreshCount(){el('v-count').textContent=language==='ko'?b.provinces.length.toLocaleString()+' 프로빈스 · '+Object.keys(b.states).length+' 주 · '+Object.keys(b.regions).length+' 전략 지역':b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';}
  const studioShell=mountStudioShell(t);
- languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);studioShell.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
+ languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
  borders();visibility();fit();changeMode();perf.textContent='Initializing WebGL 2…';renderer.value='gpu';activateRenderer();void loadSources();
 }

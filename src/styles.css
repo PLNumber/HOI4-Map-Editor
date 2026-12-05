@@ -189,3 +189,19 @@ button.v-primary:disabled{cursor:default}
 .studio-reference-search[hidden]{display:none!important}.studio-reference-multi small{color:#aabac7;font-size:11px}
 [data-studio-error="true"],.studio-validation-error{color:#ffc1b9!important;background:#422c30;border:1px solid #815459;border-radius:4px;padding:9px;overflow-wrap:anywhere}
 .studio-validation-error{font-size:12px;margin:4px 0}[data-studio-invalid="true"]{outline:2px solid #db8d83!important;outline-offset:1px}
+
+/* UI-3a map workspace: grouped overlays, sticky inspector tabs and contextual edit controls. */
+.studio-map-toolbar .v-layer-panel{width:min(540px,70vw);grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;max-height:calc(100vh - 125px)}
+.studio-layer-group{display:grid;gap:7px;padding:8px;background:#202d37;border:1px solid #42515d;border-radius:4px;min-width:0}
+.studio-layer-group h3{font-size:11px;color:#a9bece;margin:0 0 3px;border-bottom:1px solid #43515d;padding-bottom:5px}.studio-layer-group label{white-space:normal;overflow-wrap:anywhere;font-size:12px}
+.vanilla-layout{grid-template-columns:minmax(0,1fr) minmax(285px,350px)}
+#v-inspect{padding:0;background:#202d38}.studio-inspector-head{padding:12px 10px;font-size:12px;font-weight:600;color:#dce7ee;border-bottom:1px solid #43515d;overflow-wrap:anywhere}
+.studio-inspector-tabs{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;gap:3px;padding:5px;background:#1c2731;border-bottom:1px solid #465763}
+.studio-inspector-tabs button{background:transparent;border:0;color:#b5c5d1;font-size:11px;padding:7px 6px;border-bottom:2px solid transparent;border-radius:3px}.studio-inspector-tabs button[aria-selected=true]{background:#344f64;border-bottom-color:#8bb9dd;color:#fff}
+.studio-inspector-tabs button[hidden],.studio-inspector-body>section[hidden]{display:none!important}.studio-inspector-body{padding:10px;min-width:0}
+.studio-inspector-body .v-inspector-action{position:static;margin:0 0 12px;padding:0 0 10px;background:transparent}
+.studio-map-action-section{border-bottom:1px solid #42515d;padding:0 0 10px;margin-bottom:10px}.studio-map-action-section h3{font-size:12px;margin:0 0 8px;color:#bed0dd}
+.studio-map-action-grid,.studio-inspector-body .v-inspector-edit-actions,.studio-inspector-body .v-raster-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.studio-inspector-body button{overflow-wrap:anywhere;white-space:normal;min-width:0;font-size:11px;padding:6px}
+.studio-inspector-body .v-inspector-edit-actions p{grid-column:1/-1;overflow-wrap:anywhere}.studio-inspector-body .v-field{grid-template-columns:minmax(80px,1fr) minmax(0,1.3fr)}
+@media(max-width:1000px){.vanilla-layout{grid-template-columns:minmax(0,1fr) minmax(235px,285px)}}
+@media(max-width:700px){.vanilla-layout{grid-template-columns:minmax(0,1fr) 210px}.studio-map-toolbar .v-layer-panel{grid-template-columns:1fr}.studio-map-action-grid,.studio-inspector-body .v-inspector-edit-actions,.studio-inspector-body .v-raster-controls{grid-template-columns:1fr}}

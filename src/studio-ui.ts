@@ -1,3 +1,4 @@
+import {groupMapLayers} from './studio-map-ui.ts';
 import {installStudioValidation} from './studio-components.ts';
 import {WorkspaceTabs} from './studio-workspace-model.ts';
 // UI-only composition: preserve existing DOM controls and their event handlers.
@@ -39,7 +40,7 @@ export function mountStudioShell(label:Label){
  const header=document.querySelector<HTMLElement>('body > header')!,layout=document.querySelector<HTMLElement>('.vanilla-layout')!;
  const get=(id:string)=>document.getElementById(id)!;
  const brand=header.querySelector('strong')!,tag=header.querySelector<HTMLElement>('.tag')!;
- const layer=header.querySelector<HTMLElement>('.v-layer-menu')!;
+ const layer=header.querySelector<HTMLElement>('.v-layer-menu')!;const refreshLayerLabels=groupMapLayers(layer.querySelector<HTMLElement>('.v-layer-panel')!,label);
  const menu=document.createElement('div');menu.className='studio-menubar';
  const menuLabels:{node:HTMLElement;key:string}[]=[];
  function caption(node:HTMLElement,key:string){menuLabels.push({node,key});node.textContent=label(key);}
@@ -80,5 +81,5 @@ export function mountStudioShell(label:Label){
  header.classList.add('studio-header');header.append(top,toolbar);
  header.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of menu.querySelectorAll<HTMLDetailsElement>('details'))d.open=false;});
  document.addEventListener('pointerdown',e=>{if(!header.isConnected)return;if(e.target instanceof Node&&!menu.contains(e.target))for(const d of menu.querySelectorAll<HTMLDetailsElement>('details'))d.open=false;});
- return {refreshLabels:()=>{for(const x of menuLabels)x.node.textContent=label(x.key);side.setAttribute('aria-label',label('Workspace'));for(const [id,e] of dialogs)e.close.setAttribute('aria-label',label('Close')+' '+label(domainLabels[id]));},invalidate:(all=false)=>{model.invalidate(all?undefined:model.active);draw();}};
+ return {refreshLabels:()=>{refreshLayerLabels();for(const x of menuLabels)x.node.textContent=label(x.key);side.setAttribute('aria-label',label('Workspace'));for(const [id,e] of dialogs)e.close.setAttribute('aria-label',label('Close')+' '+label(domainLabels[id]));},invalidate:(all=false)=>{model.invalidate(all?undefined:model.active);draw();}};
 }
