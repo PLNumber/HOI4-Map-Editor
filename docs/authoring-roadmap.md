@@ -315,3 +315,6 @@ Grouped layers, inspector domain sections, state/province action split and valid
 
 ## UI-3b — contextual operation refinement
 Structured transport records, preview/validation, searchable target/member/record controls and map modal feedback. Next UI-4 country editor substructure. Full interactive map geometry and native game execution still require local checks.
+
+## UI-4a — country authoring
+Separate identity/capital/localisation/color/flag properties; functional country creation sections; categorized initial references and paginated territory. Next UI-4b: refine country lifecycle, politics and draft/selection usability before ideology UI. Actual GUI acceptance remains pending.

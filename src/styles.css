@@ -219,3 +219,10 @@ button.v-primary:disabled{cursor:default}
 .studio-native-preview{margin:4px 0 0;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;background:#13202a;border:1px solid #405363;border-radius:4px;color:#d1e0eb;font:12px Consolas,monospace}
 .studio-member-filter{display:flex;align-items:center;gap:10px}.studio-member-filter input{flex:1;min-width:0}.studio-member-filter small{font-size:11px;color:#aebfcb}
 @media(max-width:540px){.studio-transport-grid,.v-transfer-form>label:not(:has(input[type=checkbox],input[type=radio],textarea,.studio-reference-search)){grid-template-columns:1fr}}
+
+/* Country workspace: explicit current entity, independent property panels and nested creation flow. */
+.studio-country-context{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;padding:9px 12px;margin-bottom:12px;background:#243541;border:1px solid #435562;border-radius:5px}
+.studio-country-selection{margin:0;font-size:15px;color:#e0ebf2;overflow-wrap:anywhere}.studio-country-kind{margin:0;font-size:11px;color:#acc0d0}
+.studio-country-refbar{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 12px;padding-bottom:8px;border-bottom:1px solid #465763}.studio-country-refbar button{font-size:11px;padding:6px 8px;background:transparent;border-color:#405363}.studio-country-refbar button[aria-pressed=true]{background:#344f64;border-color:#8bb9dd;color:#fff}
+.studio-territory-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.studio-editor-detail fieldset .studio-tabs{margin:5px 0}.studio-editor-detail fieldset .studio-tabpanel{padding:12px 2px}.studio-editor-detail fieldset .studio-tabbar{background:#1d2a34;padding:4px}

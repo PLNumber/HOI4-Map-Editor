@@ -1,5 +1,17 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Select a country":"국가를 선택하세요",
+ "Create from selected country":"선택 국가 기반 생성",
+ "Unsaved country configuration":"미적용 국가 설정",
+ "Session draft":"세션 초안",
+ "Original country":"원본 국가",
+ "Read-only registration":"읽기 전용 등록",
+ "Research and economy":"연구·경제",
+ "Military deployment":"군사 배치",
+ "Flags":"국기",
+ "Template inheritance":"템플릿 상속",
+ "Select all filtered states":"필터에 맞는 모든 주 선택",
+ "Capital":"수도",
  "Record properties":"레코드 속성",
  "Railway level":"철도 등급",
  "Ordered province IDs":"경로 프로빈스 ID (순서대로)",

@@ -173,3 +173,5 @@
 - UI-3a map inspector uses explicit semantic sections rather than an accumulated button/field list; group overlay controls by purpose without altering IDs, renderer, or source validation. Keep map-operation dialogs bounded and preserve state-tab validation. Do not change game semantics during layout migration.
 
 - UI-3b: prefer typed transport row inputs with generated native preview and existing validator; count railway members from ordered IDs, retain semicolon comments, never silently alter reference rules. Keep arbitrary passage-rule scripts in the existing script editor. Filters must retain selected members, and modal edits retain transactional apply/cancel behavior.
+
+- UI-4: separate country selection context, original-country editing and independent/selected-template creation. Creation uses functional tabs but one validated transaction; preserve all input references, and keep draft-only restrictions on recruitment. Territory pagination is presentation-only; select-all applies to all filtered eligible states, not just the current page.

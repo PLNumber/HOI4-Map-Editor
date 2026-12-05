@@ -536,3 +536,6 @@
 
 ## UI-3b — structured map operation forms
 - Added typed railway/supply/adjacency row forms, native record preview, explicit dry-run validation using existing patch/validation functions, and adapter tests. Added searchable target/record selection and selected-member filters for state/region operations, shared modal validation/error feedback, and preserved inspector section during railway route assembly. Passage-rule script and complex raster/placement operations remain native/specialized. UI-3a CI passed; latest CI and GUI pending.
+
+## UI-4a — country authoring layout
+- Added explicit selected-country context and selected-template creation entry; separated capital, localisation, color and flag panels. Partitioned existing country creation/reconfiguration form into identity, territory, politics, economy/research, ideas, characters, military deployment, flags and template inheritance tabs. Initial references use category selectors with original draft recruitment restriction retained. Territory list uses 150-row pages and all-filtered selection; reset template creation defaults when switching source country. UI-3b CI passed; latest CI and GUI pending. Country native semantics and export remain unchanged.
