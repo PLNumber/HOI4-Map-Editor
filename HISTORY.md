@@ -539,3 +539,6 @@
 
 ## UI-4a — country authoring layout
 - Added explicit selected-country context and selected-template creation entry; separated capital, localisation, color and flag panels. Partitioned existing country creation/reconfiguration form into identity, territory, politics, economy/research, ideas, characters, military deployment, flags and template inheritance tabs. Initial references use category selectors with original draft recruitment restriction retained. Territory list uses 150-row pages and all-filtered selection; reset template creation defaults when switching source country. UI-3b CI passed; latest CI and GUI pending. Country native semantics and export remain unchanged.
+
+## UI-4b — country review and lifecycle presentation
+- Added country type filter and result count, exact popularity total meter, shared creation-input collector and review tab, separate lexical audit and original tag rename sections. Review cannot export or bypass the existing validated transaction; draft reconfiguration remains distinct from original-country rename. Added pure UI-model tests. UI-4a CI passed; latest CI/GUI pending.

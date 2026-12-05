@@ -318,3 +318,6 @@ Structured transport records, preview/validation, searchable target/member/recor
 
 ## UI-4a — country authoring
 Separate identity/capital/localisation/color/flag properties; functional country creation sections; categorized initial references and paginated territory. Next UI-4b: refine country lifecycle, politics and draft/selection usability before ideology UI. Actual GUI acceptance remains pending.
+
+## UI-4b — country review and lifecycle UX
+Registration/draft filtering, creation review, popularity total and audit/rename separation. Next UI-5 ideology editor. Native creation and rename semantics unchanged; local review is not full native/game verification.

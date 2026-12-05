@@ -175,3 +175,5 @@
 - UI-3b: prefer typed transport row inputs with generated native preview and existing validator; count railway members from ordered IDs, retain semicolon comments, never silently alter reference rules. Keep arbitrary passage-rule scripts in the existing script editor. Filters must retain selected members, and modal edits retain transactional apply/cancel behavior.
 
 - UI-4: separate country selection context, original-country editing and independent/selected-template creation. Creation uses functional tabs but one validated transaction; preserve all input references, and keep draft-only restrictions on recruitment. Territory pagination is presentation-only; select-all applies to all filtered eligible states, not just the current page.
+
+- UI-4b: country filters reflect actual registration/draft state. Creation review is a local form projection only, never a cached native plan; apply re-reads the input and runs existing validation and confirmation. Existing popularity key/order rules and independent original-tag rename export safeguards remain unchanged.

@@ -1,0 +1,12 @@
+import {matchesStudioSearch} from './studio-search-model.ts';
+import {popularityUnits} from './country-popularity.ts';
+import type {CountryCreate} from './country-create.ts';
+export type CountryListKind='original'|'draft'|'dynamic'|'unresolved';
+export function countryListKind(registration:string,draft:boolean):CountryListKind{return draft?'draft':registration==='normal'?'original':registration==='dynamic'?'dynamic':'unresolved';}
+export function countryListMatches(kind:CountryListKind,filter:string,query:string,tag:string,name:string){return (filter==='all'||kind===filter)&&matchesStudioSearch(query,tag,name);}
+export function popularityTotal(values:readonly string[]):number|null{const units=values.map(v=>popularityUnits(v.trim()));return units.some(n=>n===null)?null:units.reduce<number>((a,n)=>a+(n??0),0);}
+export function countryReviewRows(input:CountryCreate,flagStem:string,previousTag?:string):[string,string][]{
+ const list=(v:readonly (number|string)[]|undefined)=>v?.join(', ')||'—';
+ const settings=input.settings;
+ return [['Country tag',previousTag&&previousTag!==input.tag?previousTag+' → '+input.tag:input.tag],['Country name',input.name],['Country adjective',input.adjective],['Country color',input.color],['Template country',input.template||'—'],['Initial territory',input.dormant?'Register without initial territory':'Transfer selected states'],['Capital state ID',String(input.capital)],['Territory states',list(input.stateIds)],['Core states',list(input.coreIds)],['Claim states',list(input.claimIds)],['Ruling ideology ID',input.ideology],['Initial ideology popularity',input.popularity||'—'],['Last election date',input.lastElection||'—'],['Research slots',String(settings?.researchSlots??'—')],['Convoys',String(settings?.convoys??'—')],['Stability (0–1)',String(settings?.stability??'—')],['War support (0–1)',String(settings?.warSupport??'—')],['Elections allowed',settings?.elections?'yes':'no'],['Election frequency (months)',String(settings?.electionFrequency??'—')],['Inherit direct starting technologies',input.inheritTechnologies?'yes':'no'],['Selected template ideas and laws',list(input.inheritIdeas)],['Clone selected recruited characters',list(input.cloneCharacters)],['Clone land OOB file',input.cloneLandOob?.stem||'—'],['Destination land province ID',String(input.cloneLandOob?.destination??'—')],['Template flag variant',flagStem||'—'],['3D graphical culture',input.cultures?.graphicalCulture||'—'],['2D graphical culture',input.cultures?.graphicalCulture2d||'—']];
+}

@@ -1,5 +1,17 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Country type":"국가 유형",
+ "All countries":"모든 국가",
+ "Review":"검토",
+ "Review country configuration":"국가 설정 검토",
+ "Review is a local preview, not native export validation.":"현재 입력값의 미리보기입니다. 네이티브 내보내기 검증과는 별개입니다.",
+ "Inputs changed. Review country configuration again.":"입력값이 변경되었습니다. 국가 설정을 다시 검토하세요.",
+ "Template country":"템플릿 국가",
+ "Initial territory":"초기 영토",
+ "Initial ideology popularity":"초기 이념 지지율",
+ "Transfer selected states":"선택한 주의 소유권 이전",
+ "Reference audit":"참조 검사",
+ "Country tag replacement":"국가 태그 변경",
  "Select a country":"국가를 선택하세요",
  "Create from selected country":"선택 국가 기반 생성",
  "Unsaved country configuration":"미적용 국가 설정",
