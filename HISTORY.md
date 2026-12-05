@@ -545,3 +545,6 @@
 
 ## UI-5a — ideology group workspace
 - Added group origin filter, current selection heading, subtype overview with draft links, group-local original source view, source/session comparison tables for supported rules, modifiers and AI attributes, scoped searchable icon targets, and unified actions. Preserve selected draft after applying and confirm deletion. Added presentation-model tests. UI-4b CI passed; latest CI/GUI pending. Original source is not a generated export preview and unsupported original subtypes remain read-only.
+
+## UI-6a — character workspace
+- Added definition origin and direct recruitment-country filters, selection context, role overview, recruitment table, grouped original fields with original/session comparison and labeled role cards. Exact original selection restored after applying; independent draft selection retained after save, deletion confirmed. Added pure classification/filter tests. UI-5 frontend/native passed; package was still running at inspection. Latest CI and GUI pending. Existing character authoring coverage and runtime semantics unchanged.

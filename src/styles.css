@@ -233,3 +233,6 @@ button.v-primary:disabled{cursor:default}
 
 /* Ideology group and subtype overview, source/session comparisons. */
 .studio-ideology-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;margin:8px 0 14px}.studio-ideology-table th,.studio-ideology-table td{text-align:left;vertical-align:top;padding:7px;border-bottom:1px solid #40515e;overflow-wrap:anywhere}.studio-ideology-table th{background:#263642;color:#b9cbd8;font-weight:600}.studio-ideology-table th:first-child{width:48%}.studio-ideology-table td button{text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:11px;background:transparent;color:#b0d3ed;border:0;padding:0}.studio-value-changed{color:#9ed2b1;font-weight:600}.studio-ideology-type{margin:8px 0}.studio-ideology-type legend{overflow-wrap:anywhere}.studio-ideology-type>button{margin-top:6px}
+
+.studio-character-role-list{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}.studio-character-role-list span{padding:5px 8px;background:#2c4252;border:1px solid #496173;border-radius:4px;font-size:11px;color:#cfdee8}
+.studio-character-role-card{margin:10px 0;display:grid;gap:8px}.studio-character-role-card legend{font-size:12px;overflow-wrap:anywhere}.studio-character-role-card>button:last-child{justify-self:end}

@@ -324,3 +324,6 @@ Registration/draft filtering, creation review, popularity total and audit/rename
 
 ## UI-5a — ideology editor
 Group origin filter, group/subtype navigation, original/session comparisons and contextual icon selection. Next UI-6 character editor, then UI-7 trait/advisor and UI-8 acceptance. No change to native authoring coverage.
+
+## UI-6a — character workspace
+Origin/recruitment filters, source field grouping, role cards and direct recruitment overview. Next UI-6b: role/condition and portrait form usability; UI-7 trait/advisor, UI-8 visual acceptance.
