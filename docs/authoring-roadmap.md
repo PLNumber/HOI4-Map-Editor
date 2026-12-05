@@ -312,3 +312,6 @@ Multi-select chips, paginated filtered reference results, first invalid field re
 
 ## UI-3a — map workspace organization
 Grouped layers, inspector domain sections, state/province action split and validation reveal. Next UI-3b: map edit flows and contextual controls refinement, then country editor. Latest CI and real map smoke test pending.
+
+## UI-3b — contextual operation refinement
+Structured transport records, preview/validation, searchable target/member/record controls and map modal feedback. Next UI-4 country editor substructure. Full interactive map geometry and native game execution still require local checks.

@@ -533,3 +533,6 @@
 
 ## UI-3a — contextual map inspector and grouped layers
 - Grouped existing map overlay controls; added context-sensitive inspector tabs for overview, province, state, strategic region, transport, environment and placements. Separated province tools from state actions, kept selection-dependent controls and existing handlers; state editor reveals first invalid input. Fixed UI-2b test expectation: substring `12` also matches 12, 112, 212 plus 120–129 (13 total). UI-2b native passed, frontend test failed (corrected), latest CI/GUI pending. Complex map operations remain modal.
+
+## UI-3b — structured map operation forms
+- Added typed railway/supply/adjacency row forms, native record preview, explicit dry-run validation using existing patch/validation functions, and adapter tests. Added searchable target/record selection and selected-member filters for state/region operations, shared modal validation/error feedback, and preserved inspector section during railway route assembly. Passage-rule script and complex raster/placement operations remain native/specialized. UI-3a CI passed; latest CI and GUI pending.

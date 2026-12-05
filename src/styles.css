@@ -205,3 +205,17 @@ button.v-primary:disabled{cursor:default}
 .studio-inspector-body .v-inspector-edit-actions p{grid-column:1/-1;overflow-wrap:anywhere}.studio-inspector-body .v-field{grid-template-columns:minmax(80px,1fr) minmax(0,1.3fr)}
 @media(max-width:1000px){.vanilla-layout{grid-template-columns:minmax(0,1fr) minmax(235px,285px)}}
 @media(max-width:700px){.vanilla-layout{grid-template-columns:minmax(0,1fr) 210px}.studio-map-toolbar .v-layer-panel{grid-template-columns:1fr}.studio-map-action-grid,.studio-inspector-body .v-inspector-edit-actions,.studio-inspector-body .v-raster-controls{grid-template-columns:1fr}}
+
+/* Structured map operation forms; native row preview remains visible and read only. */
+.v-transfer-dialog{width:min(680px,calc(100vw - 32px))}.v-transfer-dialog.v-raster-dialog{width:min(780px,calc(100vw - 32px))}
+.v-transfer-form>label:not(:has(input[type=checkbox],input[type=radio],textarea,.studio-reference-search)){display:grid;grid-template-columns:minmax(110px,1fr) minmax(140px,1.4fr);gap:8px;align-items:center}
+.v-transfer-form>label input:not([type=checkbox],[type=radio]),.v-transfer-form>label select{width:100%;min-width:0}
+.v-transfer-form [hidden]{display:none!important}
+.studio-transport-fields{padding:12px;border:1px solid #435562;border-radius:5px;min-width:0}
+.studio-transport-fields legend{color:#c3d2dd;font-size:13px}
+.studio-transport-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.studio-transport-grid label{display:grid;gap:5px;font-size:12px;color:#b8c9d6;min-width:0}
+.studio-transport-grid label:has(textarea){grid-column:1/-1}.studio-transport-grid input,.studio-transport-grid select,.studio-transport-grid textarea{width:100%;min-width:0}
+.studio-native-preview{margin:4px 0 0;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;background:#13202a;border:1px solid #405363;border-radius:4px;color:#d1e0eb;font:12px Consolas,monospace}
+.studio-member-filter{display:flex;align-items:center;gap:10px}.studio-member-filter input{flex:1;min-width:0}.studio-member-filter small{font-size:11px;color:#aebfcb}
+@media(max-width:540px){.studio-transport-grid,.v-transfer-form>label:not(:has(input[type=checkbox],input[type=radio],textarea,.studio-reference-search)){grid-template-columns:1fr}}

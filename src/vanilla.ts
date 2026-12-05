@@ -1,3 +1,5 @@
+import {transportFields,memberFilter} from './studio-map-forms';
+import {referenceSearch,showStudioError} from './studio-components';
 import {MapInspector,type InspectorSection} from './studio-map-ui';
 import {installStudioValidation} from './studio-components';
 import {mountStudioShell} from './studio-ui';
@@ -963,7 +965,7 @@ function mount(b:Bundle,local:boolean){
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Transfer province');apply.disabled=true;
   select.addEventListener('change',()=>{apply.disabled=!select.value;error.textContent='';});
-  actions.append(cancel,apply);form.append(heading,info,targetLabel,select,warning,error,actions);dialog.append(form);document.body.append(dialog);
+  actions.append(cancel,apply);form.append(heading,info,targetLabel,select,warning,error,actions);referenceSearch(select,t);dialog.append(form);document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',ev=>{
    ev.preventDefault();
@@ -974,9 +976,9 @@ function mount(b:Bundle,local:boolean){
     const a={...e,...moved.source,...directFields(moved.source.raw,e.id),vpNameOverrides:sourceNames};
     const z={...target,...moved.target,...directFields(moved.target.raw,target.id),vpNameOverrides:targetNames};
     if(edits.commit([{id:e.id,before:e,after:a},{id:target.id,before:target,after:z}],applyReplacements)){dialog.close();refreshAfterTransaction();}
-   }catch(err){error.textContent=String(err);}
+   }catch(err){showStudioError(error,err);}
   });
-  dialog.showModal();
+  installStudioValidation(dialog,t);dialog.showModal();
  }
  function openCreateState(e:Entity,p:Province){
   if(!canEdit||exporting||e.lossy_utf8||e.members.length<=1||p.kind!=='land'||p.state!==e.id||b.states[String(e.id)]!==e)return;
@@ -1010,7 +1012,7 @@ function mount(b:Bundle,local:boolean){
   const actions=document.createElement('div');actions.className='v-state-dialog-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Create state');actions.append(cancel,apply);
-  form.append(warning,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.append(warning,error,actions);memberFilter(picks,selectedProvinces,t);referenceSearch(owner,t);referenceSearch(category,t);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',ev=>{
    ev.preventDefault();try{
     if(exporting||b.states[String(e.id)]!==e||p.state!==e.id||b.states[String(id)]||originalStates.has(id)||[...stateNameCatalogs.values()].some(c=>c.has(id)))throw Error('Stale state creation or name key collision');
@@ -1023,9 +1025,9 @@ function mount(b:Bundle,local:boolean){
     const a:Entity={...e,...moved.source,...directFields(moved.source.raw,e.id),vpNameOverrides:sourceNames};
     const z:Entity={name:'STATE_'+id,...moved.target,...directFields(moved.target.raw,id),source:'history/states/'+id+'-Editor.txt',lossy_utf8:false,base_owner:owner.value,category:category.value,manpower:manpower.value.trim(),impassable:null,local_supplies:null,nameOverrides:{english:name.value.trim()},vpNameOverrides:targetNames};
     if(edits.commit([{id:e.id,before:e,after:a},{id,before:undefined,after:z}],applyReplacements)){dialog.close();refreshAfterTransaction();}
-   }catch(err){error.textContent=String(err);}
+   }catch(err){showStudioError(error,err);}
   });
-  dialog.showModal();
+  installStudioValidation(dialog,t);dialog.showModal();
  }
  function openMerge(e:Entity){
   if(!canEdit||exporting||e.lossy_utf8||b.states[String(e.id)]!==e)return;
@@ -1045,7 +1047,7 @@ function mount(b:Bundle,local:boolean){
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Merge and remove state');apply.disabled=true;
   const refresh=()=>{apply.disabled=!accept.checked||!target.value;};target.addEventListener('change',refresh);accept.addEventListener('change',refresh);actions.append(cancel,apply);
-  form.append(heading,info,target,warning,ack,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.append(heading,info,target,warning,ack,error,actions);referenceSearch(target,t);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',ev=>{ev.preventDefault();try{
    const z=b.states[target.value];if(exporting||!accept.checked||!z||!eligible(z)||b.states[String(e.id)]!==e||capitals.some(c=>c.state===e.id))throw Error('Stale or unsupported merge');
    requireHighestState(e.id,Object.values(b.states).map(s=>s.id));
@@ -1053,8 +1055,8 @@ function mount(b:Bundle,local:boolean){
    for(const [id,value] of Object.entries(e.vpNameOverrides??{})){if(names[id])throw Error('Duplicate province name draft');names[id]=value;}
    const after:Entity={...z,...moved,...directFields(moved.raw,z.id),vpNameOverrides:names};
    if(edits.commit([{id:e.id,before:e,after:undefined},{id:z.id,before:z,after}],applyReplacements)){dialog.close();refreshAfterTransaction();}
-  }catch(err){error.textContent=String(err);}});
-  dialog.showModal();
+  }catch(err){showStudioError(error,err);}});
+  installStudioValidation(dialog,t);dialog.showModal();
  }
  function applyDefinitionReplacements(entries:readonly EditReplacement<ProvinceProperties>[]){
   const ready=prepareReplacements(entries,id=>currentDefinitions.get(id),entry=>{
@@ -1092,8 +1094,8 @@ function mount(b:Bundle,local:boolean){
    if(exporting||currentDefinitions.get(p.id)!==before)throw Error('Stale province definition');
    const after=validateProvinceProperties(p,{terrain:terrain.value,continent:continent.value},definitionCatalog);
    if(edits.commit([{id:p.id,before,after}],applyDefinitionReplacements)){dialog.close();refreshAfterTransaction();}
-  }catch(err){error.textContent=String(err);}});
-  dialog.showModal();
+  }catch(err){showStudioError(error,err);}});
+  installStudioValidation(dialog,t);dialog.showModal();
  }
  function invalidateGeometryAnalysis(){
   riverReady=false;elevationReady=false;riverAudit=null;heightByProvince.clear();verifiedPixels=0;
@@ -1207,14 +1209,14 @@ function mount(b:Bundle,local:boolean){
    preview.addEventListener('pointerdown',ev=>{if(ev.button!==0||active!==null)return;const p=point(ev);
     try{error.textContent='';if(tool.value==='sample'){const val=environmentPixel(base,draft,p.y*map.width+p.x);if(base.allowed.has(val))palette.value=String(val);else error.textContent=t('Protected palette index');render();return;}
      preview.setPointerCapture(ev.pointerId);active=ev.pointerId;start=last=p;if(tool.value!=='rectangle')stroke(p,p);render();
-    }catch(err){error.textContent=String(err);active=null;start=last=null;}
+    }catch(err){showStudioError(error,err);active=null;start=last=null;}
    });
-   preview.addEventListener('pointermove',ev=>{if(active!==ev.pointerId||!last)return;const p=point(ev);try{if(tool.value!=='rectangle')stroke(last,p);last=p;error.textContent='';render();}catch(err){error.textContent=String(err);}});
-   preview.addEventListener('pointerup',ev=>{if(active!==ev.pointerId)return;try{if(start&&tool.value==='rectangle')draft=paintEnvironmentRect(base,layer,draft,start,point(ev),Number(palette.value));else if(last)stroke(last,point(ev));error.textContent='';}catch(err){error.textContent=String(err);}finally{active=null;start=last=null;render();}});
+   preview.addEventListener('pointermove',ev=>{if(active!==ev.pointerId||!last)return;const p=point(ev);try{if(tool.value!=='rectangle')stroke(last,p);last=p;error.textContent='';render();}catch(err){showStudioError(error,err);}});
+   preview.addEventListener('pointerup',ev=>{if(active!==ev.pointerId)return;try{if(start&&tool.value==='rectangle')draft=paintEnvironmentRect(base,layer,draft,start,point(ev),Number(palette.value));else if(last)stroke(last,point(ev));error.textContent='';}catch(err){showStudioError(error,err);}finally{active=null;start=last=null;render();}});
    preview.addEventListener('lostpointercapture',()=>{active=null;start=last=null;render();});
    actions.append(cancel,reset,apply);form.append(title,note,info,controls,position,preview,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
-   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||active!==null||environmentDrafts.get(layer)!==before)throw Error('Stale environment draft');if(!sameEnvironmentDraft(draft,before)&&edits.commit<EnvironmentDraft>([{id:ENV_LAYERS.indexOf(layer)+1,before,after:draft}],applyEnvironment)){dialog.close();refreshAfterTransaction();}}catch(err){error.textContent=String(err);}});
-   render();dialog.showModal();return;
+   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||active!==null||environmentDrafts.get(layer)!==before)throw Error('Stale environment draft');if(!sameEnvironmentDraft(draft,before)&&edits.commit<EnvironmentDraft>([{id:ENV_LAYERS.indexOf(layer)+1,before,after:draft}],applyEnvironment)){dialog.close();refreshAfterTransaction();}}catch(err){showStudioError(error,err);}});
+   render();installStudioValidation(dialog,t);dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
  function placementReady(){return canEdit&&!exporting&&!envBusy&&!rasterDraft.size&&!newProvince&&!mergedProvince&&!stateStructureChanged()&&!regionStructureChanged();}
@@ -1270,7 +1272,7 @@ function mount(b:Bundle,local:boolean){
    input.addEventListener('input',renderPreview);
    function refresh(){const i=Number(picker.value);input.value=ambient?objects[i]?.position.join(' ')+';'+objects[i]?.rotation.join(' '):city?groups[i]?.density??'':picker.value===''?defaults:rows[i]?.raw??'';op.value='move';input.disabled=false;apply.disabled=ambient&&!objects.length||city&&!groups.length;const [wx,wz]=coordinates();move(Number.isFinite(wx)?wx:x,Number.isFinite(wz)?grid.height-wz:grid.height-z);renderPreview();}
    picker.addEventListener('change',refresh);op.addEventListener('change',()=>{input.disabled=op.value==='delete';});refresh();
-   actions.append(cancel,apply);form.append(title,note,picker,op,input,center,pan,preview,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
+   actions.append(cancel,apply);form.append(title,note,picker,op,input,center,pan,preview,error,actions);picker.setAttribute('aria-label',t('Placement record'));referenceSearch(picker,t);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
    form.addEventListener('submit',ev=>{ev.preventDefault();try{
     if(!placementReady()||currentPlacement.get(path)!==before)throw Error('Stale placement source');
     const i=Number(picker.value),value=input.value.trim();let next:string;
@@ -1279,7 +1281,7 @@ function mount(b:Bundle,local:boolean){
     else{const r=picker.value===''?undefined:rows[i];if(op.value==='delete'&&!r)throw Error('Select existing row');if(op.value!=='delete')validatePlacementRow(path,value,ctx,original,r);next=patchPlacementRow(before,r?.line??null,op.value==='delete'?null:value);if(!placementRows(next).length)throw Error('Cannot empty placement file');}
     if(next===before){dialog.close();return;}
     if(edits.commit([{id:PLACEMENT_PATHS.indexOf(path)+1,before,after:next}],applyPlacement)){dialog.close();refreshAfterTransaction();}
-   }catch(err){error.textContent=String(err);}});dialog.showModal();return;
+   }catch(err){showStudioError(error,err);}});installStudioValidation(dialog,t);dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
  function placementActions(p:Province){
@@ -1347,12 +1349,12 @@ function mount(b:Bundle,local:boolean){
     const button=document.createElement('button');button.type='button';button.textContent=label;
     button.addEventListener('click',()=>{ox=Math.max(0,Math.min(Math.max(0,grid.width-size),ox+dx));oy=Math.max(0,Math.min(Math.max(0,grid.height-size),oy+dy));render();});controls.append(button);
    }
-   function paint(ev:PointerEvent){const rect=canvas.getBoundingClientRect(),x=ox+Math.floor((ev.clientX-rect.left)*size/rect.width),y=oy+Math.floor((ev.clientY-rect.top)*size/rect.height);try{draft=paintBoundary(grid,draft,rasterLand,rasterAreas,p.id,x,y,Number(brush.value));error.textContent='';render();}catch(err){error.textContent=String(err);}}
+   function paint(ev:PointerEvent){const rect=canvas.getBoundingClientRect(),x=ox+Math.floor((ev.clientX-rect.left)*size/rect.width),y=oy+Math.floor((ev.clientY-rect.top)*size/rect.height);try{draft=paintBoundary(grid,draft,rasterLand,rasterAreas,p.id,x,y,Number(brush.value));error.textContent='';render();}catch(err){showStudioError(error,err);}}
    canvas.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;canvas.setPointerCapture(ev.pointerId);paint(ev);});
    canvas.addEventListener('pointermove',ev=>{if(ev.buttons&1)paint(ev);});
    actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
-   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||rasterDraft!==before)throw Error('Stale raster draft');if(edits.commit<RasterDraft>([{id:1,before,after:draft}],applyRasterReplacement)){dialog.close();refreshAfterTransaction();}}catch(err){error.textContent=String(err);}});
-   render();dialog.showModal();return;
+   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||rasterDraft!==before)throw Error('Stale raster draft');if(edits.commit<RasterDraft>([{id:1,before,after:draft}],applyRasterReplacement)){dialog.close();refreshAfterTransaction();}}catch(err){showStudioError(error,err);}});
+   render();installStudioValidation(dialog,t);dialog.showModal();return;
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;
  }
@@ -1390,7 +1392,7 @@ function mount(b:Bundle,local:boolean){
     ctx!.putImageData(image,0,0);
     apply.disabled=true;error.textContent='';
     info.textContent=t('Province ID')+' '+p.id+' · '+ox+', '+oy;
-    if(selection){info.textContent+=' · '+selection.width+' × '+selection.height;try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);apply.disabled=busy;}catch(err){error.textContent=String(err);}}
+    if(selection){info.textContent+=' · '+selection.width+' × '+selection.height;try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);apply.disabled=busy;}catch(err){showStudioError(error,err);}}
    }
    for(const [label,dx,dy] of [['←',-64,0],['↑',0,-64],['↓',0,64],['→',64,0]] as const){
     const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>{if(busy)return;ox=Math.max(0,Math.min(Math.max(0,grid.width-size),ox+dx));oy=Math.max(0,Math.min(Math.max(0,grid.height-size),oy+dy));render();});controls.append(button);
@@ -1414,9 +1416,9 @@ function mount(b:Bundle,local:boolean){
      const province:Province={...p,id:plan.id,rgb:plan.rgb,terrain:plan.terrain,continent:plan.continent,coastal:'false',area:shape.area,path:shape.path};
      const next:NewProvinceSession={plan,province,source:p,beforeState,afterState,beforeRegion,afterRegion,draft,geometry};
      if(edits.commit<NewProvinceSession|undefined>([{id:plan.id,before:undefined,after:next}],applyNewProvince)){selection=null;dialog.close();selected=plan.id;refreshAfterTransaction();}
-    }catch(err){error.textContent=String(err);}finally{busy=false;cancel.disabled=false;apply.disabled=!selection;}
+    }catch(err){showStudioError(error,err);}finally{busy=false;cancel.disabled=false;apply.disabled=!selection;}
    });
-   render();dialog.showModal();return;
+   render();installStudioValidation(dialog,t);dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
  async function openProvinceMerge(p:Province){
@@ -1443,7 +1445,7 @@ function mount(b:Bundle,local:boolean){
    const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
    const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Merge and remove province');apply.disabled=true;
    ack.addEventListener('change',()=>{apply.disabled=!ack.checked;});
-   const actions=document.createElement('div');actions.className='v-state-dialog-actions';actions.append(cancel,apply);form.append(title,target,note,ackLabel,error,actions);dialog.append(form);document.body.append(dialog);
+   const actions=document.createElement('div');actions.className='v-state-dialog-actions';actions.append(cancel,apply);form.append(title,target,note,ackLabel,error,actions);referenceSearch(target,t);dialog.append(form);document.body.append(dialog);
    let busy=false;dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
    form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!ack.checked||hasSessionChanges())return;
     try{
@@ -1455,8 +1457,8 @@ function mount(b:Bundle,local:boolean){
      const a=removeProvinceMember(e.raw,'state',e.id,e.members,p.id,q.id),z=removeProvinceMember(r.raw,'strategic_region',r.id,r.members,p.id,q.id);
      const next:MergeSession={plan,source:p,target:q,beforeState:e,afterState:{...e,...a,...directFields(a.raw,e.id)},beforeRegion:r,afterRegion:{...r,...z},draft,geometry,index:b.provinces.indexOf(p),definition};
      if(edits.commit<MergeSession|undefined>([{id:p.id,before:undefined,after:next}],applyMergedProvince)){dialog.close();selected=q.id;refreshAfterTransaction();}
-    }catch(err){error.textContent=String(err);}finally{busy=false;cancel.disabled=false;target.disabled=ack.disabled=false;apply.disabled=!ack.checked;}
-   });dialog.showModal();return;
+    }catch(err){showStudioError(error,err);}finally{busy=false;cancel.disabled=false;target.disabled=ack.disabled=false;apply.disabled=!ack.checked;}
+   });installStudioValidation(dialog,t);dialog.showModal();return;
   }catch(err){status.textContent=String(err);}rasterBusy=false;
  }
  function applyRegionReplacement(entries:readonly EditReplacement<Entity|undefined>[]){
@@ -1496,7 +1498,7 @@ function mount(b:Bundle,local:boolean){
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
   const refresh=()=>{target.hidden=operation.value==='split';name.hidden=operation.value!=='split';picks.hidden=operation.value==='merge';ackRow.hidden=operation.value!=='merge';};operation.addEventListener('change',refresh);refresh();
-  actions.append(cancel,apply);form.append(title,operation,target,picks,name,ackRow,note,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  actions.append(cancel,apply);form.append(title,operation,target,picks,name,ackRow,note,error,actions);const memberSearch=memberFilter(picks,checks,t);memberSearch.hidden=picks.hidden;operation.addEventListener('change',()=>{memberSearch.hidden=picks.hidden;});referenceSearch(target,t);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',ev=>{ev.preventDefault();try{
    if(exporting||newProvince||mergedProvince||b.regions[String(e.id)]!==e)throw Error('Stale region structure');
    const op=operation.value,ids=op==='merge'?[...e.members]:[...checks].filter(([,c])=>c.checked).flatMap(([id])=>units.get(id)!);
@@ -1515,8 +1517,8 @@ function mount(b:Bundle,local:boolean){
     entries=[{id:e.id,before:e,after:op==='merge'?undefined:make(e,regionMembers(e,e.members.filter(id=>!ids.includes(id))))},{id:r.id,before:r,after:make(r,regionMembers(r,[...r.members,...ids]))}];
    }
    if(edits.commit(entries,applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
-  }catch(err){error.textContent=String(err);}});
-  dialog.showModal();
+  }catch(err){showStudioError(error,err);}});
+  installStudioValidation(dialog,t);dialog.showModal();
  }
  function openRegionWeather(e:Entity){
   if(!canEdit||exporting||e.lossy_utf8)return;
@@ -1538,7 +1540,7 @@ function mount(b:Bundle,local:boolean){
    const changes=inputs.filter(({slot,input})=>slot.value!==input.value.trim()).map(({slot,input})=>({...slot,value:input.value.trim()}));
    const raw=patchWeather(e.raw,changes);if(raw===e.raw){dialog.close();return;}
    if(edits.commit< Entity|undefined>([{id:e.id,before:e,after:{...e,raw,fields:regionFields(raw)}}],applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
-  }catch(err){error.textContent=String(err);}});dialog.showModal();
+  }catch(err){showStudioError(error,err);}});installStudioValidation(dialog,t);dialog.showModal();
  }
  function openRegionEditor(e:Entity){
   if(!canEdit||exporting||e.lossy_utf8||b.regions[String(e.id)]!==e)return;
@@ -1578,8 +1580,8 @@ function mount(b:Bundle,local:boolean){
    if(raw===e.raw&&JSON.stringify(nameEntries(nameOverrides))===JSON.stringify(nameEntries(e.nameOverrides))){dialog.close();return;}
    const next:Entity={...e,raw,nameOverrides,fields:raw===e.raw?e.fields:regionFields(raw)};
    if(edits.commit<Entity|undefined>([{id:e.id,before:e,after:next}],applyRegionReplacement)){dialog.close();refreshAfterTransaction();}
-  }catch(err){error.textContent=String(err);}});
-  dialog.showModal();
+  }catch(err){showStudioError(error,err);}});
+  installStudioValidation(dialog,t);dialog.showModal();
  }
  function transportContext():TransportContext{
   return {ids:new Set(byId.keys()),land:new Set(b.provinces.filter(p=>p.kind==='land').map(p=>p.id)),water:new Set(b.provinces.filter(p=>p.kind!=='land').map(p=>p.id)),neighbors:(a,b)=>neighbors.get(a)?.has(b)??false,width:b.width,height:b.height};
@@ -1616,26 +1618,27 @@ function mount(b:Bundle,local:boolean){
    else if(node)for(const r of supplyByProvince.get(p.id)??[])add(String(r.line),'#'+r.line+' · '+r.province,[r.level,r.province].join(' '));
    else for(const r of specialByProvince.get(p.id)??[])add(String(r.line),'#'+r.line+' · '+r.from+' ↔ '+r.to,[r.from,r.to,r.type,r.through??-1,...r.coordinates,r.rule,r.comment].join(';'));
   }catch(err){status.textContent=String(err);return;}
-  form.append(picker);
+  picker.setAttribute('aria-label',t('Transport record'));form.append(picker);referenceSearch(picker,t);
   const input=document.createElement('textarea');input.rows=ruleMode?18:4;input.spellcheck=false;input.setAttribute('aria-label',t('Native record'));
   const note=document.createElement('p');note.className='v-state-note';note.textContent=t(ruleMode?'One adjacency_rule block. Preserve name on edit; triggers and other fields remain script text.':rail?'Railway: level count province IDs. Level 1–5; every consecutive pair must share a passable land edge.':node?'Supply: 1 province ID. One node per land province.':'Adjacency: From;To;Type;Through;start_x;start_y;stop_x;stop_y;rule;Comment. Use -1 for unspecified coordinates.');
   const defaults=ruleMode?'adjacency_rule = {\n name = "NEW_RULE"\n contested = { army = no navy = no submarine = no trade = no }\n enemy = { army = no navy = no submarine = no trade = no }\n friend = { army = yes navy = yes submarine = yes trade = yes }\n neutral = { army = yes navy = yes submarine = yes trade = yes }\n}':rail?['1',String(route?.length??2),...(route??[p.id,''])].join(' '):node?'1 '+p.id:[p.id,'','sea',-1,-1,-1,-1,-1,'',''].join(';');
+  const structured=ruleMode?undefined:transportFields(rail?'rail':node?'supply':'adjacency',t);input.hidden=!!structured;
   const remove=document.createElement('input');remove.type='checkbox';const removeLabel=document.createElement('label');removeLabel.append(remove,document.createTextNode(t('Remove record')));
   const error=document.createElement('p');error.className='v-transfer-error';error.setAttribute('role','alert');
   const actions=document.createElement('div');actions.className='v-state-dialog-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
   const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Apply');
-  const refresh=()=>{input.value=records.get(picker.value)??defaults;remove.checked=false;remove.disabled=!picker.value;input.disabled=false;};
-  picker.addEventListener('change',refresh);remove.addEventListener('change',()=>{input.disabled=remove.checked;});refresh();
-  actions.append(cancel,apply);form.append(note,input,removeLabel,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  const refresh=()=>{input.value=records.get(picker.value)??defaults;structured?.reset(input.value);structured?.disabled(false);remove.checked=false;remove.disabled=!picker.value;input.disabled=false;error.textContent='';};
+  picker.addEventListener('change',refresh);remove.addEventListener('change',()=>{input.disabled=remove.checked;structured?.disabled(remove.checked);});refresh();
+  const validate=document.createElement('button');validate.type='button';validate.textContent=t('Validate record');
+  function checkedRecord(){const value=remove.checked?null:structured?structured.read():input.value.trim();let next:string;if(ruleMode){next=patchTransportRule(before,picker.value||null,value,ctx.ids);validateRuleRemoval(currentTransport,next,ctx.ids);}else{const line=picker.value?Number(picker.value):null;if(value!==null)validateTransportRow(path,value,ctx,currentTransport,line);next=patchTransportRow(before,path,line,value);}return next;}
+  validate.addEventListener('click',()=>{try{checkedRecord();error.textContent=t('Record validation passed');}catch(err){showStudioError(error,err);}});actions.append(cancel,validate,apply);form.append(note);if(structured)form.append(structured.root);form.append(input,removeLabel,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.addEventListener('submit',ev=>{ev.preventDefault();try{
    if(!transportReady()||currentTransport.get(path)!==before)throw Error('Stale transport source');
-   const value=remove.checked?null:input.value.trim();let next:string;
-   if(ruleMode){next=patchTransportRule(before,picker.value||null,value,ctx.ids);validateRuleRemoval(currentTransport,next,ctx.ids);}
-   else{const line=picker.value?Number(picker.value):null;if(value!==null)validateTransportRow(path,value,ctx,currentTransport,line);next=patchTransportRow(before,path,line,value);}
+   const next=checkedRecord();
    if(next===before){dialog.close();return;}
    if(edits.commit([{id:TRANSPORT_PATHS.indexOf(path)+1,before,after:next}],applyTransport)){railSelection=[];dialog.close();refreshAfterTransaction();}
-  }catch(err){error.textContent=String(err);}});dialog.showModal();
+  }catch(err){showStudioError(error,err);}});installStudioValidation(dialog,t);dialog.showModal();
  }
  function transportActions(p:Province){
   if(!canEdit||!TRANSPORT_PATHS.every(path=>currentTransport.has(path)))return;
@@ -1936,7 +1939,7 @@ function mount(b:Bundle,local:boolean){
  function select(id:number|null){
   selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');
   const p=id===null?undefined:byId.get(id);
-  const preferred:InspectorSection=mode==='region'?'region':stateMode()?'state':mode==='owner'?'overview':'province';mapInspector.reset((p?.id??'none')+':'+mode,p?t('Province ID')+' '+p.id+(p.state!==null?' · '+t('State ID')+' '+p.state:''):t('Inspect a region'),p?preferred:'overview');inspectTarget=mapInspector.target('overview');
+  const preferred:InspectorSection=mode==='region'?'region':stateMode()?'state':mode==='owner'?'overview':'province';mapInspector.reset((p?.id??'none')+':'+mode,p?t('Province ID')+' '+p.id+(p.state!==null?' · '+t('State ID')+' '+p.state:''):t('Inspect a region'),p?preferred:'overview',!!p&&railSelection.length>0);inspectTarget=mapInspector.target('overview');
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');mapInspector.finish();return;}
   if(rasterDraft.size)field('Raster draft',rasterDraft.size+' · '+t('Atlas geometry reflects the current raster draft; external references require review.'));
   const editable=state(p);inspectTarget=mapInspector.target('state');if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){inspectTarget=mapInspector.target('province');const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.addEventListener('click',()=>openProvinceDefinition(p));inspectTarget.append(button);}

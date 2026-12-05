@@ -171,3 +171,5 @@
 - UI-2b: reference pickers preserve the real select values and option ordering; multi-reference selection uses explicit checkboxes and removable selected chips with bounded result pages. Native validation reveals the first invalid field and its functional tab. Display model errors explicitly; do not bypass native validation or claim full semantic field mapping. Retain accessible fallback for required/single selects.
 
 - UI-3a map inspector uses explicit semantic sections rather than an accumulated button/field list; group overlay controls by purpose without altering IDs, renderer, or source validation. Keep map-operation dialogs bounded and preserve state-tab validation. Do not change game semantics during layout migration.
+
+- UI-3b: prefer typed transport row inputs with generated native preview and existing validator; count railway members from ordered IDs, retain semicolon comments, never silently alter reference rules. Keep arbitrary passage-rule scripts in the existing script editor. Filters must retain selected members, and modal edits retain transactional apply/cancel behavior.

@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {decodeTransportForm,encodeTransportForm} from '../src/studio-transport-model.ts';
+test('railway route counts derive from ordered IDs, including multiline input',()=>{const d=decodeTransportForm('rail','3 3 11 12 13');assert.deepEqual(d,{level:'3',route:'11 12 13'});assert.equal(encodeTransportForm('rail',{...d,route:'11, 12\n13 14'}),'3 4 11 12 13 14');assert.throws(()=>encodeTransportForm('rail',{...d,route:'11 # 12'}));assert.throws(()=>encodeTransportForm('rail',{...d,level:'6'}));});
+test('supply row adapter retains ID and level',()=>{assert.equal(encodeTransportForm('supply',decodeTransportForm('supply','1 22')),'1 22');assert.throws(()=>encodeTransportForm('supply',{level:'2',province:'22'}));});
+test('adjacency row adapter retains optional coordinates and semicolon comments',()=>{const raw='11;12;sea;99;-1;-1;42;18;strait;A;B';assert.equal(encodeTransportForm('adjacency',decodeTransportForm('adjacency',raw)),raw);assert.throws(()=>encodeTransportForm('adjacency',{...decodeTransportForm('adjacency',raw),from:'1;2'}));assert.throws(()=>encodeTransportForm('adjacency',{...decodeTransportForm('adjacency',raw),comment:'a\nb'}));});
