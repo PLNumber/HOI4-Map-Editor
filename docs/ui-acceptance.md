@@ -15,3 +15,9 @@ This checklist separates model/build checks, Chromium fixture smoke and manual W
 | Export | Journal undo/redo, native mod package to separate folder; verify original game data remains unchanged; run mod in HOI4 and inspect error.log. |
 
 CI builds the application and runs model tests and a Chromium fixture; this does not replace manual checks on installed vanilla, WebView2 or the game. Record exact commit, resolution, source version, screenshots/errors, and PASS/FAIL per row before declaring UI-8 accepted.
+
+### Additional UI-8b cases
+
+- Begin an unapplied country, ideology or character edit; filter the selected entity out and back in. The right editor and entered values must survive. Page a character list without selecting another entity; the right editor must remain unchanged.
+- Submit an invalid field inside collapsed details. The correct functional tab and details must open and the first invalid field must receive focus.
+- During a guarded asynchronous mutation, Back and language controls must be disabled; they must become available when the mutation settles.

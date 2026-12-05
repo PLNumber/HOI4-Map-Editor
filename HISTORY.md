@@ -557,3 +557,6 @@
 
 ## UI-8a — UI audit and browser smoke gate
 - Fixed UI-7 unused type import (TS6196). Corrected trait filtering reset, shared first-invalid nested tab reveal, validation/error cleanup and docked close confirmation. Captured domain static labels before source load for language switching; added missing Korean strings and layout polish. Added isolated Chromium fixture smoke to frontend CI and manual acceptance checklist. UI-7 frontend failed on unused import; latest CI and real Windows/game checks pending.
+
+## UI-8b — final shared-state audit
+- UI-8a model tests, full frontend build, Chromium fixture and lock verification passed (run 47542657219); Rust/package were not confirmed at inspection. Fixed remaining country/ideology/character filter-driven rehydration, collapsed-details validation focus and guarded mutation navigation controls. Extended browser fixture assertions. Latest revision CI and real Windows/game checks remain pending.

@@ -336,3 +336,6 @@ Source/draft browsing, parent references and advisor slot/capacity tools. Next U
 
 ## UI-8a — audit and acceptance gate
 Corrected build regression, shared validation, language chrome, trait filtering and close behavior. Added browser smoke and manual GUI checklist. UI-8b: inspect new CI, repair any failures and execute/review actual Windows GUI acceptance before returning to I10-7. No claim of completed real-game validation.
+
+## UI-8b — state retention and acceptance
+Catalog presentation-only filtering across domains, collapsed-details validation and busy navigation protection. UI-8a frontend including Chromium passed. Await latest CI results before accepting; manual Windows/HOI4 acceptance remains required. Do not mark UI-8 fully accepted yet.
