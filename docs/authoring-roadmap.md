@@ -306,3 +306,6 @@ Map + six domain tabs, inactive UI state retention, explicit stale reload after 
 
 ## UI-2a — reusable controls and functional trait tabs
 Shared two-pane entity editors, presentation-only search, common action rows, trait/advisor functional sections and inactive loading correction. Next UI-2b: richer typed reference selection and consistent field states; then UI-3 map tools. No native semantics changed.
+
+## UI-2b — reference and feedback components
+Multi-select chips, paginated filtered reference results, first invalid field reveal and explicit error styling. Next UI-3 map editing UX; actual WebView2 interaction remains to be tested.

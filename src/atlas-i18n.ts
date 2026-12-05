@@ -1,5 +1,10 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "References":"참조 항목",
+ "Selected references":"선택한 참조",
+ "No references selected":"선택한 참조 없음",
+ "No matching entries":"검색 결과 없음",
+ "Required field":"필수 입력 항목",
  "Entity list":"항목 목록",
  "Properties":"속성",
  "Filter entries":"목록 검색",

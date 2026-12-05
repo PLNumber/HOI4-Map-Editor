@@ -184,3 +184,5 @@ After loading vanilla, use the top File/Edit/View/Settings menus for global oper
 UI-1b: use the left navigation or opened work tabs to switch between the map and six domain editors. Switching preserves unapplied inputs when no other shared edits occur. If another domain changes data, reload the stale tab before editing; reload/close can discard unapplied inputs, but applied session drafts remain in the journal. Undo/Redo invalidates open domain snapshots. One tab per domain; map operation dialogs remain modal.
 
 UI-2a: country, character, ideology and trait workspaces use a left entity list and right property area. Search filters displayed options while retaining selected values; trait and advisor forms have functional tabs. Apply still commits the entire current draft to the session journal, not a separate file per tab.
+
+UI-2b: multi-reference fields use searchable checkboxes and removable selected chips. Selection remains intact while filtering or paging. Invalid native inputs reveal their functional tab; script/model validation errors are displayed as alerts. Some complex model errors remain section-level rather than field-specific.

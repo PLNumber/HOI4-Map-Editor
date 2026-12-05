@@ -1,4 +1,5 @@
-import {editorLayout} from './studio-components.ts';
+import {showStudioError} from './studio-components.ts';
+import {editorLayout,referenceSearch} from './studio-components.ts';
 import {guardStudioOptions} from './studio-ui.ts';
 import {editorTabs,studioDialog} from './studio-ui.ts';
 import {canExportRename,type NativeRenamePreview} from './country-rename.ts';
@@ -116,13 +117,13 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const newFrequency=numericField('Election frequency (months)',1,1200,'1',48);
  const inheritTech=creationInput('Inherit direct starting technologies','checkbox');inheritTech.required=false;
  const ideaLabel=document.createElement('label');ideaLabel.style.display='block';ideaLabel.textContent=options.label('Selected template ideas and laws');
- const inheritIdeas=document.createElement('select');inheritIdeas.multiple=true;inheritIdeas.size=5;inheritIdeas.style.display='block';inheritIdeas.style.width='100%';ideaLabel.append(inheritIdeas);creationForm.append(ideaLabel);
+ const inheritIdeas=document.createElement('select');inheritIdeas.multiple=true;inheritIdeas.size=5;inheritIdeas.style.display='block';inheritIdeas.style.width='100%';ideaLabel.append(inheritIdeas);creationForm.append(ideaLabel);referenceSearch(inheritIdeas,options.label);
  const characterLabel=document.createElement('label');characterLabel.style.display='block';characterLabel.textContent=options.label('Clone selected recruited characters');
- const cloneCharacters=document.createElement('select');cloneCharacters.multiple=true;cloneCharacters.size=6;cloneCharacters.style.display='block';cloneCharacters.style.width='100%';characterLabel.append(cloneCharacters);creationForm.append(characterLabel);
+ const cloneCharacters=document.createElement('select');cloneCharacters.multiple=true;cloneCharacters.size=6;cloneCharacters.style.display='block';cloneCharacters.style.width='100%';characterLabel.append(cloneCharacters);creationForm.append(characterLabel);referenceSearch(cloneCharacters,options.label);
  const characterWarning=document.createElement('p');characterWarning.textContent=options.label('Only simple leader and commander definitions can be cloned. New IDs are generated; existing name, portrait, trait and ideology references remain shared. Advisors, custom roles and scripted effects are rejected.');creationForm.append(characterWarning);
  function populateCloneCharacters(ids:readonly string[],selected:readonly string[]){cloneCharacters.replaceChildren();for(const key of [...new Set([...ids,...selected])]){if(!/^[A-Za-z0-9_]{1,117}$/.test(key))continue;const o=document.createElement('option');o.value=key;o.textContent=key;o.selected=selected.includes(key);cloneCharacters.append(o);}}
  const landOobLabel=document.createElement('label');landOobLabel.style.display='block';landOobLabel.textContent=options.label('Clone land OOB file');
- const cloneOob=document.createElement('select');cloneOob.style.display='block';cloneOob.style.width='100%';landOobLabel.append(cloneOob);creationForm.append(landOobLabel);
+ const cloneOob=document.createElement('select');cloneOob.style.display='block';cloneOob.style.width='100%';landOobLabel.append(cloneOob);creationForm.append(landOobLabel);referenceSearch(cloneOob,options.label);
  const deployOob=creationInput('Relocate all supported land divisions','checkbox');deployOob.required=false;
  const deployProvince=creationInput('Destination land province ID','number');deployProvince.required=false;deployProvince.min='1';deployProvince.max='2147483647';deployProvince.step='1';
  const oobWarning=document.createElement('p');oobWarning.textContent=options.label('Choose a template-tagged source file explicitly. Templates-only mode omits deployment. Relocation requires a land province in the new territory; division names are regenerated and source naming groups removed. Unsupported equipment, naval, air and scripted content cannot be relocated.');creationForm.append(oobWarning);
@@ -130,7 +131,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  function syncOob(){deployOob.disabled=!cloneOob.value;deployProvince.disabled=!cloneOob.value||!deployOob.checked;deployProvince.required=!deployProvince.disabled;}
  cloneOob.addEventListener('change',syncOob);deployOob.addEventListener('change',syncOob);
  const flagLabel=document.createElement('label');flagLabel.style.display='block';flagLabel.textContent=options.label('Template flag variant');
- const inheritFlag=document.createElement('select');flagLabel.append(inheritFlag);creationForm.append(flagLabel);
+ const inheritFlag=document.createElement('select');flagLabel.append(inheritFlag);creationForm.append(flagLabel);referenceSearch(inheritFlag,options.label);
  const loadCloneAssets=document.createElement('button');loadCloneAssets.type='button';loadCloneAssets.textContent=options.label('Load template ideas, characters and flags');creationForm.append(loadCloneAssets);
  const cloneAssetNote=document.createElement('p');cloneAssetNote.setAttribute('role','status');creationForm.append(cloneAssetNote);
  let cloneAssetRequest=0;
@@ -161,7 +162,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    if(popularity){try{validateCreationPolitics({ideology:newIdeology.value,popularity} as CountryCreate);newPopularity.value=popularity;}catch{}}
    if(last){const lastElection=last.replace(/^"|"$/g,'');try{validateCreationPolitics({ideology:newIdeology.value,lastElection} as CountryCreate);newLastElection.value=lastElection;}catch{}}
    inheritReport.textContent=options.label('Copied fields')+': '+(r.copied.join(', ')||'—')+' · '+options.label('Skipped fields')+': '+(r.skipped.join(', ')||'—');
-  }catch(err){inheritReport.textContent=String(err);}
+  }catch(err){showStudioError(inheritReport,err);}
  });
  const creationWarning=document.createElement('p');creationWarning.textContent=options.label('Up to 100 new countries per session. An existing declared capital is required. Multiple drafts may add cores and claims to the same state. Only one ownership transfer is allowed per state; another declared capital cannot be transferred. Up to 100 states per list. Starting land OOB cloning requires territory. Placeholder flags and English names are generated.');
  const createButton=document.createElement('button');createButton.type='submit';createButton.textContent=options.label('Create country');const removeDraftButton=document.createElement('button');removeDraftButton.type='button';removeDraftButton.textContent=options.label('Remove new country draft');removeDraftButton.hidden=true;creationForm.append(creationWarning,createButton,removeDraftButton,creationNote);creation.append(creationLegend,creationForm);
@@ -181,7 +182,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
     select.value=value&&values.has(value)?value:'';select.disabled=false;
    }
    blankNote.textContent=options.label('Observed identifiers only; asset compatibility requires game validation.');
-  }catch(err){if(request===cloneAssetRequest&&blankCreation)blankNote.textContent=String(err);}
+  }catch(err){if(request===cloneAssetRequest&&blankCreation)showStudioError(blankNote,err);}
  }
  blankButton.addEventListener('click',()=>{
   if(!catalogComplete||!options.canCreate()||creationBusy)return;
@@ -196,7 +197,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(!editingCreation||creationBusy||!draft||!tag||draft.tag!==tag||!options.canReconfigure())return;
   if(!window.confirm(options.label('Remove this new country draft and restore its original territory? Other edits are kept. Undo can restore the country.')+'\n'+tag+' · '+draft.name))return;
   try{options.removeCountryDraft(tag);entries=entries.filter(e=>e.tag!==tag);render();status.textContent=entries.length+' '+options.label('country records')+' · '+options.label('New country draft removed');}
-  catch(err){creationNote.textContent=String(err);}
+  catch(err){showStudioError(creationNote,err);}
  });
  creationForm.addEventListener('submit',async ev=>{ev.preventDefault();if((!creationTemplate&&!blankCreation)||creationBusy||!catalogComplete||!(editingCreation?options.canReconfigure():options.canCreate()))return;
   try{
@@ -226,7 +227,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    if(existing&&created&&existing.tag!==created.tag)entries=entries.filter(e=>e.tag!==existing.tag);
    if(dialog.open&&created&&!entries.some(e=>e.tag===created.tag)){entries.push(created);entries.sort((a,b)=>a.tag.localeCompare(b.tag));search.value='';render();list.value=String(entries.indexOf(created));status.textContent=entries.length+' '+options.label('country records')+' · '+options.label('Country created in session');void show();}
    else if(dialog.open){creationNote.textContent=options.label('Country updated in session');render();if(created){const index=entries.findIndex(e=>e.tag===created.tag);if(index>=0){list.value=String(index);void show();}}}
-  }catch(err){creationNote.textContent=String(err);}finally{creationBusy=false;loadCloneAssets.disabled=blankCreation;createButton.disabled=editingCreation?!options.canReconfigure():!options.canCreate();}
+  }catch(err){showStudioError(creationNote,err);}finally{creationBusy=false;loadCloneAssets.disabled=blankCreation;createButton.disabled=editingCreation?!options.canReconfigure():!options.canCreate();}
  });
  const dependencies=document.createElement('fieldset');dependencies.hidden=true;
  const dependencyLegend=document.createElement('legend');dependencyLegend.textContent=options.label('Country reference audit');
@@ -279,7 +280,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  dependencyScan.addEventListener('click',async()=>{
   if(!dependencyTag||dependencyBusy)return;const tag=dependencyTag,id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();dependencyReport=undefined;dependencyResults.textContent='';dependencyNote.textContent=options.label('Scanning local source files…');
   try{const report=await options.scanDependencies(tag);if(id!==dependencyRequest||!dialog.open||report.tag!==tag)return;dependencyReport=report;renderDependencies();}
-  catch(err){if(id===dependencyRequest)dependencyNote.textContent=String(err);}
+  catch(err){if(id===dependencyRequest)showStudioError(dependencyNote,err);}
   finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
  });
  renameButton.addEventListener('click',async()=>{
@@ -295,7 +296,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    const p=renamePreflight(a,z);
    renameResult.textContent=[source+' → '+target,options.label('Read-only impact estimate; no existing country files are changed.'),options.label('Source candidates')+': '+p.sourceHits,options.label('Target collision candidates')+': '+p.targetHits,options.label('Retained source files')+': '+p.files.length,...(p.incomplete?[options.label('Incomplete audit; review scan issues and limits.')]:[]),...(p.collisionCandidates?[options.label('Target references require manual resolution.')]:[]),...p.files.slice(0,250).map(([path,n])=>path+' · '+n),...(p.files.length>250?[options.label('Only first 250 paths shown')]:[])].join('\n');
    dependencyReport=a;renderDependencies();
-  }catch(err){if(id===dependencyRequest)renameResult.textContent=String(err);}
+  }catch(err){if(id===dependencyRequest)showStudioError(renameResult,err);}
   finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
  });
  nativeRenameButton.addEventListener('click',async()=>{
@@ -305,7 +306,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
    if(plan.source!==old||plan.target!==target)throw Error('Mismatched native rename plan');
    nativeRenamePlan=plan;renderReview(plan);
    renameResult.textContent=[old+' → '+target,options.label('Package files')+': '+plan.file_count,options.label('Complete country history files')+': '+plan.history_files,options.label('Unresolved blockers')+': '+plan.blocker_count,...plan.blockers,'',options.label('Changed or renamed files'),...plan.files].join('\n');
-  }catch(err){if(id===dependencyRequest)renameResult.textContent=String(err);}
+  }catch(err){if(id===dependencyRequest)showStudioError(renameResult,err);}
   finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
  });
  nativeRenameExport.addEventListener('click',async()=>{
@@ -314,7 +315,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   if(!window.confirm(options.label('Export a separate country rename mod? Original files and current atlas stay unchanged.')+'\n'+old+' → '+target))return;
   const id=++dependencyRequest;dependencyBusy=true;dependencyScan.disabled=true;renameButton.disabled=true;syncNativeRename();
   try{const path=await options.exportRename(old,target,p.digest,[...retainedIds]);if(id===dependencyRequest&&dialog.open){renameResult.textContent=options.label('Rename package exported')+': '+path;nativeRenamePlan=undefined;}}
-  catch(err){if(id===dependencyRequest){nativeRenamePlan=undefined;renameResult.textContent=String(err);}}
+  catch(err){if(id===dependencyRequest){nativeRenamePlan=undefined;showStudioError(renameResult,err);}}
   finally{dependencyBusy=false;dependencyScan.disabled=false;renameButton.disabled=false;syncNativeRename();}
  });
  dependencies.append(dependencyLegend,dependencyWarning,dependencyScan,dependencyFilter,dependencyQuery,dependencyNote,dependencyResults,renameLabel,renameButton,nativeRenameWarning,nativeRenameButton,nativeRenameExport,renameResult,reviewBox);
@@ -421,7 +422,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  function renderRefs(){refList.replaceChildren();const q=refSearch.value.trim().toLowerCase();if(loadedRefs){const ordered=[...loadedRefs].filter(([key,group])=>!q||(key+' '+group).toLowerCase().includes(q)).sort(([a],[b])=>Number(currentRefs.has(b))-Number(currentRefs.has(a))||a.localeCompare(b));for(const [key,group] of ordered){const o=document.createElement('option');o.value=key;o.textContent=(currentRefs.has(key)?'✓ ':'')+key+' · '+group;refList.append(o);}}
   refButtons();}
  function resetRefs(){refKind.disabled=false;refRequest++;refTarget=undefined;loadedRefs=undefined;currentRefs.clear();refsForm.hidden=true;refSearch.value='';refList.replaceChildren();loadRefs.disabled=false;refNote.textContent='';refButtons();}
- function useRefs(catalog:Map<string,string>){if(!refTarget)return;try{if(options.createdCountryInput(refTarget.entry.tag)){const independent=referenceCatalog([options.draftCharacterSource()],'recruit_character');catalog=new Map([...catalog].filter(([id])=>independent.has(id)));}currentRefs=new Set(initialReferences(refTarget.raw,refKind.value as RefKind));loadedRefs=catalog;refNote.textContent=currentRefs.size+' '+options.label('direct references')+' · '+catalog.size+' '+options.label('known definitions')+(isOob(refKind.value as RefKind)?' · '+[...currentRefs].join(', '):'');renderRefs();}catch(err){loadedRefs=undefined;currentRefs.clear();renderRefs();refNote.textContent=String(err);}}
+ function useRefs(catalog:Map<string,string>){if(!refTarget)return;try{if(options.createdCountryInput(refTarget.entry.tag)){const independent=referenceCatalog([options.draftCharacterSource()],'recruit_character');catalog=new Map([...catalog].filter(([id])=>independent.has(id)));}currentRefs=new Set(initialReferences(refTarget.raw,refKind.value as RefKind));loadedRefs=catalog;refNote.textContent=currentRefs.size+' '+options.label('direct references')+' · '+catalog.size+' '+options.label('known definitions')+(isOob(refKind.value as RefKind)?' · '+[...currentRefs].join(', '):'');renderRefs();}catch(err){loadedRefs=undefined;currentRefs.clear();renderRefs();showStudioError(refNote,err);}}
  refKind.addEventListener('change',()=>{refRequest++;loadedRefs=undefined;currentRefs.clear();loadRefs.disabled=false;refNote.textContent='';renderRefs();const cached=refCatalogs.get(refKind.value as RefKind);if(cached)useRefs(cached);});
  refSearch.addEventListener('input',renderRefs);refList.addEventListener('change',refButtons);
  loadRefs.addEventListener('click',async()=>{if(!refTarget||!options.editable())return;const id=++refRequest,kind=refKind.value as RefKind,folder=kind==='set_technology'?'common/technologies/':kind==='recruit_character'?'common/characters/':'common/ideas/';
@@ -429,10 +430,10 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
   try{if(isOob(kind)){const catalog=oobCatalog(options.paths());if(!catalog.size)throw Error('No unique flat OOB filenames');refCatalogs.set(kind,catalog);useRefs(catalog);return;}const paths=options.paths().filter(p=>p.startsWith(folder)&&p.toLowerCase().endsWith('.txt'));if(!paths.length||paths.length>1000||paths.some(p=>p.slice(folder.length).includes('/'))||new Set(paths.map(p=>p.toLowerCase())).size!==paths.length)throw Error('Flat unique definition inventory required');
    const raws:string[]=[];for(let i=0;i<paths.length;i+=12){const batch=await Promise.all(paths.slice(i,i+12).map(p=>options.readOriginal(p)));if(id!==refRequest||!dialog.open)return;raws.push(...batch);}
    const catalog=referenceCatalog(kind==='recruit_character'?[...raws,options.draftCharacterSource()]:raws,kind);refCatalogs.set(kind,catalog);useRefs(catalog);
-  }catch(err){if(id===refRequest)refNote.textContent=String(err);}finally{if(id===refRequest)loadRefs.disabled=false;}
+  }catch(err){if(id===refRequest)showStudioError(refNote,err);}finally{if(id===refRequest)loadRefs.disabled=false;}
  });
  function applyRef(enabled:boolean){if(!refTarget||!loadedRefs||!options.editable()||!catalogComplete)return;const key=refList.value;if(!loadedRefs.has(key)||currentRefs.has(key)===enabled||isOob(refKind.value as RefKind)&&!enabled)return;
-  try{options.applyReference(refTarget.entry,refTarget.raw,{kind:refKind.value as RefKind,key,enabled},loadedRefs);void show();}catch(err){refNote.textContent=String(err);}
+  try{options.applyReference(refTarget.entry,refTarget.raw,{kind:refKind.value as RefKind,key,enabled},loadedRefs);void show();}catch(err){showStudioError(refNote,err);}
  }
  refAdd.addEventListener('click',()=>applyRef(true));refRemove.addEventListener('click',()=>applyRef(false));
  function resetEdit(){resetDependencies();resetCreation();resetRefs();resetPolitics();territory.reset();flags.reset();resetCulture();resetNames();edit.hidden=true;selected=undefined;message.textContent='';colorForm.hidden=true;selectedColor=undefined;colorMessage.textContent='';}

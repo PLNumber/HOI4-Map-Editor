@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchesStudioSearch,studioOptionVisibility} from '../src/studio-search-model.ts';
+import {matchesStudioSearch,studioOptionVisibility,referencePage} from '../src/studio-search-model.ts';
 test('case insensitive multi-term search and Korean names',()=>{assert.ok(matchesStudioSearch('ger 독일','GER','독일'));assert.ok(!matchesStudioSearch('ger 프랑스','GER','독일'));assert.ok(matchesStudioSearch('  ','X'));});
 test('filter preserves selected entries and empty creation option',()=>{const rows=[{value:'',label:'Create',selected:false},{value:'AAA',label:'Alpha',selected:true},{value:'BBB',label:'Beta',selected:false},{value:'CCC',label:'Gamma',selected:false}];assert.deepEqual(studioOptionVisibility('beta',rows),[true,true,true,false]);assert.deepEqual(studioOptionVisibility('',rows),[true,true,true,true]);});
+
+test('reference results paginate without changing original option identity or selection',()=>{const rows=Array.from({length:253},(_,n)=>({value:'ID_'+n,label:'Trait '+n,selected:n===252}));let page=referencePage('',rows,99);assert.equal(page.page,2);assert.equal(page.rows.length,53);assert.equal(page.rows.at(-1).index,252);assert.equal(page.rows.at(-1).selected,true);page=referencePage('Trait 12',rows,99);assert.equal(page.page,0);assert.equal(page.total,11);assert.ok(page.rows.every(r=>r.label.includes('12')));assert.equal(referencePage('missing',rows,0).total,0);assert.ok(rows[252].selected);});

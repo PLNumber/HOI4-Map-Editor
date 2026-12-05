@@ -1,3 +1,4 @@
+import {referenceSearch} from './studio-components.ts';
 import {visibilityField} from './character-visibility-browser.ts';
 import type {ScientistCatalog,ScientistDraft} from './character-scientist.ts';
 export function scientistFields(label:(s:string)=>string){
@@ -6,7 +7,7 @@ export function scientistFields(label:(s:string)=>string){
  const body=document.createElement('div');root.append(body);
  const note=document.createElement('p');note.textContent=label('Blank skill uses the game default. Trait specialization restrictions are not simulated.');body.append(note);
  const skills=document.createElement('div');body.append(skills);
- const traits=document.createElement('select');traits.multiple=true;traits.size=6;traits.style.width='100%';const tr=document.createElement('label');tr.textContent=label('Scientist traits');tr.append(traits);body.append(tr);
+ const traits=document.createElement('select');traits.multiple=true;traits.size=6;traits.style.width='100%';const tr=document.createElement('label');tr.textContent=label('Scientist traits');tr.append(traits);body.append(tr);referenceSearch(traits,label);
  const visibility=visibilityField(label,true);body.append(visibility.root);const fields=new Map<string,HTMLInputElement>();let catalog:ScientistCatalog|undefined;
  function sync(){body.hidden=!toggle.checked;}
  toggle.addEventListener('change',sync);

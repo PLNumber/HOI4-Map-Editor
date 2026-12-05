@@ -179,3 +179,13 @@ button.v-primary:disabled{cursor:default}
 .studio-editor-detail form label input:not([type=checkbox],[type=radio],[type=file]),.studio-editor-detail form label select{min-width:0;max-width:100%}.studio-editor-detail form label:has(textarea,select[multiple],.studio-reference-search){display:block}.studio-editor-detail form fieldset>legend{color:#bacbd8;font-size:12px;padding:0 5px}
 @media(max-width:1000px){.studio-editor-grid{grid-template-columns:minmax(145px,195px) minmax(0,1fr);gap:12px}.studio-editor-list{padding:8px}}
 @media(max-width:700px){.studio-editor-grid{grid-template-columns:1fr}.studio-editor-list{position:static}.studio-editor-list select[size]{min-height:100px;max-height:150px}.studio-editor-detail form label:not(:has(input[type=checkbox],input[type=radio],input[type=file],textarea,select[multiple],.studio-reference-search)){grid-template-columns:1fr}}
+
+/* Searchable reference selection keeps the actual native values intact. */
+.studio-reference-multi{display:grid;gap:7px;min-width:0;margin:6px 0}.studio-reference-native{display:none!important}
+.studio-selected-refs{display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-height:140px;overflow:auto}
+.studio-ref-chip{font-size:11px;padding:4px 7px;max-width:100%;overflow-wrap:anywhere;text-align:left;border-color:#55738a;background:#2d4252}
+.studio-reference-results{display:flex;flex-direction:column;max-height:230px;overflow:auto;background:#17232d;border:1px solid #435562;border-radius:4px;padding:4px}
+.studio-reference-option{display:flex;align-items:center;gap:8px;padding:6px;font-size:12px;overflow-wrap:anywhere;cursor:pointer;border-radius:3px}.studio-reference-option:hover{background:#2c414f}.studio-reference-option input{margin:0;flex:none;accent-color:#8bb9dd}
+.studio-reference-search[hidden]{display:none!important}.studio-reference-multi small{color:#aabac7;font-size:11px}
+[data-studio-error="true"],.studio-validation-error{color:#ffc1b9!important;background:#422c30;border:1px solid #815459;border-radius:4px;padding:9px;overflow-wrap:anywhere}
+.studio-validation-error{font-size:12px;margin:4px 0}[data-studio-invalid="true"]{outline:2px solid #db8d83!important;outline-offset:1px}

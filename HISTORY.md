@@ -527,3 +527,6 @@
 
 ## UI-2a — shared editor layouts and reference filtering
 - Added common entity list/property layout, search and action row components; migrated countries, ideologies, characters and both trait editors. Split unit traits into identity/scope, skills/factors, modifiers, unlock, growth and icon tabs; country traits and advisor categories into functional tabs. Added search for selected reference controls without dropping selected values and pure search tests. Fixed inactive catalog preparation while keeping mutation guard active-only. UI-1b frontend tests/build passed; current CI and GUI not yet verified.
+
+## UI-2b — reference selection and validation feedback
+- Added checkbox-style multi-reference picker, selected chips and paginated search backed by the original native selection; extended to character roles, scientist traits, country inheritance and existing reference controls. Single reference search retains the native selector. Native validation reveals the first invalid tab/field; character read-stage failures reveal the owning section and model errors receive a visible alert. Search model tests extended. UI-2a frontend/native/Windows package CI passed; latest UI-2b CI and GUI not verified. Engine validation and arbitrary script condition authoring remain unchanged.

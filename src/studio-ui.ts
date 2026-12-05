@@ -1,3 +1,4 @@
+import {installStudioValidation} from './studio-components.ts';
 import {WorkspaceTabs} from './studio-workspace-model.ts';
 // UI-only composition: preserve existing DOM controls and their event handlers.
 type Label=(key:string)=>string;
@@ -18,7 +19,7 @@ export function editorTabs(parent:HTMLElement,label:Label,tabs:Tab[],initial=tab
  function select(key:string){if(!entries.some(e=>e.t.key===key))return;for(const e of entries){const active=e.t.key===key;e.button.setAttribute('aria-selected',String(active));e.button.tabIndex=active?0:-1;e.panel.hidden=!active;}update();}
  for(const [n,e] of entries.entries()){e.button.addEventListener('click',()=>select(e.t.key));e.button.addEventListener('keydown',ev=>{let pos=n;if(ev.key==='ArrowLeft')pos=(n+entries.length-1)%entries.length;else if(ev.key==='ArrowRight')pos=(n+1)%entries.length;else if(ev.key==='Home')pos=0;else if(ev.key==='End')pos=entries.length-1;else return;ev.preventDefault();select(entries[pos].t.key);entries[pos].button.focus();});}
  // A required field may be in an inactive tab; reveal it before native validation focuses it.
- root.addEventListener('invalid',ev=>{const target=ev.target;if(target instanceof HTMLElement){const entry=entries.find(e=>e.panel.contains(target));if(entry)select(entry.t.key);}},true);
+ let revealing=false;root.addEventListener('invalid',ev=>{if(revealing)return;const target=ev.target;if(target instanceof HTMLElement){const entry=entries.find(e=>e.panel.contains(target));if(entry){revealing=true;select(entry.t.key);queueMicrotask(()=>{revealing=false;});}}},true);
  const observer=new MutationObserver(update);for(const e of entries)for(const n of e.t.nodes)observer.observe(n,{attributes:true,attributeFilter:['hidden']});
  root.append(bar,panels);parent.append(root);select(initial);
  return {root,select,update};
@@ -66,7 +67,7 @@ export function mountStudioShell(label:Label){
  function finishClose(id:string){const e=dialogs.get(id)!;const reload=e.reloading;e.reloading=false;model.close(id);draw();if(reload)e.button.click();}
  function closeTab(id:string,reload=false){const e=dialogs.get(id);if(!e||busy)return;if(!window.confirm(label(reload?'Reload workspace? Unapplied form changes will be discarded.':'Close workspace? Unapplied form changes will be discarded.')))return;e.reloading=reload;if(e.dialog.open)e.dialog.close();else finishClose(id);}
  map.addEventListener('click',()=>activate('map'));mapTab.addEventListener('click',()=>activate('map'));
- for(const button of side.querySelectorAll<HTMLButtonElement>('[data-studio-domain]')){const id=button.dataset.studioDomain!;const dialog=document.querySelector<HTMLDialogElement>('dialog[data-studio-domain="'+id+'"]');if(!dialog)continue;studioDialog(dialog);dialog.classList.add('studio-docked');
+ for(const button of side.querySelectorAll<HTMLButtonElement>('[data-studio-domain]')){const id=button.dataset.studioDomain!;const dialog=document.querySelector<HTMLDialogElement>('dialog[data-studio-domain="'+id+'"]');if(!dialog)continue;studioDialog(dialog);dialog.classList.add('studio-docked');installStudioValidation(dialog,label);
   const page=document.createElement('section');page.className='studio-work-page';page.id='studio-page-'+id;page.setAttribute('role','tabpanel');
   const gate=document.createElement('div');gate.className='studio-stale-gate';const notice=document.createElement('p');caption(notice,'Other changes affected this workspace. Reload before editing.');const reload=document.createElement('button');reload.type='button';caption(reload,'Reload workspace');gate.append(notice,reload);
   const group=document.createElement('div');group.className='studio-work-tabgroup';const tab=document.createElement('button');tab.type='button';tab.className='studio-work-tab';tab.id='studio-work-'+id;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',page.id);page.setAttribute('aria-labelledby',tab.id);caption(tab,domainLabels[id]);const close=document.createElement('button');close.type='button';close.className='studio-work-close';close.textContent='×';close.setAttribute('aria-label',label('Close')+' '+label(domainLabels[id]));group.append(tab,close);tabs.append(group);page.append(gate,dialog);pages.append(page);
