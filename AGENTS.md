@@ -185,3 +185,5 @@
 - UI-6b: condition/effect builders are adapters to the existing bounded text grammar, not general Clausewitz authoring. Keep validators and owner scope unchanged; preview never stages or executes script. All six portrait payloads remain independent when filtering by category; original replacement restricts to its exact slot.
 
 - UI-7: original trait catalogs remain read-only; do not infer missing country-trait metadata or claim a full dependency graph. Parent/slot helpers append to the existing bounded grammar; native validators remain authoritative. Advisor source catalog is distinct from the one supported session category draft.
+
+- UI-8a: distinguish compile/model checks, Chromium fixture smoke, Windows WebView2 GUI and in-game acceptance. Static domain labels are captured before source data loads; translate UI chrome only, keep native identifiers unchanged. Filter-only changes must not discard trait edits. Nested validation reveals the first invalid field, not later invalid panels. Do not declare full acceptance without manual checklist evidence.

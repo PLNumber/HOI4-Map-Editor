@@ -24,6 +24,14 @@ jobs:
       - name: Full frontend build
         if: success() || failure()
         run: npm run build
+      - name: Install isolated browser smoke dependency
+        run: npm install --no-save --package-lock=false playwright@1.58.2
+      - name: Install Chromium
+        run: npm exec -- playwright install chromium
+      - name: Studio browser smoke
+        run: node tests/ui-smoke-runner.mjs
+      - name: Verify lock unchanged
+        run: git diff --exit-code -- package-lock.json
   native:
     runs-on: windows-latest
     timeout-minutes: 30

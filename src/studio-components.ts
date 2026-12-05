@@ -52,18 +52,24 @@ export function referenceSearch(select:HTMLSelectElement,label:Label){
  new MutationObserver(()=>update()).observe(select,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','selected','hidden']});
  root.append(input,selected,count,results,paging,select);mark.replaceWith(root);update();return {root,reset:()=>{input.value='';page=0;update();},update:()=>update()};
 }
+const errorObservers=new WeakMap<HTMLElement,MutationObserver>();
 export function showStudioError(target:HTMLElement,error:unknown){
+ errorObservers.get(target)?.disconnect();
  target.textContent=String(error);target.dataset.studioError='true';target.setAttribute('role','alert');
- const message=target.textContent;const observer=new MutationObserver(()=>{if(target.textContent!==message){delete target.dataset.studioError;target.setAttribute('role','status');observer.disconnect();}});observer.observe(target,{childList:true,characterData:true,subtree:true});
+ const message=target.textContent;const observer=new MutationObserver(()=>{if(target.textContent!==message){delete target.dataset.studioError;target.setAttribute('role','status');observer.disconnect();errorObservers.delete(target);}});errorObservers.set(target,observer);observer.observe(target,{childList:true,characterData:true,subtree:true});
 }
 // Native constraint validation reports every invalid control synchronously. Show the first one.
+const validationRoots=new WeakSet<HTMLElement>();
+const firstInvalidEvents=new WeakMap<HTMLFormElement,Event>();
+export function isFirstStudioInvalid(event:Event){const target=event.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement)||!target.form)return false;const form=target.form;const prior=firstInvalidEvents.get(form);if(prior)return prior===event;firstInvalidEvents.set(form,event);queueMicrotask(()=>{if(firstInvalidEvents.get(form)===event)firstInvalidEvents.delete(form);});return true;}
 export function installStudioValidation(root:HTMLElement,label:Label){
+ if(validationRoots.has(root))return;validationRoots.add(root);
  let first:HTMLElement|undefined;let message:HTMLElement|undefined;
- root.addEventListener('invalid',event=>{const field=event.target;if(!(field instanceof HTMLInputElement||field instanceof HTMLSelectElement||field instanceof HTMLTextAreaElement)||!field.form)return;event.preventDefault();if(first)return;first=field;
+ root.addEventListener('invalid',event=>{const field=event.target;if(!(field instanceof HTMLInputElement||field instanceof HTMLSelectElement||field instanceof HTMLTextAreaElement)||!field.form)return;event.preventDefault();if(first||!isFirstStudioInvalid(event))return;root.querySelectorAll('[data-studio-invalid]').forEach(n=>n.removeAttribute('data-studio-invalid'));first=field;
   const name=field.getAttribute('aria-label')||field.labels?.[0]?.textContent?.trim()||field.name||(field instanceof HTMLSelectElement?'':field.placeholder)||label('Required field');
   message?.remove();message=document.createElement('p');message.className='studio-validation-error';message.setAttribute('role','alert');message.textContent=name+': '+field.validationMessage;field.form.prepend(message);field.setAttribute('data-studio-invalid','true');
   queueMicrotask(()=>{field.focus();field.scrollIntoView({block:'nearest'});first=undefined;});
  },true);
- const clear=(event:Event)=>{const field=event.target;if(field instanceof HTMLElement){field.removeAttribute('data-studio-invalid');}message?.remove();message=undefined;};
+ const clear=(event:Event)=>{const field=event.target;if(event.type==='submit'){root.querySelectorAll('[data-studio-invalid]').forEach(n=>n.removeAttribute('data-studio-invalid'));}else if(field instanceof HTMLInputElement||field instanceof HTMLSelectElement||field instanceof HTMLTextAreaElement){if(!field.hasAttribute('data-studio-invalid')||!field.validity.valid)return;field.removeAttribute('data-studio-invalid');}else return;message?.remove();message=undefined;};
  root.addEventListener('input',clear);root.addEventListener('change',clear);root.addEventListener('submit',clear,true);
 }

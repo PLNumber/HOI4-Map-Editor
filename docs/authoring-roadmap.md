@@ -333,3 +333,6 @@ Bounded condition/effect builders, focus selector, script previews and category-
 
 ## UI-7 — trait and advisor presentation
 Source/draft browsing, parent references and advisor slot/capacity tools. Next UI-8 audit consistency, localisation, CI and actual GUI acceptance. Original traits remain read-only; advisor category draft limit unchanged.
+
+## UI-8a — audit and acceptance gate
+Corrected build regression, shared validation, language chrome, trait filtering and close behavior. Added browser smoke and manual GUI checklist. UI-8b: inspect new CI, repair any failures and execute/review actual Windows GUI acceptance before returning to I10-7. No claim of completed real-game validation.

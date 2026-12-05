@@ -554,3 +554,6 @@
 
 ## UI-7 — trait and advisor workspace organization
 - Original/draft trait catalog filters, read-only source metadata, draft-reference summary, parent group insertion, confirmed draft deletion, searchable advisor source slot catalog and bounded slot insertion. Existing native validation and export unchanged. UI-6b frontend passed; other checks pending at inspection. Actual WebView2 acceptance pending.
+
+## UI-8a — UI audit and browser smoke gate
+- Fixed UI-7 unused type import (TS6196). Corrected trait filtering reset, shared first-invalid nested tab reveal, validation/error cleanup and docked close confirmation. Captured domain static labels before source load for language switching; added missing Korean strings and layout polish. Added isolated Chromium fixture smoke to frontend CI and manual acceptance checklist. UI-7 frontend failed on unused import; latest CI and real Windows/game checks pending.
