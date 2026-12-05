@@ -865,7 +865,7 @@ fn military_trait_refs(d:&MilitaryDraft)->(&'static str,&[String]){
 struct AdvisorDraft{slot:String,ledger:Option<String>,cost:Option<u32>,can_be_fired:Option<bool>,traits:Vec<String>,#[serde(default)] rules:Option<AdvisorRules>}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct AdvisorRules{allowed:Option<bool>,visible:Vec<String>,available:Vec<String>,ai_factor:Option<String>}
+struct AdvisorRules{allowed:Option<bool>,visible:Vec<String>,available:Vec<String>,ai_factor:Option<String>,#[serde(default)] on_add:Option<Vec<String>>,#[serde(default)] on_remove:Option<Vec<String>>}
 fn advisor_rule_line(raw:&str)->Result<String,String>{
  let(key,value)=raw.split_once(' ').ok_or("Invalid advisor condition")?;
  if key=="always"&&matches!(value,"yes"|"no"){return Ok(format!("always = {value}"));}
@@ -877,6 +877,20 @@ fn advisor_rule_line(raw:&str)->Result<String,String>{
   _=>Err("Unsupported advisor condition".into())
  }
 }
+fn advisor_rule_group(row:&str)->Result<String,String>{
+ if row.len()>4096{return Err("Advisor condition exceeds limit".into());}
+ if let Some(raw)=row.strip_prefix("any: "){let items:Vec<_>=raw.split(" | ").collect();let mut seen=HashSet::new();if items.len()<2||items.len()>8||items.iter().any(|s|!seen.insert(*s)){return Err("Invalid or duplicate OR condition".into());}let values=items.into_iter().map(advisor_rule_line).collect::<Result<Vec<_>,_>>()?;return Ok(format!("OR = {{ {} }}",values.join(" ")));}
+ advisor_rule_line(row)
+}
+fn advisor_effect_line(row:&str)->Result<String,String>{
+ let(key,value)=row.split_once(' ').ok_or("Invalid advisor effect")?;
+ if !scientist_id(value){return Err("Invalid advisor flag symbol".into());}
+ match key{
+  "set_character_flag"|"clr_character_flag"|"set_global_flag"|"clr_global_flag"=>Ok(format!("{key} = {value}")),
+  "set_country_flag"|"clr_country_flag"=>Ok(format!("owner = {{ {key} = {value} }}")),
+  _=>Err("Unsupported advisor effect".into())
+ }
+}
 fn valid_advisor_ai_factor(s:&str)->bool{
  let mut parts=s.split('.');let whole=parts.next().unwrap_or("");if whole.is_empty()||whole.len()>4||!whole.bytes().all(|b|b.is_ascii_digit())||whole.len()>1&&whole.starts_with('0'){return false;}
  if let Some(frac)=parts.next(){if frac.is_empty()||frac.len()>3||!frac.bytes().all(|b|b.is_ascii_digit()){return false;}}parts.next().is_none()
@@ -886,9 +900,10 @@ fn advisor_rules_text(d:Option<&AdvisorRules>)->Result<String,String>{
  if let Some(allowed)=d.allowed{out.push_str(&format!("   allowed = {{ always = {} }}\n",if allowed{"yes"}else{"no"}));}
  for(key,rows)in [("visible",&d.visible),("available",&d.available)]{
   if rows.is_empty(){continue;}let mut seen=HashSet::new();if rows.len()>24||rows.iter().any(|row|!seen.insert(row)){return Err("Invalid or duplicate advisor conditions".into());}
-  out.push_str(&format!("   {key} = {{\n"));for row in rows{out.push_str(&format!("    {}\n",advisor_rule_line(row)?));}out.push_str("   }\n");
+  out.push_str(&format!("   {key} = {{\n"));for row in rows{out.push_str(&format!("    {}\n",advisor_rule_group(row)?));}out.push_str("   }\n");
  }
  if let Some(factor)=&d.ai_factor{if !valid_advisor_ai_factor(factor){return Err("Invalid advisor AI factor".into());}out.push_str(&format!("   ai_will_do = {{ factor = {factor} }}\n"));}
+ for(key,rows)in [("on_add",d.on_add.as_deref().unwrap_or(&[])),("on_remove",d.on_remove.as_deref().unwrap_or(&[]))]{if rows.len()>24{return Err("Too many advisor effects".into());}if rows.is_empty(){continue;}out.push_str(&format!("   {key} = {{\n"));for row in rows{out.push_str(&format!("    {}\n",advisor_effect_line(row)?));}out.push_str("   }\n");}
  Ok(out)
 }
 
@@ -2593,8 +2608,13 @@ mod tests{
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
   let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into()),traits:vec![]},CountryLeaderDraft{ideology:"socialist".into(),expire:None,traits:vec![]}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None,traits:vec![]}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None,traits:vec![]},CountryLeaderDraft{ideology:"conservative".into(),expire:None,traits:vec![]}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
  }
+ #[test]fn advisor_effect_scope_and_or_group(){
+  let mut r=AdvisorRules{allowed:None,visible:vec!["any: has_country_flag unlock | not_global_flag blocked".into()],available:vec![],ai_factor:None,on_add:Some(vec!["set_country_flag hired".into(),"set_character_flag hired".into()]),on_remove:Some(vec!["clr_country_flag hired".into()])};
+  let raw=advisor_rules_text(Some(&r)).unwrap();assert!(raw.contains("OR = { has_country_flag = unlock NOT = { has_global_flag = blocked } }"));assert!(raw.contains("owner = { set_country_flag = hired }"));assert!(raw.contains("    set_character_flag = hired"));assert!(raw.contains("owner = { clr_country_flag = hired }"));
+  r.on_add=Some(vec!["set_country_flag bad }".into()]);assert!(advisor_rules_text(Some(&r)).is_err());r.on_add=None;r.visible=vec!["any: always yes | always yes".into()];assert!(advisor_rules_text(Some(&r)).is_err());
+ }
  #[test]fn advisor_rules_serialize_and_reject_invalid(){
-  let mut r=AdvisorRules{allowed:Some(true),visible:vec!["has_country_flag editor_unlocked".into()],available:vec!["not_global_flag editor_blocked".into(),"always yes".into()],ai_factor:Some("1.500".into())};
+  let mut r=AdvisorRules{allowed:Some(true),visible:vec!["has_country_flag editor_unlocked".into()],available:vec!["not_global_flag editor_blocked".into(),"always yes".into()],ai_factor:Some("1.500".into()),on_add:None,on_remove:None};
   let raw=advisor_rules_text(Some(&r)).unwrap();assert!(raw.contains("allowed = { always = yes }"));assert!(raw.contains("NOT = { has_global_flag = editor_blocked }"));assert!(raw.contains("ai_will_do = { factor = 1.500 }"));
   r.visible.push("has_country_flag x }".into());assert!(advisor_rules_text(Some(&r)).is_err());r.visible.pop();r.ai_factor=Some("1e4".into());assert!(advisor_rules_text(Some(&r)).is_err());assert_eq!(advisor_rules_text(None).unwrap(),"");
  }

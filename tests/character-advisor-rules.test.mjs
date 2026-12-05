@@ -16,3 +16,12 @@ test('condition grammar rejects script injection, duplicates and unsupported fie
  for(const bad of [{...rules,visible:['has_country_flag x }']},{...rules,available:['always yes','always yes']},{...rules,aiFactor:'1e4'},{...rules,aiFactor:'-1'},{...rules,visible:['has_completed_focus FOO']},{...rules,unknown:true}])assert.throws(()=>validateAdvisorRules(bad));
  assert.equal(advisorRulesText(undefined),'');
 });
+
+test('OR groups and lifecycle effects preserve explicit scope and order',()=>{
+ const d={visible:['any: has_country_flag unlock | not_global_flag blocked'],available:['always yes'],onAdd:['set_country_flag hired','set_character_flag hired','set_global_flag hired'],onRemove:['clr_country_flag hired']};
+ const raw=advisorRulesText(d);assert.match(raw,/OR = \{ has_country_flag = unlock NOT = \{ has_global_flag = blocked \} \}/);
+ assert.match(raw,/on_add = \{\n    owner = \{ set_country_flag = hired \}\n    set_character_flag = hired\n    set_global_flag = hired/);
+ assert.match(raw,/on_remove = \{\n    owner = \{ clr_country_flag = hired \}/);
+ for(const bad of [{...d,visible:['any: always yes']},{...d,visible:['any: always yes | always yes']},{...d,onAdd:['set_country_flag bad }']},{...d,onRemove:['add_ideas X']}])assert.throws(()=>validateAdvisorRules(bad));
+ const role={slot:'political_advisor',traits:[],rules:d};const draft={id:'AAA_person',name:'Test Person',advisors:[role]};const rows=stageCharacterDraft([],[],draft.id,draft);assert.notEqual(rows[0].advisors[0].rules.onAdd,d.onAdd);
+});

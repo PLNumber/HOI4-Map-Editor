@@ -509,3 +509,6 @@
 
 ## I10-6k7a — independent advisor conditions and AI
 - Rechecked pinned vanilla GER/USA, Red Flood and Road to 56 GER condition examples. Added bounded advisor allowed (always yes/no), visible and available AND lists (always and positive/negative country/global flags), optional literal AI factor, UI, journal cloning, native serialization and TS/Rust tests. No engine evaluation, automatic flag definition, focus references, effects or existing role condition edits. Previous frontend passed; native/current CI pending.
+
+## I10-6k7b — advisor lifecycle effects and OR groups
+- Rechecked Character modding wiki and HOI4DOC effect scopes. Added bounded single-level OR groups among existing flag conditions, ordered on_add/on_remove flag effects with owner scope for country effects, UI, journal cloning, independent native serialization and synthetic TS/Rust tests. No focus references, arbitrary script, nested OR, or engine evaluation. Latest CI pending.

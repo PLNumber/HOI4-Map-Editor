@@ -288,3 +288,6 @@ Absent leader/advisor insertion, simple unique removal, original subtype/slot re
 
 ## I10-6k7a — advisor conditions
 Independent advisor allowed, visible, available and constant AI factor authoring with bounded flag conditions, journal and native validation. Next: structured trigger references and on_add/on_remove effects, other role visibility, original-role edits. Game validation pending.
+
+## I10-6k7b — advisor effects
+Independent advisor OR groups (2–8 leaves), ordered hire/dismiss flag effects, explicit owner scope for country effects. Next: other character role visibility and referenced trigger catalogs. No runtime/game verification.
