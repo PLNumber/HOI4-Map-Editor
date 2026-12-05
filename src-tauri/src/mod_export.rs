@@ -822,16 +822,16 @@ fn country_leader_text(roles:&[CountryLeaderDraft],types:&BTreeMap<String,String
 #[derive(Deserialize)]
 #[serde(tag="role",deny_unknown_fields)]
 enum MilitaryDraft{
- #[serde(rename="corps_commander")] Corps{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8,#[serde(default)] traits:Vec<String>},
- #[serde(rename="field_marshal")] Marshal{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8,#[serde(default)] traits:Vec<String>},
- #[serde(rename="navy_leader")] Navy{skill:u8,attack_skill:u8,defense_skill:u8,maneuvering_skill:u8,coordination_skill:u8,#[serde(default)] traits:Vec<String>},
+ #[serde(rename="corps_commander")] Corps{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8,#[serde(default)] traits:Vec<String>,#[serde(default)] visible:Option<Vec<String>>},
+ #[serde(rename="field_marshal")] Marshal{skill:u8,attack_skill:u8,defense_skill:u8,planning_skill:u8,logistics_skill:u8,#[serde(default)] traits:Vec<String>,#[serde(default)] visible:Option<Vec<String>>},
+ #[serde(rename="navy_leader")] Navy{skill:u8,attack_skill:u8,defense_skill:u8,maneuvering_skill:u8,coordination_skill:u8,#[serde(default)] traits:Vec<String>,#[serde(default)] visible:Option<Vec<String>>},
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ScientistSkill{specialization:String,level:u32}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ScientistDraft{skills:Vec<ScientistSkill>,traits:Vec<String>}
+struct ScientistDraft{skills:Vec<ScientistSkill>,traits:Vec<String>,#[serde(default)] visible:Option<Vec<String>>}
 fn scientist_id(s:&str)->bool{political_identifier(s)&&s.as_bytes()[0].is_ascii_alphabetic()}
 fn scientist_catalog(source:&Path,root:&str)->Result<HashSet<String>,String>{
  let raws=flat_country_texts(source,root)?;if raws.is_empty()||raws.len()>500||raws.values().map(String::len).sum::<usize>()>40*1024*1024{return Err("Invalid scientist catalog".into());}
@@ -843,19 +843,19 @@ fn scientist_role_text(d:Option<&ScientistDraft>,specs:&HashSet<String>,traits:&
  let Some(d)=d else{return Ok(String::new());};if d.skills.len()>32||d.traits.len()>16{return Err("Too many scientist fields".into());}
  let mut seen=HashSet::new();for s in &d.skills{if !scientist_id(&s.specialization)||!specs.contains(&s.specialization)||!seen.insert(s.specialization.to_ascii_lowercase())||!(1..=10).contains(&s.level){return Err("Invalid scientist specialization".into());}}
  seen.clear();for t in &d.traits{if !scientist_id(t)||!traits.contains(t)||!seen.insert(t.to_ascii_lowercase()){return Err("Invalid scientist trait".into());}}
- let mut out=String::from("  scientist = {\n");if !d.traits.is_empty(){out.push_str(&format!("   traits = {{ {} }}\n",d.traits.join(" ")));}if !d.skills.is_empty(){out.push_str("   skills = {\n");for s in &d.skills{out.push_str(&format!("    {} = {}\n",s.specialization,s.level));}out.push_str("   }\n");}out.push_str("  }\n");Ok(out)
+ let mut out=String::from("  scientist = {\n");if !d.traits.is_empty(){out.push_str(&format!("   traits = {{ {} }}\n",d.traits.join(" ")));}if !d.skills.is_empty(){out.push_str("   skills = {\n");for s in &d.skills{out.push_str(&format!("    {} = {}\n",s.specialization,s.level));}out.push_str("   }\n");}out.push_str(&character_visibility_text(d.visible.as_deref(),true)?);out.push_str("  }\n");Ok(out)
 }
 
 fn military_role_text(d:Option<&MilitaryDraft>)->Result<String,String>{
  let Some(d)=d else{return Ok(String::new());};
- let (role,fields,traits)=match d{
-  MilitaryDraft::Corps{skill,attack_skill,defense_skill,planning_skill,logistics_skill,traits}=>("corps_commander",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)],traits),
-  MilitaryDraft::Marshal{skill,attack_skill,defense_skill,planning_skill,logistics_skill,traits}=>("field_marshal",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)],traits),
-  MilitaryDraft::Navy{skill,attack_skill,defense_skill,maneuvering_skill,coordination_skill,traits}=>("navy_leader",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("maneuvering_skill",*maneuvering_skill),("coordination_skill",*coordination_skill)],traits),
+ let (role,fields,traits,visible)=match d{
+  MilitaryDraft::Corps{skill,attack_skill,defense_skill,planning_skill,logistics_skill,traits,visible}=>("corps_commander",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)],traits,visible),
+  MilitaryDraft::Marshal{skill,attack_skill,defense_skill,planning_skill,logistics_skill,traits,visible}=>("field_marshal",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("planning_skill",*planning_skill),("logistics_skill",*logistics_skill)],traits,visible),
+  MilitaryDraft::Navy{skill,attack_skill,defense_skill,maneuvering_skill,coordination_skill,traits,visible}=>("navy_leader",[("skill",*skill),("attack_skill",*attack_skill),("defense_skill",*defense_skill),("maneuvering_skill",*maneuvering_skill),("coordination_skill",*coordination_skill)],traits,visible),
  };
  if fields.iter().any(|(_,v)|!(1..=10).contains(v)){return Err("Military skill must be an integer from 1 to 10".into());}
  if traits.len()>16||traits.iter().any(|t|!political_identifier(t))||traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=traits.len(){return Err("Invalid unit trait references".into());}
- let mut out=format!("  {role} = {{\n");for (key,value) in fields{out.push_str(&format!("   {key} = {value}\n"));}if !traits.is_empty(){out.push_str(&format!("   traits = {{ {} }}\n",traits.join(" ")));}out.push_str("  }\n");Ok(out)
+ let mut out=format!("  {role} = {{\n");for (key,value) in fields{out.push_str(&format!("   {key} = {value}\n"));}if !traits.is_empty(){out.push_str(&format!("   traits = {{ {} }}\n",traits.join(" ")));}out.push_str(&character_visibility_text(visible.as_deref(),false)?);out.push_str("  }\n");Ok(out)
 }
 fn military_trait_refs(d:&MilitaryDraft)->(&'static str,&[String]){
  match d{MilitaryDraft::Corps{traits,..}=>("corps_commander",traits),MilitaryDraft::Marshal{traits,..}=>("field_marshal",traits),MilitaryDraft::Navy{traits,..}=>("navy_leader",traits)}
@@ -871,9 +871,10 @@ fn advisor_rule_line(raw:&str)->Result<String,String>{
  if key=="always"&&matches!(value,"yes"|"no"){return Ok(format!("always = {value}"));}
  if !scientist_id(value){return Err("Invalid advisor flag symbol".into());}
  match key{
-  "has_country_flag"|"has_global_flag"=>Ok(format!("{key} = {value}")),
+  "has_country_flag"|"has_global_flag"|"has_completed_focus"=>Ok(format!("{key} = {value}")),
   "not_country_flag"=>Ok(format!("NOT = {{ has_country_flag = {value} }}")),
   "not_global_flag"=>Ok(format!("NOT = {{ has_global_flag = {value} }}")),
+  "not_completed_focus"=>Ok(format!("NOT = {{ has_completed_focus = {value} }}")),
   _=>Err("Unsupported advisor condition".into())
  }
 }
@@ -882,6 +883,29 @@ fn advisor_rule_group(row:&str)->Result<String,String>{
  if let Some(raw)=row.strip_prefix("any: "){let items:Vec<_>=raw.split(" | ").collect();let mut seen=HashSet::new();if items.len()<2||items.len()>8||items.iter().any(|s|!seen.insert(*s)){return Err("Invalid or duplicate OR condition".into());}let values=items.into_iter().map(advisor_rule_line).collect::<Result<Vec<_>,_>>()?;return Ok(format!("OR = {{ {} }}",values.join(" ")));}
  advisor_rule_line(row)
 }
+fn character_visibility_text(rows:Option<&[String]>,owner:bool)->Result<String,String>{
+ let rows=rows.unwrap_or(&[]);if rows.is_empty(){return Ok(String::new());}
+ let mut seen=HashSet::new();if rows.len()>24||rows.iter().any(|r|!seen.insert(r)){return Err("Invalid visibility conditions".into());}
+ let mut out=String::from("   visible = {\n");if owner{out.push_str("    owner = {\n");}
+ for row in rows{out.push_str(&format!("{}{}\n",if owner{"     "}else{"    "},advisor_rule_group(row)?));}
+ if owner{out.push_str("    }\n");}out.push_str("   }\n");Ok(out)
+}
+fn focus_definition_ids(source:&Path)->Result<HashSet<String>,String>{
+ let raws=flat_country_texts(source,"common/national_focus")?;if raws.is_empty()||raws.len()>2000||raws.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Invalid national focus catalog".into());}
+ let mut counts:BTreeMap<String,(String,usize)>=BTreeMap::new();
+ fn add(body:&str,counts:&mut BTreeMap<String,(String,usize)>)->Result<(),String>{let(a,b)=country_scalar_span(body,"id")?.ok_or("Missing focus ID")?;let id=&body[a..b];if !scientist_id(id){return Err("Invalid focus ID".into());}let row=counts.entry(id.to_ascii_lowercase()).or_insert((id.to_owned(),0));row.1+=1;Ok(())}
+ for raw in raws.values(){for(_,a,b,_)in original_role_spans(raw,"focus_tree")?{let body=&raw[a..b];for(_,a,b,_)in original_role_spans(body,"focus")?{add(&body[a..b],&mut counts)?;}}for role in ["shared_focus","joint_focus"]{for(_,a,b,_)in original_role_spans(raw,role)?{add(&raw[a..b],&mut counts)?;}}}
+ Ok(counts.into_values().filter(|(_,count)|*count==1).map(|(id,_)|id).collect())
+}
+fn military_visibility(d:&MilitaryDraft)->Option<&[String]>{match d{MilitaryDraft::Corps{visible,..}|MilitaryDraft::Marshal{visible,..}|MilitaryDraft::Navy{visible,..}=>visible.as_deref()}}
+fn check_character_focus_refs(source:&Path,drafts:&[CharacterDraft])->Result<(),String>{
+ let mut ids=HashSet::new();
+ fn collect<'a>(rows:&'a [String],ids:&mut HashSet<&'a str>)->Result<(),String>{for row in rows{advisor_rule_group(row)?;let leaves:Vec<_>=if let Some(rest)=row.strip_prefix("any: "){rest.split(" | ").collect()}else{vec![row.as_str()]};for leaf in leaves{if let Some((key,id))=leaf.split_once(' '){if matches!(key,"has_completed_focus"|"not_completed_focus"){ids.insert(id);}}}}Ok(())}
+ for d in drafts{if let Some(m)=&d.military{collect(military_visibility(m).unwrap_or(&[]),&mut ids)?;}if let Some(s)=&d.scientist{collect(s.visible.as_deref().unwrap_or(&[]),&mut ids)?;}for a in &d.advisors{if let Some(r)=&a.rules{collect(&r.visible,&mut ids)?;collect(&r.available,&mut ids)?;}}}
+ if !ids.is_empty(){let known=focus_definition_ids(source)?;if ids.iter().any(|id|!known.contains(*id)){return Err("Unknown or ambiguous national focus reference".into());}}
+ Ok(())
+}
+
 fn advisor_effect_line(row:&str)->Result<String,String>{
  let(key,value)=row.split_once(' ').ok_or("Invalid advisor effect")?;
  if !scientist_id(value){return Err("Invalid advisor flag symbol".into());}
@@ -1192,7 +1216,7 @@ fn prepare_original_character_edits(source:&Path,drafts:&[OriginalCharacterDraft
  output.extend(pending);Ok(())
 }
 fn prepare_character_drafts(source:&Path,drafts:&[CharacterDraft],country_files:&BTreeMap<String,Vec<u8>>,other_files:&BTreeMap<String,Vec<u8>>,ideologies:&[IdeologyDraft],extensions:&[IdeologyTypeExtension])->Result<BTreeMap<String,Vec<u8>>,String>{
- let mut output=BTreeMap::new();let mut portrait_bytes=0usize;if drafts.is_empty(){return Ok(output);}if drafts.len()>500{return Err("Too many character drafts".into());}
+ let mut output=BTreeMap::new();let mut portrait_bytes=0usize;if drafts.is_empty(){return Ok(output);}if drafts.len()>500{return Err("Too many character drafts".into());}check_character_focus_refs(source,drafts)?;
  let (scientist_specs,scientist_traits)=if drafts.iter().any(|d|d.scientist.is_some()){(scientist_catalog(source,"common/special_projects/specialization")?,scientist_catalog(source,"common/scientist_traits")?)}else{(HashSet::new(),HashSet::new())};
  let types=if drafts.iter().any(|d|!d.leaders.is_empty()){leader_type_catalog(source,ideologies,extensions)?}else{BTreeMap::new()};let has_advisors=drafts.iter().any(|d|!d.advisors.is_empty());let slots=if has_advisors{let mut raws=flat_country_texts(source,"common/idea_tags")?;for (path,bytes) in other_files{if let Some(name)=path.strip_prefix("common/idea_tags/"){if !raws.contains_key(name){return Err("Unknown generated idea tag source".into());}raws.insert(name.to_owned(),String::from_utf8(bytes.clone()).map_err(|_|"Invalid generated idea tag source")?);}}advisor_slot_catalog_raw(&raws)?}else{BTreeMap::new()};let has_leader_traits=drafts.iter().any(|d|d.leaders.iter().any(|l|!l.traits.is_empty()));let mut traits=if has_advisors||has_leader_traits{advisor_trait_catalog(source)?}else{HashSet::new()};if let Some(raw)=other_files.get("common/country_leader/zz_editor_country_traits.txt"){let raw=std::str::from_utf8(raw).map_err(|_|"Invalid generated traits")?;let(a,b)=direct_plain_block(raw,"leader_traits")?.ok_or("Missing generated traits root")?;for id in direct_child_blocks(&raw[a..b])?{if !traits.insert(id){return Err("Generated trait collision".into());}}}let unit_catalog=if drafts.iter().any(|d|d.military.as_ref().is_some_and(|m|!military_trait_refs(m).1.is_empty())){unit_trait_catalog(source,other_files.get("common/unit_leader/zz_editor_unit_traits.txt"))?}else{BTreeMap::new()};let unit_exclusions=generated_unit_exclusions(other_files.get("common/unit_leader/zz_editor_unit_traits.txt"))?;let mut advisor_tokens=HashSet::new();let mut ids=HashSet::new();let mut keys=HashSet::new();let mut script=String::from("characters = {\n");let mut loc=String::from("\u{feff}l_english:\n");
  for d in drafts{if !valid_character_draft_id(&d.id)||!valid_name(&d.name)||d.name.chars().count()>100||!ids.insert(d.id.to_ascii_lowercase()){return Err("Invalid or duplicate character draft".into());}let key=character_name_key(&d.id);keys.insert(key.to_ascii_lowercase());for l in &d.leaders{if l.traits.len()>16||l.traits.iter().any(|t|!political_identifier(t)||!traits.contains(t))||l.traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=l.traits.len(){return Err("Invalid country leader trait".into());}}let leaders=country_leader_text(&d.leaders,&types)?;if let Some(m)=&d.military{let(role,refs)=military_trait_refs(m);for t in refs{if !unit_catalog.get(t).is_some_and(|types|unit_fits(types,role))||unit_exclusions.get(t).is_some_and(|xs|xs.iter().any(|x|refs.contains(x))){return Err("Unknown or incompatible unit trait".into());}}}let military=military_role_text(d.military.as_ref())?;let scientist=scientist_role_text(d.scientist.as_ref(),&scientist_specs,&scientist_traits)?;for a in &d.advisors{let required=slots.get(&a.slot).ok_or("Unknown or ambiguous character slot")?;if *required!=a.ledger.is_some(){return Err("Invalid ledger for registered character slot".into());}}let advisors=advisor_role_text(&d.id,&d.advisors,&traits)?;let portraits=character_portrait_text(source,d,&mut output,country_files,other_files,&mut portrait_bytes)?;script.push_str(&format!(" {} = {{\n  name = {key}\n{portraits}{leaders}{military}{advisors}{scientist} }}\n",d.id));loc.push_str(&format!(" {key}:0 \"{}\"\n",d.name));for a in &d.advisors{let token=advisor_token(&d.id,&a.slot);if !advisor_tokens.insert(token.to_ascii_lowercase())||!keys.insert(token.to_ascii_lowercase()){return Err("Duplicate advisor token".into());}loc.push_str(&format!(" {token}:0 \"{}\"\n",d.name));}}script.push_str("}\n");
@@ -2414,7 +2438,7 @@ mod tests{
   fs::write(root.join("common/idea_tags/base.txt"),"idea_categories={government={character_slot=political_advisor ledger=civilian}}").unwrap();
   fs::write(root.join("common/unit_leader/base.txt"),"leader_traits={base_unit={type=land}}").unwrap();
   let root=fs::canonicalize(root).unwrap();
-  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()]}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()],rules:None}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None}),portraits:vec![],scientist:None};
+  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()],visible:None}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()],rules:None}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None}),portraits:vec![],scientist:None};
   let drafts=vec![character];let path="history/countries/AAA - Editor.txt";
   let original="capital=1\nset_politics={ruling_party=neutrality}\n";
   let mut generated=BTreeMap::from([(path.into(),original.as_bytes().to_vec()),("common/country_tags/zz_editor_AAA.txt".into(),b"AAA = \"countries/Editor_AAA.txt\"".to_vec())]);
@@ -2600,13 +2624,19 @@ mod tests{
   let traits=HashSet::from(["test_trait".to_owned()]);let mut a=AdvisorDraft{slot:"high_command".into(),ledger:Some("army".into()),cost:Some(100),can_be_fired:Some(false),traits:vec!["test_trait".into()],rules:None};let raw=advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).unwrap();assert!(raw.contains("idea_token = EDITOR_ADV_AAA_new_high_command"));assert!(raw.contains("can_be_fired = no"));a.ledger=None;assert!(advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).is_err());a.slot="political_advisor".into();a.traits=vec!["unknown".into()];assert!(advisor_role_text("AAA_new",&[a],&traits).is_err());
  }
  #[test]fn military_roles_validate_branch_and_values(){
- let land=MilitaryDraft::Corps{skill:3,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![]};let raw=military_role_text(Some(&land)).unwrap();assert!(raw.contains("corps_commander ="));assert!(raw.contains("planning_skill = 3"));assert!(!raw.contains("maneuvering_skill"));
- let navy=MilitaryDraft::Navy{skill:4,attack_skill:3,defense_skill:2,maneuvering_skill:5,coordination_skill:4,traits:vec![]};let raw=military_role_text(Some(&navy)).unwrap();assert!(raw.contains("navy_leader ="));assert!(raw.contains("coordination_skill = 4"));assert!(!raw.contains("planning_skill"));
- let invalid=MilitaryDraft::Marshal{skill:0,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![]};assert!(military_role_text(Some(&invalid)).is_err());assert_eq!(military_role_text(None).unwrap(),"");
+ let land=MilitaryDraft::Corps{skill:3,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![],visible:None};let raw=military_role_text(Some(&land)).unwrap();assert!(raw.contains("corps_commander ="));assert!(raw.contains("planning_skill = 3"));assert!(!raw.contains("maneuvering_skill"));
+ let navy=MilitaryDraft::Navy{skill:4,attack_skill:3,defense_skill:2,maneuvering_skill:5,coordination_skill:4,traits:vec![],visible:None};let raw=military_role_text(Some(&navy)).unwrap();assert!(raw.contains("navy_leader ="));assert!(raw.contains("coordination_skill = 4"));assert!(!raw.contains("planning_skill"));
+ let invalid=MilitaryDraft::Marshal{skill:0,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![],visible:None};assert!(military_role_text(Some(&invalid)).is_err());assert_eq!(military_role_text(None).unwrap(),"");
  assert!(serde_json::from_str::<MilitaryDraft>(r#"{"role":"navy_leader","skill":1,"attack_skill":1,"defense_skill":1,"maneuvering_skill":1,"coordination_skill":1,"planning_skill":1}"#).is_err());
  }
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
   let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into()),traits:vec![]},CountryLeaderDraft{ideology:"socialist".into(),expire:None,traits:vec![]}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None,traits:vec![]}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None,traits:vec![]},CountryLeaderDraft{ideology:"conservative".into(),expire:None,traits:vec![]}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
+ }
+ #[test]fn character_visibility_and_focus_scope(){
+  let rows=vec!["has_completed_focus AAA_one".into(),"not_completed_focus AAA_two".into()];
+  assert!(character_visibility_text(Some(&rows),false).unwrap().contains("    has_completed_focus = AAA_one"));
+  assert!(character_visibility_text(Some(&rows),true).unwrap().contains("    owner = {\n     has_completed_focus = AAA_one"));
+  assert!(character_visibility_text(Some(&["has_completed_focus X }".into()]),true).is_err());
  }
  #[test]fn advisor_effect_scope_and_or_group(){
   let mut r=AdvisorRules{allowed:None,visible:vec!["any: has_country_flag unlock | not_global_flag blocked".into()],available:vec![],ai_factor:None,on_add:Some(vec!["set_country_flag hired".into(),"set_character_flag hired".into()]),on_remove:Some(vec!["clr_country_flag hired".into()])};
@@ -2675,7 +2705,7 @@ mod tests{
  }
  #[test]fn scientist_role_and_catalog(){
   let specs=HashSet::from(["specialization_custom".into(),"specialization_land".into()]);let traits=HashSet::from(["scientist_trait_test".into()]);
-  let mut d=ScientistDraft{skills:vec![ScientistSkill{specialization:"specialization_custom".into(),level:3},ScientistSkill{specialization:"specialization_land".into(),level:2}],traits:vec!["scientist_trait_test".into()]};
+  let mut d=ScientistDraft{skills:vec![ScientistSkill{specialization:"specialization_custom".into(),level:3},ScientistSkill{specialization:"specialization_land".into(),level:2}],traits:vec!["scientist_trait_test".into()],visible:None};
   let raw=scientist_role_text(Some(&d),&specs,&traits).unwrap();assert!(raw.contains("specialization_custom = 3"));assert!(raw.contains("scientist_trait_test"));d.skills[0].level=0;assert!(scientist_role_text(Some(&d),&specs,&traits).is_err());d.skills[0].level=3;d.traits.push("unknown".into());assert!(scientist_role_text(Some(&d),&specs,&traits).is_err());assert_eq!(scientist_role_text(None,&specs,&traits).unwrap(),"");
  }
  #[test]fn registered_custom_advisor_slots(){

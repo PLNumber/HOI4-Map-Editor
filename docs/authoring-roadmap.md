@@ -291,3 +291,6 @@ Independent advisor allowed, visible, available and constant AI factor authoring
 
 ## I10-6k7b — advisor effects
 Independent advisor OR groups (2–8 leaves), ordered hire/dismiss flag effects, explicit owner scope for country effects. Next: other character role visibility and referenced trigger catalogs. No runtime/game verification.
+
+## I10-6k7c — character visibility and focus links
+Independent military/scientist visibility, advisor and role focus completion checks, source focus catalog and native verification. Original-role condition edits and focus authoring remain separate. Next I10-6L audit.

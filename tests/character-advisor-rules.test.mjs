@@ -13,7 +13,7 @@ test('advisor conditions are emitted in correct distinct blocks and cloned',()=>
  assert.match(raw,/available = \{\n    NOT = \{ has_global_flag = editor_blocked \}/);assert.match(raw,/ai_will_do = \{ factor = 1.500 \}/);
 });
 test('condition grammar rejects script injection, duplicates and unsupported fields',()=>{
- for(const bad of [{...rules,visible:['has_country_flag x }']},{...rules,available:['always yes','always yes']},{...rules,aiFactor:'1e4'},{...rules,aiFactor:'-1'},{...rules,visible:['has_completed_focus FOO']},{...rules,unknown:true}])assert.throws(()=>validateAdvisorRules(bad));
+ for(const bad of [{...rules,visible:['has_country_flag x }']},{...rules,available:['always yes','always yes']},{...rules,aiFactor:'1e4'},{...rules,aiFactor:'-1'},{...rules,visible:['unsupported_focus FOO']},{...rules,unknown:true}])assert.throws(()=>validateAdvisorRules(bad));
  assert.equal(advisorRulesText(undefined),'');
 });
 

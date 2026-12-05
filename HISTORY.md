@@ -512,3 +512,6 @@
 
 ## I10-6k7b — advisor lifecycle effects and OR groups
 - Rechecked Character modding wiki and HOI4DOC effect scopes. Added bounded single-level OR groups among existing flag conditions, ordered on_add/on_remove flag effects with owner scope for country effects, UI, journal cloning, independent native serialization and synthetic TS/Rust tests. No focus references, arbitrary script, nested OR, or engine evaluation. Latest CI pending.
+
+## I10-6k7c — visibility and national focus references
+- Added independent military visibility in country scope, scientist visibility in owner scope, focus completion/negation in both and advisor conditions, source-only focus ID catalog with focus_tree/focus, shared_focus, joint_focus, duplicate rejection, native revalidation and UI. Previous frontend passed; latest native/CI/game verification pending. No focus tree creation or availability simulation.

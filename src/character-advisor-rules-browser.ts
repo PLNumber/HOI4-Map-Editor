@@ -1,7 +1,7 @@
 import {validateAdvisorRules,type AdvisorRules} from './character-advisor-rules.ts';
 export function advisorRulesFields(label:(s:string)=>string,d?:AdvisorRules){
  const root=document.createElement('details');const title=document.createElement('summary');title.textContent=label('Advisor conditions and AI');root.append(title);
- const description=document.createElement('p');description.textContent=label('Each line is an AND condition: always yes/no, has_country_flag FLAG, not_country_flag FLAG, has_global_flag FLAG, not_global_flag FLAG. Use any: has_country_flag A | has_global_flag B for an OR group. Each other line is AND. Flags are script symbols.');root.append(description);
+ const description=document.createElement('p');description.textContent=label('Each line is an AND condition: always yes/no, has_country_flag FLAG, not_country_flag FLAG, has_global_flag FLAG, not_global_flag FLAG. Use any: has_country_flag A | has_global_flag B for an OR group. Each other line is AND. Focus conditions: has_completed_focus ID or not_completed_focus ID. Flags are script symbols.');root.append(description);
  function field<T extends HTMLElement>(name:string,input:T){const l=document.createElement('label');l.style.display='block';l.textContent=label(name)+' ';l.append(input);root.append(l);return input;}
  const allowed=field('Allowed',document.createElement('select'));for(const [value,text] of [['','Game default'],['yes','Always allowed'],['no','Never allowed']]){const o=document.createElement('option');o.value=value;o.textContent=label(text);allowed.append(o);}allowed.value=d?.allowed===undefined?'':d.allowed?'yes':'no';
  const visible=field('Visible conditions',document.createElement('textarea'));visible.rows=3;visible.value=d?.visible.join('\n')??'';
