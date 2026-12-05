@@ -515,3 +515,6 @@
 
 ## I10-6k7c — visibility and national focus references
 - Added independent military visibility in country scope, scientist visibility in owner scope, focus completion/negation in both and advisor conditions, source-only focus ID catalog with focus_tree/focus, shared_focus, joint_focus, duplicate rejection, native revalidation and UI. Previous frontend passed; latest native/CI/game verification pending. No focus tree creation or availability simulation.
+
+## I10-6L — character integration audit and smoke-test handoff
+- Audited original/draft catalog and journal paths, native output and scope serialization. Unified snapshot cloning, recalculated character source identities against current generated countries, cleared failed focus/scientist/advisor catalog reloads, enabled read-only idea tag browsing. Expanded native integrated country/character fixture with scientist, focus completion/ambiguity and advisor hire/dismiss rules; TS nested snapshot regression added. I10-6k7c frontend CI passed; current final CI and real Windows/HOI4 smoke test remain pending. No claim of complete character authoring or game compatibility.

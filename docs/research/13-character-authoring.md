@@ -101,3 +101,6 @@ Character modding wiki https://hoi4.parawikis.com/wiki/Character_modding#Advisor
 
 ## I10-6k7c — visibility and focus references
 R13 pinned vanilla GER military visible uses country triggers directly; scientist visible samples wrap country triggers in owner. Road to 56 pinned 820260968/common/national_focus/germany.txt, ABC_shared.txt and TSR_lingguang_incident_joint_branch.txt show focus_tree/focus, shared_focus and joint_focus definitions. Vanilla focus folder not in pinned references; actual installed game scanned. Source catalog accepts direct ID definitions only, excludes duplicate case-folded IDs conservatively, not scalar references. has_completed_focus and negation added to bounded OR/AND grammar, scientist country conditions grouped under owner. No proof of tree ownership or unlockability, no original-role changes or game execution. Synthetic tests.
+
+## I10-6L — audit
+Reused all R13 pinned evidence. Integration check covers generated country identity, leader/military/advisor/scientist role, effective traits, explicit focus references, lifecycle flag effects, initial recruitment, transfer event and source preservation. Catalog reloads fail closed for referenced IDs. Synthetic fixtures and CI do not establish runtime correctness. Run local smoke checklist in README before declaring in-game support.

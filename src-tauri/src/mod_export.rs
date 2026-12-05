@@ -2428,7 +2428,7 @@ mod tests{
  }
  #[test]fn integrated_generated_country_character_runtime(){
   let root=std::env::temp_dir().join(format!("hoi4-character-runtime-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
-  for p in ["common/characters","common/country_tags","common/ideologies","common/country_leader","common/unit_leader","common/ideas","common/idea_tags","history/countries","localisation/english","events"]{fs::create_dir_all(root.join(p)).unwrap();}
+  for p in ["common/characters","common/country_tags","common/ideologies","common/country_leader","common/unit_leader","common/ideas","common/idea_tags","common/scientist_traits","common/special_projects/specialization","common/national_focus","history/countries","localisation/english","events"]{fs::create_dir_all(root.join(p)).unwrap();}
   fs::write(root.join("common/characters/base.txt"),"characters={BBB_old={name=BBB_old}}").unwrap();
   fs::write(root.join("common/country_tags/base.txt"),"BBB = \"countries/BBB.txt\"").unwrap();
   let source_history="capital=2\nset_politics={ruling_party=neutrality}\n";
@@ -2437,17 +2437,23 @@ mod tests{
   fs::write(root.join("common/country_leader/base.txt"),"leader_traits={base_trait={}}").unwrap();
   fs::write(root.join("common/idea_tags/base.txt"),"idea_categories={government={character_slot=political_advisor ledger=civilian}}").unwrap();
   fs::write(root.join("common/unit_leader/base.txt"),"leader_traits={base_unit={type=land}}").unwrap();
+  fs::write(root.join("common/scientist_traits/base.txt"),"scientist_trait_editor_test={}").unwrap();
+  fs::write(root.join("common/special_projects/specialization/base.txt"),"specialization_editor_test={}").unwrap();
+  let focus_raw="focus_tree={id=editor_tree focus={id=AAA_unlock prerequisite={focus=AAA_other}} shared_focus=AAA_shared} shared_focus={id=AAA_shared} joint_focus={id=AAA_joint}";
+  fs::write(root.join("common/national_focus/base.txt"),focus_raw).unwrap();
   let root=fs::canonicalize(root).unwrap();
-  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()],visible:None}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()],rules:None}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None}),portraits:vec![],scientist:None};
+  assert_eq!(focus_definition_ids(&root).unwrap(),HashSet::from(["AAA_unlock".to_owned(),"AAA_shared".to_owned(),"AAA_joint".to_owned()]));
+  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()],visible:Some(vec!["has_completed_focus AAA_unlock".into()])}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()],rules:Some(AdvisorRules{allowed:Some(true),visible:vec![],available:vec!["any: has_completed_focus AAA_shared | has_country_flag unlocked".into()],ai_factor:Some("1.500".into()),on_add:Some(vec!["set_country_flag hired".into()]),on_remove:Some(vec!["clr_country_flag hired".into()])})}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None}),portraits:vec![],scientist:Some(ScientistDraft{skills:vec![ScientistSkill{specialization:"specialization_editor_test".into(),level:2}],traits:vec!["scientist_trait_editor_test".into()],visible:Some(vec!["not_completed_focus AAA_joint".into()])})};
   let drafts=vec![character];let path="history/countries/AAA - Editor.txt";
   let original="capital=1\nset_politics={ruling_party=neutrality}\n";
   let mut generated=BTreeMap::from([(path.into(),original.as_bytes().to_vec()),("common/country_tags/zz_editor_AAA.txt".into(),b"AAA = \"countries/Editor_AAA.txt\"".to_vec())]);
   let trait_files=BTreeMap::from([("common/country_leader/zz_editor_country_traits.txt".into(),b"leader_traits={test_country_trait={random=no}}".to_vec()),("common/unit_leader/zz_editor_unit_traits.txt".into(),b"leader_traits={test_unit_trait={type=land trait_type=personality_trait}}".to_vec())]);
   let mut output=prepare_character_drafts(&root,&drafts,&generated,&trait_files,&[],&[]).unwrap();
   let definitions=String::from_utf8_lossy(&output["common/characters/zz_editor_independent_characters.txt"]);
-  for expected in ["country_leader = {","ideology = test_neutral","corps_commander = {","traits = { test_unit_trait }","advisor = {","traits = { test_country_trait }"]{assert!(definitions.contains(expected));}
+  for expected in ["country_leader = {","ideology = test_neutral","corps_commander = {","traits = { test_unit_trait }","advisor = {","traits = { test_country_trait }","scientist = {","specialization_editor_test = 2","has_completed_focus = AAA_unlock","OR = { has_completed_focus = AAA_shared has_country_flag = unlocked }","owner = { set_country_flag = hired }","owner = { clr_country_flag = hired }","NOT = { has_completed_focus = AAA_joint }"]{assert!(definitions.contains(expected));}
   assert!(String::from_utf8_lossy(&output["localisation/english/editor_independent_characters_l_english.yml"]).contains("EDITOR_ADV_AAA_new_political_advisor"));
   assert!(prepare_character_drafts(&root,&drafts,&generated,&BTreeMap::new(),&[],&[]).is_err());
+  fs::write(root.join("common/national_focus/dup.txt"),"shared_focus={id=aaa_unlock}").unwrap();assert!(prepare_character_drafts(&root,&drafts,&generated,&trait_files,&[],&[]).is_err());fs::remove_file(root.join("common/national_focus/dup.txt")).unwrap();assert_eq!(fs::read_to_string(root.join("common/national_focus/base.txt")).unwrap(),focus_raw);
   let changes=vec![CountryReferenceChange{kind:"recruit_character".into(),key:"AAA_new".into(),enabled:true}];
   let modified=patch_country_references(original,&changes).unwrap();
   let refs=vec![CountryReferenceDraft{tag:"AAA".into(),path:path.into(),original:original.into(),modified:modified.clone(),changes}];

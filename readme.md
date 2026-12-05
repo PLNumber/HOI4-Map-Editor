@@ -165,3 +165,14 @@ CI runs frontend model tests/build, Rust tests and Windows NSIS packaging. See [
 5. 게임에서 직접 검증하고 오류 로그를 확인합니다. 편집은 아직 개발 단계이며, 세션을 종료하기 전에 내보내야 합니다.
 
 상세 설치 명령, 기능별 범위, 문제 해결, 테스트 방법은 위의 각 절을 참조하세요. 최신 개발 브랜치는 `feature/state-editor-base`입니다.
+
+## Character-system smoke test (I10-6L)
+
+Before further authoring, run the latest development branch with `npm ci` and `npm run tauri dev` (or use a successful CI Windows artifact). Use a disposable mod and keep the original game files unchanged.
+
+1. Load installed vanilla, switch to the Korean interface if preferred, inspect map and province/state selection.
+2. Open Characters. Verify source catalog and search, inspect duplicate or unavailable definition warnings; do not ignore errors.
+3. Create a uniquely named independent test character, assign a leader subtype, commander or scientist role, advisor slot and valid trait. Set a supported visibility condition if desired.
+4. Apply, inspect generated script, undo and redo. Edit a separate original character's supported field, restore it, and confirm unrelated fields stay unchanged.
+5. Recruit the new character in a country history. Export using the native mod output workflow; inspect generated character, history, localisation and any event files. Never copy output over vanilla.
+6. Enable only the disposable mod in the HOI4 launcher. Start a fresh game, verify the expected character/role and inspect `Documents/Paradox Interactive/Hearts of Iron IV/logs/error.log`. Record exact game version, DLC, editor commit and reproduction steps for issues. A successful CI package is not an actual GUI or engine test.

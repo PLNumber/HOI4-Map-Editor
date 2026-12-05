@@ -294,3 +294,6 @@ Independent advisor OR groups (2–8 leaves), ordered hire/dismiss flag effects,
 
 ## I10-6k7c — character visibility and focus links
 Independent military/scientist visibility, advisor and role focus completion checks, source focus catalog and native verification. Original-role condition edits and focus authoring remain separate. Next I10-6L audit.
+
+## I10-6L — integration and local acceptance gate
+Unified character snapshot cloning, source/draft identity refresh and optional catalog failure handling. Extended cross-domain native fixture to scientist, focus links and scoped advisor effects; source preservation and ambiguous focus rejection. Run Windows app against installed vanilla, exercise journal, export to separate mod, then launcher/game logs before continuing to I10-7. Original conditional editing, repeated-role lifecycle, scientist trait/specialization creation, arbitrary scripted dependencies and game simulation remain backlog.
