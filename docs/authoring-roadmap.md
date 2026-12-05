@@ -327,3 +327,6 @@ Group origin filter, group/subtype navigation, original/session comparisons and 
 
 ## UI-6a — character workspace
 Origin/recruitment filters, source field grouping, role cards and direct recruitment overview. Next UI-6b: role/condition and portrait form usability; UI-7 trait/advisor, UI-8 visual acceptance.
+
+## UI-6b — character role authoring UX
+Bounded condition/effect builders, focus selector, script previews and category-based portrait editing. Next UI-7 trait/advisor workspaces, then UI-8 acceptance. No native semantics expansion.

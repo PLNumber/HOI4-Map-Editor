@@ -548,3 +548,6 @@
 
 ## UI-6a — character workspace
 - Added definition origin and direct recruitment-country filters, selection context, role overview, recruitment table, grouped original fields with original/session comparison and labeled role cards. Exact original selection restored after applying; independent draft selection retained after save, deletion confirmed. Added pure classification/filter tests. UI-5 frontend/native passed; package was still running at inspection. Latest CI and GUI pending. Existing character authoring coverage and runtime semantics unchanged.
+
+## UI-6b — character condition and portrait UX
+- Added bounded AND/OR condition insertion, known focus selection, native condition preview, lifecycle-effect insertion, advisor eligibility/AI/effect tabs, runtime event preview, and portrait category cards/count. Existing textarea and role validators remain authoritative; scientist inactive skill controls disabled. Added pure condition adapter tests. UI-6a frontend passed; remaining checks and latest GUI not verified. No expansion to arbitrary conditions, effects or engine execution.
