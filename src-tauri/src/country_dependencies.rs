@@ -26,7 +26,7 @@ fn classify(kind:&str,token:&str,tag:&str)->&'static str{
  "identifier_review"
 }
 fn word(b:u8)->bool{b.is_ascii_alphanumeric()||b==b'_'}
-fn matches_tag(token:&str,tag:&str)->bool{token.split('_').any(|s|s.eq_ignore_ascii_case(tag))}
+fn matches_tag(token:&str,tag:&str)->bool{if tag.len()!=3||!tag.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit()){token.eq_ignore_ascii_case(tag)}else{token.split('_').any(|s|s.eq_ignore_ascii_case(tag))}}
 fn tokens(raw:&str,mut visit:impl FnMut(&str,usize,usize,bool),comments:bool){
  let bytes=raw.as_bytes();let(mut i,mut line,mut col,mut quoted)=(0,1,1,false);
  while i<bytes.len(){let b=bytes[i];
@@ -89,7 +89,11 @@ fn walk(root:&Path,dir:&Path,depth:usize,report:&mut Report){
  }
 }
 pub(crate) fn scan(root:&Path,tag:&str)->Result<Report,String>{
- if tag.len()!=3||!tag.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit()){return Err("Invalid country tag".into());}
+ if tag.len()!=3||!tag.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit()){return Err("Invalid country tag".into());}scan_inner(root,tag)
+}
+pub(crate) fn scan_identifier(root:&Path,id:&str)->Result<Report,String>{if id.len()<4||id.len()>128||!id.bytes().all(word){return Err("Unsupported dependency identifier".into());}scan_inner(root,id)}
+pub(crate) fn exact_reference_count(raw:&str,id:&str)->usize{let mut n=0;tokens(raw,|t,_,_,_|{if t.eq_ignore_ascii_case(id){n+=1;}},true);n}
+fn scan_inner(root:&Path,tag:&str)->Result<Report,String>{
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let mut report=Report::new(tag);
  for scope in ROOTS{

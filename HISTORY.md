@@ -503,3 +503,6 @@
 
 ## I10-6k6b1 — existing role lifecycle and repeated trait editing (2026-12-05)
 - I10-6k6a CI 47369023576 passed frontend, native and Windows packaging. Added repeated country leader/advisor trait lists addressed by unique ideology/idea_token, existing military/scientist role insertion and simple direct role removal (no legacy IDs, conditions, comments or unknown fields), role conflict checks, original-only trait checks, journal/native replay and synthetic tests. Existing leader/advisor insertion/removal and generated role field editing remain follow-ups. External references/game behavior are not simulated. Current CI pending.
+
+## I10-6k6b2 — original political role lifecycle
+- Added absent country leader/advisor role insertion and unique simple original role removal, original subtype/slot validation, explicit ledger, isolated advisor token/name localisation, bounded exact-token dependency scan and generated content collision checks. Repeated role lifecycle, conditional/legacy fields, custom draft references and complete semantic dependencies remain unsupported. Native/engine verification pending; previous frontend passed.

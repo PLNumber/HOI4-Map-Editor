@@ -282,3 +282,6 @@ Unique direct existing plain traits lists for country leader/advisor/military/sc
 
 ## I10-6k6b1 — original roles
 Repeated leader/advisor trait lists by stable native identity, bounded military/scientist role insertion and simple removal. Explicit conflict guard, native source replay. Next: original country leader/advisor role creation/removal with token/dependency checks and richer role editing. No external effect or engine verification.
+
+## I10-6k6b2 — original political roles
+Absent leader/advisor insertion, simple unique removal, original subtype/slot resolution, explicit ledger, generated advisor token and English localisation, bounded lexical token dependency checks. Repeated role lifecycle and full script reference semantics pending. Next I10-6k7 role visibility/availability conditions.

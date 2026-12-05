@@ -27,6 +27,40 @@ function traitNode(raw:string,id:string,field:string):ScriptNode|undefined{
  else{if(nodes.length!==1)return undefined;selected=nodes[0];}
  const traits=selected.children!.filter(n=>n.key==='traits');return traits.length===1&&plain(raw,traits[0])?traits[0]:undefined;
 }
+export type PoliticalRole='country_leader'|'advisor';
+export function originalPoliticalRole(field:string):PoliticalRole|undefined{return field==='role.country_leader'?'country_leader':field==='role.advisor'?'advisor':undefined;}
+export function originalAdvisorToken(id:string,slot:string):string{const token='EDITOR_ORIGINAL_ADV_'+id+'_'+slot;if(!safeId(id)||!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(slot)||token.length>128)throw Error('Invalid original advisor token');return token;}
+export function originalPoliticalAdd(id:string,role:PoliticalRole,value:string):{identity:string;ledger?:string;name?:string;token?:string}{
+ if(role==='country_leader'){const m=/^add ([A-Za-z0-9_]{1,128})$/.exec(value);if(!m)throw Error('Use add IDEOLOGY_SUBTYPE');return {identity:m[1]};}
+ const m=/^add ([A-Za-z][A-Za-z0-9_]{0,63}) (none|army|navy|air) (.+)$/.exec(value);
+ if(!m||!validCreationName(m[3]))throw Error('Use add SLOT none|army|navy|air DISPLAY NAME');
+ return {identity:m[1],ledger:m[2]==='none'?undefined:m[2],name:m[3],token:originalAdvisorToken(id,m[1])};
+}
+function simplePoliticalRole(raw:string,node:ScriptNode,role:PoliticalRole):boolean{
+ if(raw.slice(node.start,node.end).includes('#')||!roleIdentity(raw,node,role))return false;
+ const seen=new Set<string>();
+ for(const n of node.children!){if(!n.key||n.operator!=='='||seen.has(n.key))return false;seen.add(n.key);
+  if(n.key==='traits'){if(!plain(raw,n))return false;originalTraitIds(raw.slice(n.valueStart+1,n.close!));continue;}
+  if(n.children)return false;const value=raw.slice(n.valueStart,n.valueEnd);
+  if(n.key===identityKey(role)||role==='advisor'&&n.key==='slot'){if(!/^[A-Za-z0-9_]{1,128}$/.test(value))return false;}
+  else if(role==='advisor'&&n.key==='ledger'){if(!['army','navy','air'].includes(value))return false;}
+  else if(role==='advisor'&&n.key==='cost'){if(!/^\d{1,5}$/.test(value)||Number(value)>10000)return false;}
+  else if(role==='advisor'&&n.key==='can_be_fired'){if(!['yes','no'].includes(value))return false;}
+  else return false;
+ }
+ return role==='country_leader'||seen.has('slot');
+}
+function politicalValue(raw:string,id:string,role:PoliticalRole):string|undefined{
+ const nodes=roleNodes(raw,id,role);if(!nodes.length)return role==='country_leader'?'add IDEOLOGY_SUBTYPE':'add SLOT none DISPLAY NAME';
+ return nodes.length===1&&simplePoliticalRole(raw,nodes[0],role)?'remove':undefined;
+}
+function patchPolitical(raw:string,id:string,role:PoliticalRole,value:string):string{
+ const option=politicalValue(raw,id,role);if(!option)throw Error('Unsupported political role lifecycle');
+ if(option==='remove'){if(value!=='remove')throw Error('Enter remove');const n=roleNodes(raw,id,role)[0];return raw.slice(0,n.start)+raw.slice(n.end);}
+ const d=originalPoliticalAdd(id,role,value);
+ const block=role==='country_leader'?'{ ideology = '+d.identity+' }':'{ slot = '+d.identity+' idea_token = '+d.token+(d.ledger?' ledger = '+d.ledger:'')+' traits = { } }';
+ return editDirect(raw,['characters',id,role],block);
+}
 const LIFECYCLE_ROLES=[...MILITARY_ROLES,'scientist'] as const;
 type LifecycleRole=typeof LIFECYCLE_ROLES[number];
 function lifecycleRole(field:string):LifecycleRole|undefined{return LIFECYCLE_ROLES.find(r=>field==='role.'+r);}
@@ -68,6 +102,7 @@ function fieldPath(id:string,field:string):string[]{
  throw Error('Unsupported character field');
 }
 function scalar(raw:string,id:string,field:string):string|undefined{
+ const political=originalPoliticalRole(field);if(political)return politicalValue(raw,id,political);
  const lifecycle=lifecycleRole(field);if(lifecycle)return lifecycleValue(raw,id,lifecycle);
  const n=originalTraitRole(field)?traitNode(raw,id,field):directNode(raw,fieldPath(id,field));if(!n)return undefined;
  if(originalTraitRole(field)){if(!n.children||raw[n.valueStart]!=='{'||n.close===null)return undefined;const body=raw.slice(n.valueStart+1,n.close);if(body.includes('#'))return undefined;return originalTraitIds(body).join(' ');}
@@ -81,16 +116,18 @@ function scalar(raw:string,id:string,field:string):string|undefined{
 export function originalCharacterFields(raw:string,id:string):{field:string;value:string}[]{
  const fields=['name','gender',...PORTRAIT_CATEGORIES.flatMap(c=>PORTRAIT_SIZES.map(s=>'portraits.'+c+'.'+s)),...MILITARY_ROLES.flatMap(r=>militarySkillKeys(r).map(k=>r+'.'+k)),...ORIGINAL_TRAIT_ROLES.map(r=>r+'.traits')];
  for(const role of ['country_leader','advisor'])try{const nodes=roleNodes(raw,id,role);if(nodes.length>1)for(const n of nodes){const key=roleIdentity(raw,n,role);if(key)fields.push(role+'@'+key+'.traits');}}catch{/* unsupported role */}
- fields.push(...LIFECYCLE_ROLES.map(r=>'role.'+r));
+ fields.push(...LIFECYCLE_ROLES.map(r=>'role.'+r),'role.country_leader','role.advisor');
  return [...new Set(fields)].flatMap(field=>{try{const value=scalar(raw,id,field);return value===undefined?[]:[{field,value}];}catch{return [];}});
 }
 export function patchOriginalCharacter(raw:string,changes:readonly OriginalCharacterChange[]):string{
  let next=raw;const seen=new Set<string>();
+ for(const c of changes){const political=originalPoliticalRole(c.field);if(political&&changes.some(x=>x.id.toLowerCase()===c.id.toLowerCase()&&originalTraitRole(x.field)===political))throw Error('Restore other edits to this political role first');}
  for(const c of changes){const role=lifecycleRole(c.field);if(role&&changes.some(x=>x.id.toLowerCase()===c.id.toLowerCase()&&x.field!==c.field&&(x.field.startsWith(role+'.')||role!=='scientist'&&!!lifecycleRole(x.field)&&lifecycleRole(x.field)!=='scientist')))throw Error('Restore other edits to this role before changing its lifecycle');}
  for(const c of changes){const k=c.id.toLowerCase()+':'+c.field;if(seen.has(k)||scalar(next,c.id,c.field)===undefined)throw Error('Ambiguous or unsupported original field');seen.add(k);
   let value=c.value;const slot=originalPortraitSlot(c.field);
   if(slot){if(value!==''||!c.bytes)throw Error('Invalid portrait replacement');validateCharacterPortraits(c.id,[{...slot,bytes:c.bytes}]);value='"'+portraitPath(c.id,slot.category,slot.size)+'"';}
   else if(c.bytes!==undefined)throw Error('Unexpected portrait payload');
+  else if(originalPoliticalRole(c.field)){next=patchPolitical(next,c.id,originalPoliticalRole(c.field)!,value);continue;}
   else if(lifecycleRole(c.field)){next=patchLifecycle(next,c.id,lifecycleRole(c.field)!,value);continue;}
   else if(originalTraitRole(c.field)){const ids=originalTraitIds(value);value=ids.length?'{ '+ids.join(' ')+' }':'{ }';const node=traitNode(next,c.id,c.field)!;next=next.slice(0,node.valueStart)+value+next.slice(node.valueEnd);continue;}
   else if(c.field==='name'){if(!validCreationName(value))throw Error('Invalid character name');value=originalNameKey(c.id);}

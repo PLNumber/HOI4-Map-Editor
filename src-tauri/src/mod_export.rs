@@ -997,6 +997,47 @@ fn original_trait_role_body(raw:&str,field:&str)->Result<(usize,usize),String>{
  }
  if spans.len()!=1{return Err("Missing or ambiguous original role".into());}Ok((spans[0].1,spans[0].2))
 }
+fn original_political_role(field:&str)->Option<&str>{let role=field.strip_prefix("role.")?;if matches!(role,"country_leader"|"advisor"){Some(role)}else{None}}
+fn original_political_add<'a>(id:&str,role:&str,value:&'a str)->Result<(&'a str,Option<&'a str>,Option<&'a str>,Option<String>),String>{
+ let rest=value.strip_prefix("add ").ok_or("Expected add")?;
+ if role=="country_leader"{if !political_identifier(rest){return Err("Invalid ideology subtype".into());}return Ok((rest,None,None,None));}
+ let mut words=rest.splitn(3,' ');let slot=words.next().ok_or("Missing slot")?;let ledger=words.next().ok_or("Missing ledger")?;let name=words.next().ok_or("Missing advisor name")?;
+ if !valid_advisor_slot_id(slot)||!matches!(ledger,"none"|"army"|"navy"|"air")||!valid_name(name)||name.chars().count()>100{return Err("Invalid original advisor fields".into());}
+ let token=format!("EDITOR_ORIGINAL_ADV_{id}_{slot}");if token.len()>128{return Err("Advisor token too long".into());}Ok((slot,(ledger!="none").then_some(ledger),Some(name),Some(token)))
+}
+fn simple_original_political_role(body:&str,role:&str)->Result<(),String>{
+ if body.contains('#'){return Err("Commented political role".into());}
+ let spans=crate::province_create::spans(body)?;let ts:Vec<_>=spans.iter().map(|&(a,b)|&body[a..b]).collect();let mut seen=HashSet::new();let mut i=0;
+ while i<ts.len(){let key=ts[i];if !seen.insert(key)||ts.get(i+1)!=Some(&"="){return Err("Unsupported political role fields".into());}let val=*ts.get(i+2).ok_or("Missing role value")?;
+ if key=="traits"{if val!="{"{return Err("Unsupported traits".into());}let end=ts[i+3..].iter().position(|t|*t=="}").ok_or("Missing traits end")?+i+3;original_trait_ids(&ts[i+3..end].join(" "))?;i=end+1;continue;}
+ let valid=if role=="country_leader"{key=="ideology"&&political_identifier(val)}else{match key{"idea_token"|"slot"=>political_identifier(val),"ledger"=>matches!(val,"army"|"navy"|"air"),"cost"=>val.len()<=5&&val.bytes().all(|b|b.is_ascii_digit())&&val.parse::<u32>().is_ok_and(|n|n<=10000),"can_be_fired"=>matches!(val,"yes"|"no"),_=>false}};
+ if !valid{return Err("Unsupported political role field".into());}i+=3;
+ }
+ if role=="country_leader"&&!seen.contains("ideology")||role=="advisor"&&(!seen.contains("slot")||!seen.contains("idea_token")){return Err("Missing political role identity".into());}Ok(())
+}
+fn original_political_patch(raw:&str,id:&str,role:&str,value:&str,nl:&str)->Result<(usize,usize,String),String>{
+ let nodes=original_role_spans(raw,role)?;
+ if nodes.len()==1{let(a,b,c,d)=nodes[0];if value!="remove"{return Err("Expected remove".into());}simple_original_political_role(&raw[b..c],role)?;return Ok((a,d,String::new()));}
+ if !nodes.is_empty(){return Err("Repeated political role lifecycle unsupported".into());}
+ let(identity,ledger,_,token)=original_political_add(id,role,value)?;
+ let block=if role=="country_leader"{format!("{{ ideology = {identity} }}")}else{let ledger=ledger.map(|l|format!(" ledger = {l}")).unwrap_or_default();format!("{{ slot = {identity} idea_token = {}{ledger} traits = {{ }} }}",token.unwrap())};
+ Ok((raw.len(),raw.len(),format!("{nl}\t\t{role} = {block}{nl}\t")))
+}
+fn original_removed_advisor_token(raw:&str,id:&str)->Result<String,String>{
+ let(a,b)=direct_plain_block(raw,"characters")?.ok_or("Missing character root")?;let(x,y)=direct_plain_block(&raw[a..b],id)?.ok_or("Missing character")?;
+ let body=&raw[a+x..a+y];let nodes=original_role_spans(body,"advisor")?;if nodes.len()!=1{return Err("Ambiguous advisor".into());}
+ let inner=&body[nodes[0].1..nodes[0].2];let(x,y)=country_scalar_span(inner,"idea_token")?.ok_or("Missing advisor token")?;Ok(inner[x..y].to_owned())
+}
+fn check_original_advisor_token(source:&Path,token:&str,remove_path:Option<&str>,generated:&[&BTreeMap<String,Vec<u8>>])->Result<(),String>{
+ let report=crate::country_dependencies::scan_identifier(source,token)?;
+ if report.limited||report.truncated||report.issue_count>0{return Err("Incomplete advisor token dependency scan".into());}
+ let hits:Vec<_>=report.hits.iter().filter(|h|!h.path.starts_with("localisation/")).collect();
+ if let Some(path)=remove_path{if hits.len()!=1||hits[0].path!=path||hits[0].kind!="bare_token"{return Err("Advisor token is externally referenced or ambiguous".into());}}
+ else if !hits.is_empty(){return Err("Original advisor token collides with existing reference".into());}
+ for files in generated{for(path,bytes)in *files{if path.starts_with("localisation/")||!path.ends_with(".txt"){continue;}let raw=std::str::from_utf8(bytes).map_err(|_|"Invalid generated script")?;if crate::country_dependencies::exact_reference_count(raw,token)>0{return Err("Advisor token is referenced by generated content".into());}}}
+ Ok(())
+}
+
 fn original_lifecycle_role(field:&str)->Option<&str>{let r=field.strip_prefix("role.")?;if matches!(r,"corps_commander"|"field_marshal"|"navy_leader"|"scientist"){Some(r)}else{None}}
 fn original_military_keys(role:&str)->[&'static str;5]{if role=="navy_leader"{["skill","attack_skill","defense_skill","maneuvering_skill","coordination_skill"]}else{["skill","attack_skill","defense_skill","planning_skill","logistics_skill"]}}
 fn original_skill(s:&str)->bool{s.parse::<u8>().is_ok_and(|n|(1..=10).contains(&n)&&n.to_string()==s)}
@@ -1034,12 +1075,14 @@ fn check_original_trait_refs(source:&Path,changes:&[OriginalCharacterChange])->R
 
 fn patch_original_character(raw:&str,changes:&[OriginalCharacterChange])->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
+ for c in changes{if let Some(role)=original_political_role(&c.field){if changes.iter().any(|x|x.id.eq_ignore_ascii_case(&c.id)&&original_trait_role(&x.field)==Some(role)){return Err("Restore other political role edits first".into());}}}
  for c in changes{if let Some(role)=original_lifecycle_role(&c.field){if changes.iter().any(|x|x.id.eq_ignore_ascii_case(&c.id)&&x.field!=c.field&&(x.field.starts_with(&format!("{role}."))||role!="scientist"&&original_lifecycle_role(&x.field).is_some_and(|r|r!="scientist"))){return Err("Restore other role edits before changing its lifecycle".into());}}}
  for c in changes{
   if !valid_character_draft_id(&c.id)||!seen.insert((c.id.to_ascii_lowercase(),c.field.clone())){return Err("Invalid or duplicate original character change".into());}
   let(a,b)=direct_plain_block(&next,"characters")?.ok_or("Missing character root")?;let (x,y)=direct_plain_block(&next[a..b],&c.id)?.ok_or("Missing character")?;let mut offset=a+x;let mut end=a+y;
   let field=c.field.as_str();
   let slot=original_portrait_slot(field);if slot.is_none()&&c.bytes.is_some(){return Err("Unexpected portrait payload".into());}
+  if let Some(role)=original_political_role(field){let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};let(x,y,value)=original_political_patch(&next[offset..end],&c.id,role,&c.value,nl)?;next.replace_range(offset+x..offset+y,&value);continue;}
   if let Some(role)=original_lifecycle_role(field){let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};let(x,y,value)=original_lifecycle_patch(&next[offset..end],role,&c.value,nl)?;next.replace_range(offset+x..offset+y,&value);continue;}
   if original_trait_role(field).is_some(){
    let(x,y)=original_trait_role_body(&next[offset..end],field)?;let start=offset+x;let end=offset+y;
@@ -1081,6 +1124,15 @@ fn prepare_original_character_edits(source:&Path,drafts:&[OriginalCharacterDraft
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());
   if name.contains(['/','\\',':','\0'])||!name.to_ascii_lowercase().ends_with(".txt")||total>40*1024*1024||!paths.insert(d.path.to_ascii_lowercase())||d.changes.is_empty()||d.changes.len()>2000||originals.get(name)!=Some(&d.original)||d.original==d.modified{return Err("Invalid or stale original character draft".into());}
   if d.changes.iter().any(|c|counts.get(&c.id.to_ascii_lowercase())!=Some(&1)){return Err("Ambiguous original character ID".into());}
+  for c in &d.changes{if let Some(role)=original_political_role(&c.field){
+   if c.value=="remove"{if role=="advisor"{let token=original_removed_advisor_token(&d.original,&c.id)?;check_original_advisor_token(source,&token,Some(&d.path),&[country_files,other_files,output])?;}}
+   else{let(identity,ledger,name,token)=original_political_add(&c.id,role,&c.value)?;
+    if role=="country_leader"{if !leader_type_catalog(source,&[],&[])?.contains_key(identity){return Err("Unknown original ideology subtype".into());}}
+    else{let slots=advisor_slot_catalog(source)?;if slots.get(identity)!=Some(&ledger.is_some()){return Err("Unknown original advisor slot or invalid ledger".into());}
+     let token=token.unwrap();check_original_advisor_token(source,&token,None,&[country_files,other_files,output])?;
+     if !keys.insert(token.to_ascii_lowercase()){return Err("Duplicate original advisor token".into());}loc.push_str(&format!(" {token}:0 \"{}\"\n",name.unwrap()));}
+   }
+  }}
   check_original_trait_refs(source,&d.changes)?;let expected=patch_original_character(&d.original,&d.changes)?;if expected!=d.modified{return Err("Unexpected original character edit".into());}
   for c in &d.changes{if original_portrait_slot(&c.field).is_some(){let path=original_portrait_path(c)?;let bytes=c.bytes.as_ref().ok_or("Missing portrait bytes")?;portrait_total=portrait_total.saturating_add(bytes.len());if portrait_total>16*1024*1024||fs::symlink_metadata(source.join(&path)).is_ok()||country_files.keys().chain(other_files.keys()).chain(output.keys()).chain(pending.keys()).any(|p|p.eq_ignore_ascii_case(&path)){return Err("Portrait output collision or size limit".into());}pending.insert(path,bytes.clone());}else if c.field=="name"{let key=format!("EDITOR_EXISTING_CHARACTER_{}",c.id);if !keys.insert(key.to_ascii_lowercase()){return Err("Duplicate character name key".into());}loc.push_str(&format!(" {key}:0 \"{}\"\n",c.value));}}
   if country_files.keys().chain(other_files.keys()).chain(output.keys()).any(|p|p.eq_ignore_ascii_case(&d.path)){return Err("Character file output collision".into());}
@@ -2511,6 +2563,15 @@ mod tests{
  }
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
   let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into()),traits:vec![]},CountryLeaderDraft{ideology:"socialist".into(),expire:None,traits:vec![]}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None,traits:vec![]}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None,traits:vec![]},CountryLeaderDraft{ideology:"conservative".into(),expire:None,traits:vec![]}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
+ }
+ #[test]fn original_political_lifecycle(){
+  let raw="characters={AAA_old={name=AAA_old}}";
+  let leader=OriginalCharacterChange{id:"AAA_old".into(),field:"role.country_leader".into(),value:"add democratic_subtype".into(),bytes:None};
+  let advisor=OriginalCharacterChange{id:"AAA_old".into(),field:"role.advisor".into(),value:"add political_advisor none Test Advisor".into(),bytes:None};
+  let result=patch_original_character(raw,&[leader,advisor]).unwrap();assert!(result.contains("country_leader = { ideology = democratic_subtype }"));assert!(result.contains("idea_token = EDITOR_ORIGINAL_ADV_AAA_old_political_advisor"));
+  let remove=OriginalCharacterChange{id:"AAA_old".into(),field:"role.country_leader".into(),value:"remove".into(),bytes:None};
+  assert_eq!(patch_original_character("characters={AAA_old={country_leader={ideology=test} name=AAA_old}}",std::slice::from_ref(&remove)).unwrap(),"characters={AAA_old={ name=AAA_old}}");
+  assert!(patch_original_character("characters={AAA_old={country_leader={ideology=test visible={always=yes}}}}",&[remove]).is_err());
  }
  #[test]fn original_repeat_traits_and_role_lifecycle(){
   let raw="characters={AAA_old={advisor={idea_token=one traits={a}} advisor={idea_token=two traits={b}}}}";

@@ -56,3 +56,13 @@ test('bounded role lifecycle insertion, removal and conflicts',()=>{
  assert.throws(()=>patchOriginalCharacter(source,[add,{...add,field:'role.navy_leader'}]));
  assert.throws(()=>patchOriginalCharacter(source,[add,{id:'AAA_old',field:'corps_commander.skill',value:'4'}]));
 });
+
+test('original political role lifecycle preserves other fields',()=>{
+ const source='characters={AAA_old={name=AAA_old}}';
+ const leader={id:'AAA_old',field:'role.country_leader',value:'add democratic_subtype'};
+ const advisor={id:'AAA_old',field:'role.advisor',value:'add political_advisor none Test Advisor'};
+ const modified=patchOriginalCharacter(source,[leader,advisor]);assert.match(modified,/country_leader = \{ ideology = democratic_subtype \}/);assert.match(modified,/idea_token = EDITOR_ORIGINAL_ADV_AAA_old_political_advisor/);
+ assert.equal(patchOriginalCharacter('characters={AAA_old={country_leader={ideology=test} name=AAA_old}}',[{...leader,value:'remove'}]),'characters={AAA_old={ name=AAA_old}}');
+ assert.throws(()=>patchOriginalCharacter('characters={AAA_old={country_leader={ideology=test visible={always=yes}}}}',[{...leader,value:'remove'}]));
+ assert.throws(()=>patchOriginalCharacter(source,[{...advisor,value:'add political_advisor none Bad "Name"'}]));
+});
