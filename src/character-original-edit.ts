@@ -1,5 +1,5 @@
 import {PORTRAIT_CATEGORIES,PORTRAIT_SIZES,portraitPath,validateCharacterPortraits,type PortraitCategory,type PortraitSize} from './character-portraits.ts';
-import {directNode,editDirect,parseScript,type ScriptNode} from './script-document.ts';
+import {directNode,editDirect,type ScriptNode} from './script-document.ts';
 import {validCreationName} from './country-create.ts';
 import {MILITARY_ROLES,militarySkillKeys} from './character-military.ts';
 export type OriginalCharacterChange={id:string;field:string;value:string;bytes?:number[]};
