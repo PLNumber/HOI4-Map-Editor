@@ -551,3 +551,6 @@
 
 ## UI-6b — character condition and portrait UX
 - Added bounded AND/OR condition insertion, known focus selection, native condition preview, lifecycle-effect insertion, advisor eligibility/AI/effect tabs, runtime event preview, and portrait category cards/count. Existing textarea and role validators remain authoritative; scientist inactive skill controls disabled. Added pure condition adapter tests. UI-6a frontend passed; remaining checks and latest GUI not verified. No expansion to arbitrary conditions, effects or engine execution.
+
+## UI-7 — trait and advisor workspace organization
+- Original/draft trait catalog filters, read-only source metadata, draft-reference summary, parent group insertion, confirmed draft deletion, searchable advisor source slot catalog and bounded slot insertion. Existing native validation and export unchanged. UI-6b frontend passed; other checks pending at inspection. Actual WebView2 acceptance pending.

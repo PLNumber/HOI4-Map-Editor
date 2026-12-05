@@ -330,3 +330,6 @@ Origin/recruitment filters, source field grouping, role cards and direct recruit
 
 ## UI-6b — character role authoring UX
 Bounded condition/effect builders, focus selector, script previews and category-based portrait editing. Next UI-7 trait/advisor workspaces, then UI-8 acceptance. No native semantics expansion.
+
+## UI-7 — trait and advisor presentation
+Source/draft browsing, parent references and advisor slot/capacity tools. Next UI-8 audit consistency, localisation, CI and actual GUI acceptance. Original traits remain read-only; advisor category draft limit unchanged.

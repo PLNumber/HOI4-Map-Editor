@@ -183,3 +183,5 @@
 - UI-6a: distinguish original, generated and independently authored characters. Country filters are based on direct country-history recruitment references only, not ID prefixes. Original fields retain exact field keys, grouped by role/lifecycle; preserve source-specific validation. Do not present generated clones or arbitrary role definitions as independently editable.
 
 - UI-6b: condition/effect builders are adapters to the existing bounded text grammar, not general Clausewitz authoring. Keep validators and owner scope unchanged; preview never stages or executes script. All six portrait payloads remain independent when filtering by category; original replacement restricts to its exact slot.
+
+- UI-7: original trait catalogs remain read-only; do not infer missing country-trait metadata or claim a full dependency graph. Parent/slot helpers append to the existing bounded grammar; native validators remain authoritative. Advisor source catalog is distinct from the one supported session category draft.
