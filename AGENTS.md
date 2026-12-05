@@ -177,3 +177,5 @@
 - UI-4: separate country selection context, original-country editing and independent/selected-template creation. Creation uses functional tabs but one validated transaction; preserve all input references, and keep draft-only restrictions on recruitment. Territory pagination is presentation-only; select-all applies to all filtered eligible states, not just the current page.
 
 - UI-4b: country filters reflect actual registration/draft state. Creation review is a local form projection only, never a cached native plan; apply re-reads the input and runs existing validation and confirmation. Existing popularity key/order rules and independent original-tag rename export safeguards remain unchanged.
+
+- UI-5: distinguish original ideology groups and session drafts, show group-owned subtypes and original/session values, scope icon selection to selected group and its members. Original subtype rows are read-only unless existing supported editing paths apply; new subtype extensions and new groups retain independent validators and transactions.

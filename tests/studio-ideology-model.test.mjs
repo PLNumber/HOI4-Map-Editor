@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ideologyGroupMembers,ideologyGroupSource,ideologyIconMatches,ideologyValueRows} from '../src/studio-ideology-model.ts';
+const raw='ideologies = { democracy = { types = { liberal = {} conservative = {} } } neutrality = { types = { monarch = {} } } }';
+test('group overview preserves ownership and distinguishes source/extension',()=>{const members=ideologyGroupMembers('democracy',raw,[],[{group:'democracy',type:{id:'custom',name:'Custom'}},{group:'neutrality',type:{id:'other',name:'Other'}}]);assert.deepEqual(members.map(m=>[m.id,m.origin,m.editable]),[['liberal','source',false],['conservative','source',false],['custom','draft',true]]);assert.ok(!ideologyGroupSource('democracy',raw).includes('monarch'));});
+test('icon scope is limited to selected group or its subtypes',()=>{assert.ok(ideologyIconMatches('democracy',['liberal'],{domain:'ideology_type',id:'liberal'}));assert.ok(!ideologyIconMatches('democracy',['liberal'],{domain:'ideology_type',id:'monarch'}));assert.ok(ideologyIconMatches(undefined,[],{domain:'ideology',id:'neutrality'}));});
+test('comparison excludes unsupported fields and tracks explicit edits',()=>{assert.deepEqual(ideologyValueRows(['a','b','c'],k=>k==='c'?null:'yes',k=>k==='b'?'no':undefined),[{key:'a',original:'yes',current:'yes',changed:false},{key:'b',original:'yes',current:'no',changed:true}]);});

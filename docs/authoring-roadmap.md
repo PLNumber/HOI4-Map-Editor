@@ -321,3 +321,6 @@ Separate identity/capital/localisation/color/flag properties; functional country
 
 ## UI-4b — country review and lifecycle UX
 Registration/draft filtering, creation review, popularity total and audit/rename separation. Next UI-5 ideology editor. Native creation and rename semantics unchanged; local review is not full native/game verification.
+
+## UI-5a — ideology editor
+Group origin filter, group/subtype navigation, original/session comparisons and contextual icon selection. Next UI-6 character editor, then UI-7 trait/advisor and UI-8 acceptance. No change to native authoring coverage.

@@ -1,5 +1,16 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Ideology groups":"이념 그룹",
+ "Definition origin":"정의 출처",
+ "All ideologies":"모든 이념",
+ "Original definition":"원본 정의",
+ "Select an ideology group":"이념 그룹을 선택하세요",
+ "New ideology type":"새 하위 이념",
+ "Original value":"원본 값",
+ "Current session value":"현재 세션 값",
+ "No original source for this draft":"신규 초안에는 원본 소스가 없습니다.",
+ "Unsaved configuration":"미적용 설정",
+ "Remove this ideology draft?":"이 이념 초안을 삭제할까요?",
  "Country type":"국가 유형",
  "All countries":"모든 국가",
  "Review":"검토",

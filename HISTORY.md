@@ -542,3 +542,6 @@
 
 ## UI-4b — country review and lifecycle presentation
 - Added country type filter and result count, exact popularity total meter, shared creation-input collector and review tab, separate lexical audit and original tag rename sections. Review cannot export or bypass the existing validated transaction; draft reconfiguration remains distinct from original-country rename. Added pure UI-model tests. UI-4a CI passed; latest CI/GUI pending.
+
+## UI-5a — ideology group workspace
+- Added group origin filter, current selection heading, subtype overview with draft links, group-local original source view, source/session comparison tables for supported rules, modifiers and AI attributes, scoped searchable icon targets, and unified actions. Preserve selected draft after applying and confirm deletion. Added presentation-model tests. UI-4b CI passed; latest CI/GUI pending. Original source is not a generated export preview and unsupported original subtypes remain read-only.
