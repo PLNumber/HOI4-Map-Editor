@@ -285,3 +285,6 @@ Repeated leader/advisor trait lists by stable native identity, bounded military/
 
 ## I10-6k6b2 — original political roles
 Absent leader/advisor insertion, simple unique removal, original subtype/slot resolution, explicit ledger, generated advisor token and English localisation, bounded lexical token dependency checks. Repeated role lifecycle and full script reference semantics pending. Next I10-6k7 role visibility/availability conditions.
+
+## I10-6k7a — advisor conditions
+Independent advisor allowed, visible, available and constant AI factor authoring with bounded flag conditions, journal and native validation. Next: structured trigger references and on_add/on_remove effects, other role visibility, original-role edits. Game validation pending.

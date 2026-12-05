@@ -506,3 +506,6 @@
 
 ## I10-6k6b2 — original political role lifecycle
 - Added absent country leader/advisor role insertion and unique simple original role removal, original subtype/slot validation, explicit ledger, isolated advisor token/name localisation, bounded exact-token dependency scan and generated content collision checks. Repeated role lifecycle, conditional/legacy fields, custom draft references and complete semantic dependencies remain unsupported. Native/engine verification pending; previous frontend passed.
+
+## I10-6k7a — independent advisor conditions and AI
+- Rechecked pinned vanilla GER/USA, Red Flood and Road to 56 GER condition examples. Added bounded advisor allowed (always yes/no), visible and available AND lists (always and positive/negative country/global flags), optional literal AI factor, UI, journal cloning, native serialization and TS/Rust tests. No engine evaluation, automatic flag definition, focus references, effects or existing role condition edits. Previous frontend passed; native/current CI pending.

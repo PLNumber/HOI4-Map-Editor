@@ -862,7 +862,36 @@ fn military_trait_refs(d:&MilitaryDraft)->(&'static str,&[String]){
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct AdvisorDraft{slot:String,ledger:Option<String>,cost:Option<u32>,can_be_fired:Option<bool>,traits:Vec<String>}
+struct AdvisorDraft{slot:String,ledger:Option<String>,cost:Option<u32>,can_be_fired:Option<bool>,traits:Vec<String>,#[serde(default)] rules:Option<AdvisorRules>}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct AdvisorRules{allowed:Option<bool>,visible:Vec<String>,available:Vec<String>,ai_factor:Option<String>}
+fn advisor_rule_line(raw:&str)->Result<String,String>{
+ let(key,value)=raw.split_once(' ').ok_or("Invalid advisor condition")?;
+ if key=="always"&&matches!(value,"yes"|"no"){return Ok(format!("always = {value}"));}
+ if !scientist_id(value){return Err("Invalid advisor flag symbol".into());}
+ match key{
+  "has_country_flag"|"has_global_flag"=>Ok(format!("{key} = {value}")),
+  "not_country_flag"=>Ok(format!("NOT = {{ has_country_flag = {value} }}")),
+  "not_global_flag"=>Ok(format!("NOT = {{ has_global_flag = {value} }}")),
+  _=>Err("Unsupported advisor condition".into())
+ }
+}
+fn valid_advisor_ai_factor(s:&str)->bool{
+ let mut parts=s.split('.');let whole=parts.next().unwrap_or("");if whole.is_empty()||whole.len()>4||!whole.bytes().all(|b|b.is_ascii_digit())||whole.len()>1&&whole.starts_with('0'){return false;}
+ if let Some(frac)=parts.next(){if frac.is_empty()||frac.len()>3||!frac.bytes().all(|b|b.is_ascii_digit()){return false;}}parts.next().is_none()
+}
+fn advisor_rules_text(d:Option<&AdvisorRules>)->Result<String,String>{
+ let Some(d)=d else{return Ok(String::new())};let mut out=String::new();
+ if let Some(allowed)=d.allowed{out.push_str(&format!("   allowed = {{ always = {} }}\n",if allowed{"yes"}else{"no"}));}
+ for(key,rows)in [("visible",&d.visible),("available",&d.available)]{
+  if rows.is_empty(){continue;}let mut seen=HashSet::new();if rows.len()>24||rows.iter().any(|row|!seen.insert(row)){return Err("Invalid or duplicate advisor conditions".into());}
+  out.push_str(&format!("   {key} = {{\n"));for row in rows{out.push_str(&format!("    {}\n",advisor_rule_line(row)?));}out.push_str("   }\n");
+ }
+ if let Some(factor)=&d.ai_factor{if !valid_advisor_ai_factor(factor){return Err("Invalid advisor AI factor".into());}out.push_str(&format!("   ai_will_do = {{ factor = {factor} }}\n"));}
+ Ok(out)
+}
+
 
 fn valid_advisor_slot_id(s:&str)->bool{!s.is_empty()&&s.len()<=64&&s.as_bytes()[0].is_ascii_alphabetic()&&political_identifier(s)}
 fn advisor_slots_in_body(raw:&str)->Result<Vec<(&str,&str)>,String>{
@@ -929,7 +958,7 @@ fn advisor_role_text(id:&str,roles:&[AdvisorDraft],traits:&HashSet<String>)->Res
  if roles.len()>32{return Err("Too many advisor roles".into());}let mut slots=HashSet::new();let mut out=String::new();
  for a in roles{let needs=matches!(a.slot.as_str(),"theorist"|"high_command");if !valid_advisor_slot_id(&a.slot)||advisor_token(id,&a.slot).len()>128||!slots.insert(a.slot.to_ascii_lowercase())||if needs{!a.ledger.as_deref().is_some_and(|l|matches!(l,"army"|"navy"|"air"))}else{a.ledger.as_deref().is_some_and(|l|advisor_slot(&a.slot)||!matches!(l,"army"|"navy"|"air"))}{return Err("Invalid advisor slot or ledger".into());}
   if a.cost.is_some_and(|v|v>10000)||a.traits.len()>16||a.traits.iter().any(|t|!political_identifier(t)||!traits.contains(t))||a.traits.iter().map(|t|t.to_ascii_lowercase()).collect::<HashSet<_>>().len()!=a.traits.len(){return Err("Invalid advisor cost or trait".into());}
-  out.push_str(&format!("  advisor = {{\n   slot = {}\n   idea_token = {}\n",a.slot,advisor_token(id,&a.slot)));if let Some(l)=&a.ledger{out.push_str(&format!("   ledger = {l}\n"));}if let Some(v)=a.cost{out.push_str(&format!("   cost = {v}\n"));}if let Some(v)=a.can_be_fired{out.push_str(&format!("   can_be_fired = {}\n",if v{"yes"}else{"no"}));}out.push_str(&format!("   traits = {{ {} }}\n  }}\n",a.traits.join(" ")));
+  out.push_str(&format!("  advisor = {{\n   slot = {}\n   idea_token = {}\n",a.slot,advisor_token(id,&a.slot)));if let Some(l)=&a.ledger{out.push_str(&format!("   ledger = {l}\n"));}if let Some(v)=a.cost{out.push_str(&format!("   cost = {v}\n"));}if let Some(v)=a.can_be_fired{out.push_str(&format!("   can_be_fired = {}\n",if v{"yes"}else{"no"}));}out.push_str(&format!("   traits = {{ {} }}\n",a.traits.join(" ")));out.push_str(&advisor_rules_text(a.rules.as_ref())?);out.push_str("  }\n");
  }Ok(out)
 }
 fn valid_character_draft_id(id:&str)->bool{!id.is_empty()&&id.len()<=96&&id.as_bytes()[0].is_ascii_alphabetic()&&id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')}
@@ -2370,7 +2399,7 @@ mod tests{
   fs::write(root.join("common/idea_tags/base.txt"),"idea_categories={government={character_slot=political_advisor ledger=civilian}}").unwrap();
   fs::write(root.join("common/unit_leader/base.txt"),"leader_traits={base_unit={type=land}}").unwrap();
   let root=fs::canonicalize(root).unwrap();
-  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()]}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()]}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None}),portraits:vec![],scientist:None};
+  let character=CharacterDraft{id:"AAA_new".into(),name:"New Person".into(),leaders:vec![CountryLeaderDraft{ideology:"test_neutral".into(),expire:None,traits:vec!["test_country_trait".into()]}],military:Some(MilitaryDraft::Corps{skill:3,attack_skill:2,defense_skill:2,planning_skill:2,logistics_skill:2,traits:vec!["test_unit_trait".into()]}),advisors:vec![AdvisorDraft{slot:"political_advisor".into(),ledger:None,cost:Some(100),can_be_fired:Some(true),traits:vec!["test_country_trait".into()],rules:None}],runtime:Some(CharacterRuntime{kind:"transfer".into(),from:"AAA".into(),target:"BBB".into(),size:None}),portraits:vec![],scientist:None};
   let drafts=vec![character];let path="history/countries/AAA - Editor.txt";
   let original="capital=1\nset_politics={ruling_party=neutrality}\n";
   let mut generated=BTreeMap::from([(path.into(),original.as_bytes().to_vec()),("common/country_tags/zz_editor_AAA.txt".into(),b"AAA = \"countries/Editor_AAA.txt\"".to_vec())]);
@@ -2553,7 +2582,7 @@ mod tests{
  let mut d=CountryTraitDraft{id:"custom_trait".into(),name:"Custom Trait".into(),description:"Description".into(),modifiers:vec![IdeologyModifier{key:"stability_factor".into(),value:"-0.1".into()}],sprite:None};let empty=BTreeMap::new();let mut out=BTreeMap::new();prepare_country_traits(&root,std::slice::from_ref(&d),&empty,&mut out).unwrap();assert!(String::from_utf8_lossy(&out["common/country_leader/zz_editor_country_traits.txt"]).contains("stability_factor = -0.1"));d.id="original".into();assert!(prepare_country_traits(&root,&[d],&empty,&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn advisor_roles_validate_slot_ledger_and_traits(){
-  let traits=HashSet::from(["test_trait".to_owned()]);let mut a=AdvisorDraft{slot:"high_command".into(),ledger:Some("army".into()),cost:Some(100),can_be_fired:Some(false),traits:vec!["test_trait".into()]};let raw=advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).unwrap();assert!(raw.contains("idea_token = EDITOR_ADV_AAA_new_high_command"));assert!(raw.contains("can_be_fired = no"));a.ledger=None;assert!(advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).is_err());a.slot="political_advisor".into();a.traits=vec!["unknown".into()];assert!(advisor_role_text("AAA_new",&[a],&traits).is_err());
+  let traits=HashSet::from(["test_trait".to_owned()]);let mut a=AdvisorDraft{slot:"high_command".into(),ledger:Some("army".into()),cost:Some(100),can_be_fired:Some(false),traits:vec!["test_trait".into()],rules:None};let raw=advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).unwrap();assert!(raw.contains("idea_token = EDITOR_ADV_AAA_new_high_command"));assert!(raw.contains("can_be_fired = no"));a.ledger=None;assert!(advisor_role_text("AAA_new",std::slice::from_ref(&a),&traits).is_err());a.slot="political_advisor".into();a.traits=vec!["unknown".into()];assert!(advisor_role_text("AAA_new",&[a],&traits).is_err());
  }
  #[test]fn military_roles_validate_branch_and_values(){
  let land=MilitaryDraft::Corps{skill:3,attack_skill:4,defense_skill:2,planning_skill:3,logistics_skill:2,traits:vec![]};let raw=military_role_text(Some(&land)).unwrap();assert!(raw.contains("corps_commander ="));assert!(raw.contains("planning_skill = 3"));assert!(!raw.contains("maneuvering_skill"));
@@ -2563,6 +2592,11 @@ mod tests{
  }
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
   let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into()),traits:vec![]},CountryLeaderDraft{ideology:"socialist".into(),expire:None,traits:vec![]}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None,traits:vec![]}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None,traits:vec![]},CountryLeaderDraft{ideology:"conservative".into(),expire:None,traits:vec![]}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
+ }
+ #[test]fn advisor_rules_serialize_and_reject_invalid(){
+  let mut r=AdvisorRules{allowed:Some(true),visible:vec!["has_country_flag editor_unlocked".into()],available:vec!["not_global_flag editor_blocked".into(),"always yes".into()],ai_factor:Some("1.500".into())};
+  let raw=advisor_rules_text(Some(&r)).unwrap();assert!(raw.contains("allowed = { always = yes }"));assert!(raw.contains("NOT = { has_global_flag = editor_blocked }"));assert!(raw.contains("ai_will_do = { factor = 1.500 }"));
+  r.visible.push("has_country_flag x }".into());assert!(advisor_rules_text(Some(&r)).is_err());r.visible.pop();r.ai_factor=Some("1e4".into());assert!(advisor_rules_text(Some(&r)).is_err());assert_eq!(advisor_rules_text(None).unwrap(),"");
  }
  #[test]fn original_political_lifecycle(){
   let raw="characters={AAA_old={name=AAA_old}}";
@@ -2628,7 +2662,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-advisor-slots-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("common/idea_tags")).unwrap();
   fs::write(root.join("common/idea_tags/base.txt"),"idea_categories={cabinet={character_slot=foreign_minister character_slot=foreign_minister slot=trade_laws ledger=civilian} staff={character_slot=custom_command ledger=invalid}} slot_ledgers={foreign_minister=civilian}").unwrap();
   let slots=advisor_slot_catalog(&fs::canonicalize(&root).unwrap()).unwrap();assert_eq!(slots.get("foreign_minister"),Some(&false));assert_eq!(slots.get("custom_command"),Some(&true));assert!(!slots.contains_key("trade_laws"));
-  let a=AdvisorDraft{slot:"foreign_minister".into(),ledger:None,cost:None,can_be_fired:None,traits:vec![]};assert!(advisor_role_text("AAA_new",&[a],&HashSet::new()).unwrap().contains("slot = foreign_minister"));fs::remove_dir_all(root).unwrap();
+  let a=AdvisorDraft{slot:"foreign_minister".into(),ledger:None,cost:None,can_be_fired:None,traits:vec![],rules:None};assert!(advisor_role_text("AAA_new",&[a],&HashSet::new()).unwrap().contains("slot = foreign_minister"));fs::remove_dir_all(root).unwrap();
  }
  #[test]fn custom_portrait_payload_and_path(){
   let root=std::env::temp_dir().join(format!("hoi4-portrait-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(&root).unwrap();
