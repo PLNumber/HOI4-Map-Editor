@@ -521,3 +521,6 @@
 
 ## UI-1a — studio shell and functional tabs
 - Reparent existing actions without replacing handlers: File/Edit/View/Settings menus, grouped left domain navigation, compact map toolbar. Added keyboard-accessible reusable functional tabs; country, character and ideology editors split by domain section, with nested character and ideology draft tabs and native invalid-field reveal. Startup File menu groups legacy inputs. Existing editors are still modal, not independent docked workspaces. Other editor internals, complete localisation and Windows GUI checks remain pending.
+
+## UI-1b — docked workspace tabs
+- Converted six existing domain browsers to non-modal docked workspaces with permanent map tab, switching/close/reload, active navigation and stale gates. Guarded mutating callbacks and async mutation switching; invalidate inactive editor snapshots after journal changes and all after undo/redo/language changes. Added workspace state tests. Fixed UI-1a CI findings (duplicate Map/Color localisation keys; test passed object instead of draft array). Latest CI and Windows GUI still pending. One tab per domain, not per entity; source and map-operation dialogs remain modal.

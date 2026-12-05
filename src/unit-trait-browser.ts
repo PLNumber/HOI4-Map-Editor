@@ -1,3 +1,4 @@
+import {guardStudioOptions} from './studio-ui.ts';
 import {traitIconInput} from './unit-trait-icon-input.ts';
 import {COMBAT_XP_MODES,type CombatXpMode,type UnitTraitGrowth} from './unit-trait-growth.ts';
 import type {UnitTraitUnlock,TraitParentGroup} from './unit-trait-unlock.ts';
@@ -5,8 +6,9 @@ import {UNIT_MODIFIER_FIELDS,UNIT_MODIFIER_BLOCKS,unitModifierFits,type UnitModi
 import {UNIT_TRAIT_SKILLS,stageUnitTrait,type UnitTraitDraft,type UnitTraitRecord,type UnitTraitType,type UnitTraitSkill} from './unit-trait-create.ts';
 type Options={label:(s:string)=>string;load:()=>Promise<UnitTraitRecord[]>;drafts:()=>readonly UnitTraitDraft[];editable:()=>boolean;reserved:()=>readonly string[];apply:(drafts:UnitTraitDraft[])=>void};
 export function mountUnitTraitBrowser(anchor:HTMLElement,o:Options){
+ o=guardStudioOptions('unitTraits',o);
  const button=document.createElement('button');button.type='button';button.textContent=o.label('Unit leader traits');button.dataset.studioDomain='unitTraits';anchor.after(button);
- const dialog=document.createElement('dialog');dialog.style.width='min(680px,92vw)';dialog.style.maxHeight='85vh';
+ const dialog=document.createElement('dialog');dialog.dataset.studioDomain='unitTraits';dialog.style.width='min(680px,92vw)';dialog.style.maxHeight='85vh';
  const title=document.createElement('h2');title.textContent=o.label('Unit leader traits');const status=document.createElement('p');status.setAttribute('role','status');
  const list=document.createElement('select');list.setAttribute('aria-label',o.label('Trait drafts'));const form=document.createElement('form');
  const field=(label:string,max:number)=>{const l=document.createElement('label');l.style.display='block';l.textContent=o.label(label)+' ';const i=document.createElement('input');i.maxLength=max;i.required=true;l.append(i);form.append(l);return i;};
@@ -49,7 +51,7 @@ export function mountUnitTraitBrowser(anchor:HTMLElement,o:Options){
  function hydrate(key:string){selected=key;const d=o.drafts().find(d=>d.id===key);id.value=d?.id??'';id.readOnly=!!d;name.value=d?.name??'';description.value=d?.description??'';for(const [k,i] of choices)i.checked=d?.types.includes(k)??false;for(const [k,i] of skills)i.value=d?.skills.find(s=>s.key===k)?.value.toString()??'';for(const [k,i] of factors)i.value=d?.factors.find(s=>s.key===k)?.value??'';for(const f of UNIT_MODIFIER_FIELDS)modifierInputs.get(f.block+'/'+f.key)!.value=d?.modifiers?.find(m=>m.block===f.block&&m.key===f.key)?.value??'';updateModifierAvailability();hydrateUnlock(d);hydrateGrowth(d?.growth);icon.reset(d?.icon);remove.hidden=!d;form.hidden=!ready||!o.editable();}
  function render(key=''){list.replaceChildren();const n=document.createElement('option');n.value='';n.textContent=o.label('Create trait');list.append(n);for(const d of o.drafts()){const opt=document.createElement('option');opt.value=d.id;opt.textContent=d.id+' · '+d.name;list.append(opt);}list.value=key;hydrate(key);}
  list.addEventListener('change',()=>hydrate(list.value));close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{ticket++;ready=false;icon.reset();});
- button.addEventListener('click',async()=>{dialog.showModal();const n=++ticket;ready=false;render();status.textContent=o.label('Loading trait definitions…');try{const records=await o.load();if(n!==ticket||!dialog.open)return;originals=records;ready=true;status.textContent=o.label('Original trait IDs')+': '+records.length;render();}catch(e){if(n===ticket)status.textContent=String(e);}});
+ button.addEventListener('click',async()=>{dialog.show();const n=++ticket;ready=false;render();status.textContent=o.label('Loading trait definitions…');try{const records=await o.load();if(n!==ticket||!dialog.open)return;originals=records;ready=true;status.textContent=o.label('Original trait IDs')+': '+records.length;render();}catch(e){if(n===ticket)status.textContent=String(e);}});
  form.addEventListener('submit',e=>{e.preventDefault();if(!ready||!o.editable())return;try{const key=id.value.trim();if(!selected&&o.drafts().some(d=>d.id===key))throw Error('Trait draft already exists');o.apply(stageUnitTrait(originals,o.drafts(),selected||key,{id:key,name:name.value.trim(),description:description.value.trim(),types:[...choices].filter(([,i])=>i.checked).map(([k])=>k),skills:[...skills].flatMap(([key,i])=>i.value.trim()?[{key,value:Number(i.value)}]:[]),factors:[...factors].flatMap(([key,i])=>i.value.trim()?[{key,value:i.value.trim()}]:[]),modifiers:readModifiers(),unlock:readUnlock(),growth:readGrowth(),icon:icon.read()},o.reserved()));render(key);status.textContent=o.label('Trait draft saved');}catch(e){status.textContent=String(e);}});
  remove.addEventListener('click',()=>{if(!ready||!selected||!o.editable())return;try{o.apply(stageUnitTrait(originals,o.drafts(),selected,null,o.reserved()));render();status.textContent=o.label('Trait draft saved');}catch(e){status.textContent=String(e);}});
 }

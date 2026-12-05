@@ -1,8 +1,10 @@
+import {guardStudioOptions} from './studio-ui.ts';
 import {planAdvisorCategory,type AdvisorCategoryDraft,type IdeaTagSource} from './advisor-category-create.ts';
 type Options={label:(s:string)=>string;editable:()=>boolean;load:()=>Promise<readonly IdeaTagSource[]>;draft:()=>AdvisorCategoryDraft|null;apply:(draft:AdvisorCategoryDraft|null)=>void};
 export function mountAdvisorCategoryEditor(anchor:HTMLElement,o:Options){
+ o=guardStudioOptions('advisorCategories',o);
  const button=document.createElement('button');button.type='button';button.textContent=o.label('Advisor categories');button.dataset.studioDomain='advisorCategories';anchor.after(button);
- const dialog=document.createElement('dialog');dialog.className='v-state-dialog';document.body.append(dialog);
+ const dialog=document.createElement('dialog');dialog.dataset.studioDomain='advisorCategories';dialog.className='v-state-dialog';document.body.append(dialog);
  const form=document.createElement('form');dialog.append(form);
  const heading=document.createElement('h2');heading.textContent=o.label('Advisor categories');form.append(heading);
  const note=document.createElement('p');note.textContent=o.label('Create one category draft or extend an existing character category. Game GUI layout and localisation are not generated.');form.append(note);
@@ -28,6 +30,6 @@ export function mountAdvisorCategoryEditor(anchor:HTMLElement,o:Options){
  check.addEventListener('click',()=>{try{inspect();message.textContent=o.label('Preview');}catch(err){preview.textContent='';message.textContent=String(err);}});
  form.addEventListener('submit',ev=>{ev.preventDefault();try{if(!o.editable())throw Error('Editing unavailable');o.apply(inspect());dialog.close();}catch(err){message.textContent=String(err);}});
  remove.addEventListener('click',()=>{try{if(!o.editable())throw Error('Editing unavailable');o.apply(null);dialog.close();}catch(err){message.textContent=String(err);}});
- button.addEventListener('click',async()=>{dialog.showModal();const current=++ticket;apply.disabled=check.disabled=remove.disabled=true;message.textContent=o.label('Loading…');preview.textContent='';sources=[];try{sources=await o.load();if(current!==ticket||!dialog.open)return;path.replaceChildren();for(const s of sources){const opt=document.createElement('option');opt.value=s.path;opt.textContent=s.path;path.append(opt);}const d=o.draft();if(d)path.value=d.path;mode.value=d?.mode??'new';category.value=d?.category??'';ledger.value=d?.ledger??'civilian';slots.value=d?.slots.map(s=>s.id+' '+s.capacity).join('\n')??'';sync();check.disabled=false;apply.disabled=!o.editable();remove.disabled=!o.editable()||!d;message.textContent='';}catch(err){if(current===ticket&&dialog.open)message.textContent=String(err);}});
+ button.addEventListener('click',async()=>{dialog.show();const current=++ticket;apply.disabled=check.disabled=remove.disabled=true;message.textContent=o.label('Loading…');preview.textContent='';sources=[];try{sources=await o.load();if(current!==ticket||!dialog.open)return;path.replaceChildren();for(const s of sources){const opt=document.createElement('option');opt.value=s.path;opt.textContent=s.path;path.append(opt);}const d=o.draft();if(d)path.value=d.path;mode.value=d?.mode??'new';category.value=d?.category??'';ledger.value=d?.ledger??'civilian';slots.value=d?.slots.map(s=>s.id+' '+s.capacity).join('\n')??'';sync();check.disabled=false;apply.disabled=!o.editable();remove.disabled=!o.editable()||!d;message.textContent='';}catch(err){if(current===ticket&&dialog.open)message.textContent=String(err);}});
  dialog.addEventListener('close',()=>{ticket++;});
 }

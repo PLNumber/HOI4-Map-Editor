@@ -695,7 +695,8 @@ function mount(b:Bundle,local:boolean){
   }
   overlayDirty=true;
  }
- function refreshAfterTransaction(){
+ function refreshAfterTransaction(allWorkspaces=false){
+  studioShell?.invalidate(allWorkspaces);
   if(bordersDirty){
    bordersDirty=false;
    lines.replaceChildren();tiles.clear();drawnBlocked.clear();neighbors.clear();lastBox='';lastMask=-1;borders();
@@ -1657,8 +1658,8 @@ function mount(b:Bundle,local:boolean){
   if(p.kind==='land'&&p.state===e.id){const facility=document.createElement('button');facility.type='button';facility.textContent=t('Edit province facilities');facility.addEventListener('click',()=>openStateEditor(e,p,'province'));actions.append(facility);const vp=document.createElement('button');vp.type='button';vp.textContent=t('Edit victory points');vp.addEventListener('click',()=>openStateEditor(e,p,'vp'));actions.append(vp);const transfer=document.createElement('button');transfer.type='button';transfer.textContent=t('Transfer province');transfer.disabled=e.members.length<=1;transfer.addEventListener('click',()=>openTransfer(e,p));actions.append(transfer);const create=document.createElement('button');create.type='button';create.textContent=t('Create state');create.disabled=e.members.length<=1;create.addEventListener('click',()=>openCreateState(e,p));actions.append(create);const merge=document.createElement('button');merge.type='button';merge.textContent=t('Merge and remove state');merge.disabled=Object.values(b.states).some(s=>s.id>e.id);merge.addEventListener('click',()=>openMerge(e));actions.append(merge);const def=document.createElement('button');def.type='button';def.textContent=t('Edit province definition');def.addEventListener('click',()=>openProvinceDefinition(p));actions.append(def);const pixels=document.createElement('button');pixels.type='button';pixels.textContent=t('Edit province pixels');pixels.addEventListener('click',()=>void openRasterEditor(p));actions.append(pixels);const newProvince=document.createElement('button');newProvince.type='button';newProvince.textContent=t('Create province');newProvince.addEventListener('click',()=>void openNewProvince(p));actions.append(newProvince);const mergeProvince=document.createElement('button');mergeProvince.type='button';mergeProvince.textContent=t('Merge and remove province');mergeProvince.disabled=b.provinces.some(q=>q.id>p.id)||hasSessionChanges();mergeProvince.addEventListener('click',()=>void openProvinceMerge(p));actions.append(mergeProvince);}
   bar.append(title,actions);inspector.append(bar);
  }
- undoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.undo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
- redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction();}catch(err){status.textContent=String(err);}});
+ undoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.undo())refreshAfterTransaction(true);}catch(err){status.textContent=String(err);}});
+ redoBtn.addEventListener('click',()=>{try{if(!exporting&&!envBusy&&!rasterBusy&&edits.redo())refreshAfterTransaction(true);}catch(err){status.textContent=String(err);}});
  exportBtn.addEventListener('click',()=>{
   if(exporting)return;const lines:string[]=[];if(advisorCategoryDraft){const p=planAdvisorCategory(advisorTagSources,advisorCategoryDraft);lines.push('Advisor category · '+p.path+'\n--- Original ---\n'+p.original+'\n--- Modified ---\n'+p.modified);}
   for(const d of countryDraftsList())lines.push('New country: '+d.plan.request.tag+' · '+d.plan.request.name+' · '+d.plan.request.capital+' · '+d.states.length+' states · '+Object.keys(d.plan.texts).filter(p=>!creationStateEdits(d.plan.request).some(s=>s.stateSource===p)).join(', ')+' · six TGA flags');
@@ -2046,8 +2047,8 @@ function mount(b:Bundle,local:boolean){
  viewport.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){if(!drag.moved){const p=point(e.clientX,e.clientY);select(!p?null:useGpu&&gpu?gpu.pick(p.x,p.y):pickSvg(p.x,p.y));}drag=null;}});
  viewport.addEventListener('lostpointercapture',()=>{drag=null;});viewport.addEventListener('pointercancel',()=>{drag=null;});
  function refreshCount(){el('v-count').textContent=language==='ko'?b.provinces.length.toLocaleString()+' 프로빈스 · '+Object.keys(b.states).length+' 주 · '+Object.keys(b.regions).length+' 전략 지역':b.provinces.length.toLocaleString()+' provinces · '+Object.keys(b.states).length+' states · '+Object.keys(b.regions).length+' regions';}
- const refreshStudioLabels=mountStudioShell(t);
- languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);refreshStudioLabels();refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
+ const studioShell=mountStudioShell(t);
+ languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);studioShell.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
  borders();visibility();fit();changeMode();perf.textContent='Initializing WebGL 2…';renderer.value='gpu';activateRenderer();void loadSources();
 }

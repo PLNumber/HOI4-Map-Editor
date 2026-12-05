@@ -145,3 +145,23 @@ button.v-primary:disabled{cursor:default}
 .studio-tabs{min-width:0;margin:12px 0}.studio-tabbar{display:flex;gap:3px;flex-wrap:wrap;border-bottom:1px solid #465564;padding:0 0 3px}.studio-tabbar button{font-size:12px;background:transparent;border:1px solid transparent;border-radius:3px;padding:8px 9px}.studio-tabbar button[aria-selected="true"]{background:#314657;border-bottom:2px solid #8bb9dd;color:#fff}.studio-tabpanel{padding:12px 0;min-width:0;display:flex;flex-direction:column;gap:10px}.studio-tab-empty{color:#aabcc9;font-size:12px}.studio-tabpanel>p{overflow-wrap:anywhere}.studio-dialog :focus-visible,.studio-menu :focus-visible,.studio-navigation :focus-visible{outline:2px solid #8bb9dd;outline-offset:2px}
 @media(max-width:850px){.studio-workspace{grid-template-columns:140px minmax(0,1fr)}.studio-topline .tag{display:none}}
 @media(max-width:600px){.studio-workspace{grid-template-columns:112px minmax(0,1fr)}.studio-navigation button{font-size:11px}.studio-topline{gap:3px}.studio-menu summary{padding:6px}.studio-topline strong{font-size:11px}}
+
+/* Docked workspaces retain one editor instance per domain. Map keeps its dimensions while inactive. */
+.studio-deck{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0;overflow:hidden}
+.studio-work-tabs{display:flex;align-items:stretch;gap:2px;background:#1a232c;border-bottom:1px solid #3a4c5b;overflow-x:auto;min-height:37px;padding:3px 5px 0}
+.studio-work-tabgroup{display:flex;align-items:center;flex:none;border:1px solid #3a4b58;border-bottom:0;border-radius:4px 4px 0 0;background:#263540}
+.studio-work-tabgroup[hidden],.studio-work-page[hidden],.studio-map-toolbar[hidden],.studio-stale-gate[hidden],.studio-docked[hidden]{display:none!important}
+.studio-work-tab{flex:none;border:0;background:transparent;color:#aebfcb;border-radius:3px;padding:7px 12px;font-size:12px;white-space:nowrap}
+.studio-work-tab[aria-selected="true"]{color:white;background:#344e61;border-bottom:2px solid #8bb9dd}
+.studio-work-tabgroup:has(.studio-work-tab[aria-selected="true"]){background:#344e61}
+.studio-work-close{border:0;background:transparent;padding:4px 8px;font-size:16px;color:#b5c4ce}
+.studio-work-stale .studio-work-tab::after{content:" •";color:#efba76}
+.studio-work-pages{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);position:relative;min-height:0;min-width:0;overflow:hidden}
+.studio-work-pages>.vanilla-layout,.studio-work-page{grid-area:1/1;min-height:0;min-width:0}
+.studio-map-inactive{visibility:hidden;pointer-events:none}
+.studio-work-page{background:#19232c;overflow:auto;padding:18px clamp(12px,2vw,30px)}
+.studio-docked{position:static!important;width:100%!important;max-width:1400px!important;max-height:none!important;height:auto!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible!important;box-shadow:none!important;color:inherit!important}
+.studio-docked:not([open]){display:none!important}
+.studio-docked h2{margin:0 0 12px;font-size:20px}.studio-docked>p[role="status"]{color:#afc1cf;font-size:12px;overflow-wrap:anywhere}
+.studio-stale-gate{padding:20px;max-width:600px;border:1px solid #806b4e;background:#29343b;border-radius:5px;margin:18px auto}
+.studio-navigation button.studio-nav-current{background:#344f64;border-left:3px solid #8bb9dd}

@@ -17,7 +17,7 @@ test('military visibility is country scope; scientist visibility uses owner',()=
 
 test('full role journal snapshot is independent of nested mutable input',()=>{
  const draft={id:'AAA_person',name:'Test',leaders:[{ideology:'test_type',traits:['trait_a']}],military:{role:'corps_commander',skill:1,attack_skill:1,defense_skill:1,planning_skill:1,logistics_skill:1,visible:['has_completed_focus AAA_one']},scientist:{skills:[{specialization:'specialization_test',level:2}],traits:['scientist_trait_test'],visible:['always yes']},advisors:[{slot:'political_advisor',traits:[],rules:{visible:[],available:['has_completed_focus AAA_one'],onAdd:['set_country_flag hired'],onRemove:['clr_country_flag hired']}}]};
- const copy=cloneCharacterDraft(draft);const before=characterDraftSource(copy).raw;
+ const copy=cloneCharacterDraft(draft);const before=characterDraftSource([copy]).raw;
  draft.leaders[0].traits.push('other_trait');draft.military.visible[0]='always no';draft.scientist.skills[0].level=8;draft.advisors[0].rules.onAdd[0]='set_country_flag changed';
- assert.equal(characterDraftSource(copy).raw,before);
+ assert.equal(characterDraftSource([copy]).raw,before);
 });

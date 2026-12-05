@@ -180,3 +180,5 @@ Before further authoring, run the latest development branch with `npm ci` and `n
 ## Studio UI preview (UI-1a)
 
 After loading vanilla, use the top File/Edit/View/Settings menus for global operations and the left navigation for country, ideology, character and trait editors. The map toolbar contains only contextual controls. Country, ideology and character dialogs have functional tabs; character and ideology draft forms have nested role/settings tabs. Existing apply actions and session Undo/Redo are unchanged. Docked multi-editor workspaces and full translation remain future work.
+
+UI-1b: use the left navigation or opened work tabs to switch between the map and six domain editors. Switching preserves unapplied inputs when no other shared edits occur. If another domain changes data, reload the stale tab before editing; reload/close can discard unapplied inputs, but applied session drafts remain in the journal. Undo/Redo invalidates open domain snapshots. One tab per domain; map operation dialogs remain modal.

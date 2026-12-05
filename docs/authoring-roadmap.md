@@ -300,3 +300,6 @@ Unified character snapshot cloning, source/draft identity refresh and optional c
 
 ## UI-1a — shell and editor tab foundation (before I10-7)
 Grouped global menu, domain navigation, contextual map toolbar, common tab panels, country/character/ideology functional partitions. UI-1b: full workspace tabs and docked editor migration; UI-2 onward: shared fields and all remaining domain internals, Korean localisation and Windows acceptance. No authoring or game semantics changed.
+
+## UI-1b — docked workspaces
+Map + six domain tabs, inactive UI state retention, explicit stale reload after shared changes and guarded mutation paths. One per domain; independent entity tabs and finer shared field/layout controls remain UI-2 onward. Previous CI failures repaired, latest CI pending.

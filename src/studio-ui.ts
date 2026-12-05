@@ -1,3 +1,4 @@
+import {WorkspaceTabs} from './studio-workspace-model.ts';
 // UI-only composition: preserve existing DOM controls and their event handlers.
 type Label=(key:string)=>string;
 type Tab={key:string;label:string;nodes:HTMLElement[]};
@@ -23,6 +24,15 @@ export function editorTabs(parent:HTMLElement,label:Label,tabs:Tab[],initial=tab
  return {root,select,update};
 }
 export function studioDialog(dialog:HTMLDialogElement){dialog.classList.add('studio-dialog');}
+let currentStudio:{canEdit:(id:string)=>boolean;begin:()=>()=>void}|undefined;
+// Guard existing mutating callbacks without changing authoring models or their signatures.
+export function guardStudioOptions<T extends object>(id:string,options:T):T{
+ return new Proxy(options,{get(target,key,receiver){const value=Reflect.get(target,key,receiver);if(typeof key!=='string'||typeof value!=='function')return value;
+ if(['editable','canCreate','canReconfigure','canRenameOriginal'].includes(key))return (...args:unknown[])=>!!currentStudio?.canEdit(id)&&Reflect.apply(value,target,args);
+ if(!/^(apply|createCountry$|removeCountryDraft$|restoreFlag$|setTerritorySelected$|planRename$|exportRename$)/.test(key))return value;
+ return (...args:unknown[])=>{const studio=currentStudio;if(!studio?.canEdit(id))throw Error('Inactive or stale workspace; reload before editing');const end=studio.begin();try{const result=Reflect.apply(value,target,args);if(result instanceof Promise)return result.finally(end);end();return result;}catch(err){end();throw err;}};
+ }});
+}
 const domainLabels:Record<string,string>={countries:'Countries',ideologies:'Ideologies',characters:'Characters',countryTraits:'Country traits',unitTraits:'Unit leader traits',advisorCategories:'Advisor categories'};
 export function mountStudioShell(label:Label){
  const header=document.querySelector<HTMLElement>('body > header')!,layout=document.querySelector<HTMLElement>('.vanilla-layout')!;
@@ -41,13 +51,33 @@ export function mountStudioShell(label:Label){
  const toolbar=document.createElement('div');toolbar.className='studio-map-toolbar';const mapTitle=document.createElement('span');caption(mapTitle,'Map');mapTitle.className='studio-map-title';toolbar.append(mapTitle,get('v-mode'),get('v-metric'),get('v-find'),layer);
  const side=document.createElement('aside');side.className='studio-navigation';side.setAttribute('aria-label',label('Workspace'));
  const heading=document.createElement('h2');caption(heading,'Workspace');side.append(heading);
- const map=document.createElement('div');map.className='studio-nav-current';caption(map,'Map');map.setAttribute('aria-current','page');side.append(map);
+ const map=document.createElement('button');map.type='button';caption(map,'Map');side.append(map);
  function navGroup(key:string,ids:string[]){const title=document.createElement('h3');caption(title,key);side.append(title);for(const id of ids){const button=header.querySelector<HTMLButtonElement>('[data-studio-domain="'+id+'"]');if(button){caption(button,domainLabels[id]);side.append(button);}}}
  navGroup('Content',['countries','ideologies','characters']);navGroup('Roles and traits',['advisorCategories','countryTraits','unitTraits']);
  const sources=get('v-sources');side.append(sources);sources.classList.add('studio-source-link');
- const workspace=document.createElement('div');workspace.className='studio-workspace';layout.before(workspace);workspace.append(side,layout);
+ const workspace=document.createElement('div');workspace.className='studio-workspace';layout.before(workspace);
+ const deck=document.createElement('div');deck.className='studio-deck';const tabs=document.createElement('div');tabs.className='studio-work-tabs';tabs.setAttribute('role','tablist');const pages=document.createElement('div');pages.className='studio-work-pages';deck.append(tabs,pages);workspace.append(side,deck);pages.append(layout);
+ const model=new WorkspaceTabs();let busy=0;const dialogs=new Map<string,{dialog:HTMLDialogElement;page:HTMLElement;gate:HTMLElement;button:HTMLButtonElement;tab:HTMLButtonElement;close:HTMLButtonElement;group:HTMLElement;reload:HTMLButtonElement;reloading:boolean}>();
+ const mapTab=document.createElement('button');mapTab.type='button';mapTab.className='studio-work-tab';mapTab.setAttribute('role','tab');mapTab.id='studio-work-map';mapTab.setAttribute('aria-controls','studio-page-map');caption(mapTab,'Map');layout.id='studio-page-map';layout.setAttribute('role','tabpanel');layout.setAttribute('aria-labelledby',mapTab.id);tabs.append(mapTab);
+ function draw(){const onMap=model.active==='map';layout.classList.toggle('studio-map-inactive',!onMap);layout.inert=!onMap;layout.setAttribute('aria-hidden',String(!onMap));toolbar.hidden=!onMap;mapTab.setAttribute('aria-selected',String(onMap));mapTab.tabIndex=onMap?0:-1;map.classList.toggle('studio-nav-current',onMap);map.setAttribute('aria-current',onMap?'page':'false');
+  for(const [id,e] of dialogs){const open=model.opened.has(id),active=model.active===id,stale=model.stale.has(id);e.group.hidden=!open;e.page.hidden=!open||!active;e.page.inert=!active;e.gate.hidden=!stale;e.dialog.hidden=stale;e.dialog.inert=!active||stale;e.tab.setAttribute('aria-selected',String(active));e.tab.tabIndex=active?0:-1;e.button.classList.toggle('studio-nav-current',active);e.button.setAttribute('aria-current',active?'page':'false');e.group.classList.toggle('studio-work-stale',stale);e.close.disabled=busy>0;e.reload.disabled=busy>0;}
+ }
+ function activate(id:string){if(busy&&model.active!==id)return false;model.activate(id);draw();return true;}
+ function finishClose(id:string){const e=dialogs.get(id)!;const reload=e.reloading;e.reloading=false;model.close(id);draw();if(reload)e.button.click();}
+ function closeTab(id:string,reload=false){const e=dialogs.get(id);if(!e||busy)return;if(!window.confirm(label(reload?'Reload workspace? Unapplied form changes will be discarded.':'Close workspace? Unapplied form changes will be discarded.')))return;e.reloading=reload;if(e.dialog.open)e.dialog.close();else finishClose(id);}
+ map.addEventListener('click',()=>activate('map'));mapTab.addEventListener('click',()=>activate('map'));
+ for(const button of side.querySelectorAll<HTMLButtonElement>('[data-studio-domain]')){const id=button.dataset.studioDomain!;const dialog=document.querySelector<HTMLDialogElement>('dialog[data-studio-domain="'+id+'"]');if(!dialog)continue;studioDialog(dialog);dialog.classList.add('studio-docked');
+  const page=document.createElement('section');page.className='studio-work-page';page.id='studio-page-'+id;page.setAttribute('role','tabpanel');
+  const gate=document.createElement('div');gate.className='studio-stale-gate';const notice=document.createElement('p');caption(notice,'Other changes affected this workspace. Reload before editing.');const reload=document.createElement('button');reload.type='button';caption(reload,'Reload workspace');gate.append(notice,reload);
+  const group=document.createElement('div');group.className='studio-work-tabgroup';const tab=document.createElement('button');tab.type='button';tab.className='studio-work-tab';tab.id='studio-work-'+id;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',page.id);page.setAttribute('aria-labelledby',tab.id);caption(tab,domainLabels[id]);const close=document.createElement('button');close.type='button';close.className='studio-work-close';close.textContent='×';close.setAttribute('aria-label',label('Close')+' '+label(domainLabels[id]));group.append(tab,close);tabs.append(group);page.append(gate,dialog);pages.append(page);
+  const e={dialog,page,gate,button,tab,close,group,reload,reloading:false};dialogs.set(id,e);
+  button.addEventListener('click',ev=>{if(!activate(id)||dialog.open){ev.stopImmediatePropagation();return;}model.refresh(id);draw();},true);
+  tab.addEventListener('click',()=>activate(id));close.addEventListener('click',()=>closeTab(id));reload.addEventListener('click',()=>closeTab(id,true));dialog.addEventListener('close',()=>finishClose(id));
+ }
+ tabs.addEventListener('keydown',ev=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;const available=[mapTab,...[...dialogs.values()].filter(e=>!e.group.hidden).map(e=>e.tab)];const index=available.indexOf(document.activeElement as HTMLButtonElement);if(index<0)return;ev.preventDefault();const pos=ev.key==='Home'?0:ev.key==='End'?available.length-1:(index+(ev.key==='ArrowLeft'?-1:1)+available.length)%available.length;available[pos].click();if(!busy)available[pos].focus();});
+ currentStudio={canEdit:id=>model.canEdit(id),begin:()=>{busy++;draw();let ended=false;return ()=>{if(!ended){ended=true;busy--;draw();}};}};draw();
  header.classList.add('studio-header');header.append(top,toolbar);
  header.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of menu.querySelectorAll<HTMLDetailsElement>('details'))d.open=false;});
  document.addEventListener('pointerdown',e=>{if(!header.isConnected)return;if(e.target instanceof Node&&!menu.contains(e.target))for(const d of menu.querySelectorAll<HTMLDetailsElement>('details'))d.open=false;});
- return ()=>{for(const x of menuLabels)x.node.textContent=label(x.key);side.setAttribute('aria-label',label('Workspace'));};
+ return {refreshLabels:()=>{for(const x of menuLabels)x.node.textContent=label(x.key);side.setAttribute('aria-label',label('Workspace'));for(const [id,e] of dialogs)e.close.setAttribute('aria-label',label('Close')+' '+label(domainLabels[id]));},invalidate:(all=false)=>{model.invalidate(all?undefined:model.active);draw();}};
 }
