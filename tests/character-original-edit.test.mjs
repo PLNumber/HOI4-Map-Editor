@@ -4,7 +4,7 @@ import {originalCharacterFields,stageOriginalCharacter,patchOriginalCharacter,va
 const raw='\uFEFFcharacters={\r\n AAA_old={name=AAA_old # keep\r\n gender=male corps_commander={skill=2 attack_skill=3 traits={old} hidden={skill=5}} unknown={a=b}}\r\n BBB_old={name=BBB_old}\r\n}';
 const path='common/characters/AAA.txt';
 test('original character edits preserve unknown roles and exact surrounding source',()=>{
- assert.deepEqual(originalCharacterFields(raw,'AAA_old').map(x=>x.field),['name','gender','corps_commander.skill','corps_commander.attack_skill','corps_commander.traits']);
+ assert.deepEqual(originalCharacterFields(raw,'AAA_old').filter(x=>!x.field.startsWith('role.')).map(x=>x.field),['name','gender','corps_commander.skill','corps_commander.attack_skill','corps_commander.traits']);
  let d=stageOriginalCharacter([],path,raw,{id:'AAA_old',field:'name',value:'New Name'},'AAA_old','name');
  d=stageOriginalCharacter(d,path,raw,{id:'AAA_old',field:'corps_commander.skill',value:'7'},'AAA_old','corps_commander.skill');
  assert.equal(d[0].modified,raw.replace('name=AAA_old','name=EDITOR_EXISTING_CHARACTER_AAA_old').replace('skill=2','skill=7'));validateOriginalCharacterDrafts(d);
@@ -37,4 +37,22 @@ test('original unique role trait lists replace and clear without modifying other
  assert.throws(()=>patchOriginalCharacter(raw.replace('traits={old}','traits={old} traits={old}'),[change]));
  assert.throws(()=>patchOriginalCharacter(raw,[{...change,value:'one ONE'}]));
  assert.throws(()=>patchOriginalCharacter(raw,[{...change,value:'one }'}]));
+});
+
+test('repeat advisor and leader traits selected by stable native identity',()=>{
+ const source='characters={AAA_old={advisor={idea_token=one traits={a}} advisor={idea_token=two traits={b}} country_leader={ideology=first traits={c}} country_leader={ideology=second traits={d}}}}';
+ assert.ok(originalCharacterFields(source,'AAA_old').some(f=>f.field==='advisor@two.traits'));
+ const change={id:'AAA_old',field:'advisor@two.traits',value:'new'};
+ assert.equal(patchOriginalCharacter(source,[change]),source.replace('traits={b}','traits={ new }'));
+ assert.throws(()=>patchOriginalCharacter(source.replace('idea_token=one','idea_token=TWO'),[change]));
+});
+test('bounded role lifecycle insertion, removal and conflicts',()=>{
+ const source='characters={AAA_old={name=AAA_old}}';
+ const add={id:'AAA_old',field:'role.corps_commander',value:'add 3 2 2 1 1'};
+ assert.match(patchOriginalCharacter(source,[add]),/corps_commander = \{ skill = 3 attack_skill = 2 defense_skill = 2 planning_skill = 1 logistics_skill = 1 \}/);
+ const removal={id:'AAA_old',field:'role.corps_commander',value:'remove'};
+ assert.equal(patchOriginalCharacter('characters={AAA_old={corps_commander={skill=2} name=AAA_old}}',[removal]),'characters={AAA_old={ name=AAA_old}}');
+ assert.throws(()=>patchOriginalCharacter(raw,[removal])); // nested unsupported fields
+ assert.throws(()=>patchOriginalCharacter(source,[add,{...add,field:'role.navy_leader'}]));
+ assert.throws(()=>patchOriginalCharacter(source,[add,{id:'AAA_old',field:'corps_commander.skill',value:'4'}]));
 });

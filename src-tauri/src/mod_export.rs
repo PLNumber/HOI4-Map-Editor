@@ -974,7 +974,51 @@ fn valid_original_portrait(value:&str)->bool{
  if let Some(g)=v.strip_prefix("GFX_"){return !g.is_empty()&&g.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'));}
  quoted&&v.starts_with("gfx/")&&v.len()>4&&v[4..].bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'/'|b' '|b'-'))
 }
-fn original_trait_role(field:&str)->Option<&str>{let (role,key)=field.split_once('.')?;if key=="traits"&&matches!(role,"country_leader"|"advisor"|"corps_commander"|"field_marshal"|"navy_leader"|"scientist"){Some(role)}else{None}}
+fn original_role_spans(raw:&str,role:&str)->Result<Vec<(usize,usize,usize,usize)>,String>{
+ let spans=crate::province_create::spans(raw)?;let tok=|i:usize|spans.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0usize;let mut pending=None;let mut out=Vec::new();
+ for(i,&(a,b))in spans.iter().enumerate(){match &raw[a..b]{
+  "{"=>depth+=1,
+  "}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced role")?;if depth==0{if let Some((start,inner))=pending.take(){out.push((start,inner,a,b));}}},
+  k if depth==0&&k==role&&i.checked_sub(1).and_then(tok)!=Some("=")=>{if tok(i+1)!=Some("=")||tok(i+2)!=Some("{")||pending.is_some(){return Err("Unsupported original role".into());}pending=Some((a,spans[i+2].1));},_=>{}
+ }}
+ if depth!=0||pending.is_some(){return Err("Unbalanced role".into());}Ok(out)
+}
+fn original_role_selector(field:&str)->Option<(&str,Option<&str>)>{
+ let (base,key)=field.split_once('.')?;if key!="traits"{return None;}
+ if let Some((role,id))=base.split_once('@'){if matches!(role,"country_leader"|"advisor")&&political_identifier(id){return Some((role,Some(id)));}return None;}
+ if matches!(base,"country_leader"|"advisor"|"corps_commander"|"field_marshal"|"navy_leader"|"scientist"){Some((base,None))}else{None}
+}
+fn original_trait_role(field:&str)->Option<&str>{original_role_selector(field).map(|(r,_)|r)}
+fn original_trait_role_body(raw:&str,field:&str)->Result<(usize,usize),String>{
+ let(role,id)=original_role_selector(field).ok_or("Invalid role selector")?;let spans=original_role_spans(raw,role)?;
+ if let Some(id)=id{if spans.len()<2{return Err("Expected repeated role".into());}let key=if role=="advisor"{"idea_token"}else{"ideology"};let mut selected=None;let mut count=0;
+  for &(_,a,b,_) in &spans{if let Ok(Some((x,y)))=country_scalar_span(&raw[a..b],key){let value=&raw[a+x..a+y];if value.eq_ignore_ascii_case(id){count+=1;if value==id{selected=Some((a,b));}}}}
+  if count==1{return selected.ok_or("Unknown repeated role identity".into());}return Err("Ambiguous repeated role identity".into());
+ }
+ if spans.len()!=1{return Err("Missing or ambiguous original role".into());}Ok((spans[0].1,spans[0].2))
+}
+fn original_lifecycle_role(field:&str)->Option<&str>{let r=field.strip_prefix("role.")?;if matches!(r,"corps_commander"|"field_marshal"|"navy_leader"|"scientist"){Some(r)}else{None}}
+fn original_military_keys(role:&str)->[&'static str;5]{if role=="navy_leader"{["skill","attack_skill","defense_skill","maneuvering_skill","coordination_skill"]}else{["skill","attack_skill","defense_skill","planning_skill","logistics_skill"]}}
+fn original_skill(s:&str)->bool{s.parse::<u8>().is_ok_and(|n|(1..=10).contains(&n)&&n.to_string()==s)}
+fn simple_original_role(body:&str,role:&str)->Result<(),String>{
+ if body.contains('#'){return Err("Commented role is not removable".into());}let spans=crate::province_create::spans(body)?;let ts:Vec<_>=spans.iter().map(|&(a,b)|&body[a..b]).collect();let mut seen=HashSet::new();let mut i=0;
+ while i<ts.len(){let key=ts[i];if !seen.insert(key)||ts.get(i+1)!=Some(&"="){return Err("Unsupported role fields".into());}let value=*ts.get(i+2).ok_or("Missing role field")?;
+  if key=="traits"||role=="scientist"&&key=="skills"{if value!="{"{return Err("Unsupported role list".into());}let end=ts[i+3..].iter().position(|t|*t=="}").ok_or("Missing role list end")?+i+3;let inner=&ts[i+3..end];
+   if key=="traits"{original_trait_ids(&inner.join(" "))?;}else{let mut keys=HashSet::new();if inner.len()%3!=0||inner.chunks_exact(3).any(|t|!scientist_id(t[0])||!keys.insert(t[0].to_ascii_lowercase())||t[1]!="="||!original_skill(t[2])){return Err("Unsupported scientist skills".into());}}
+   i=end+1;
+  }else{if role=="scientist"||!original_military_keys(role).contains(&key)||!original_skill(value){return Err("Unsupported role field".into());}i+=3;}
+ }Ok(())
+}
+fn original_lifecycle_patch(raw:&str,role:&str,value:&str,nl:&str)->Result<(usize,usize,String),String>{
+ let nodes=original_role_spans(raw,role)?;
+ if nodes.len()==1{let(a,b,c,d)=nodes[0];if value!="remove"{return Err("Expected remove".into());}simple_original_role(&raw[b..c],role)?;return Ok((a,d,String::new()));}
+ if !nodes.is_empty(){return Err("Repeated role lifecycle is unsupported".into());}
+ if role!="scientist"{for r in ["corps_commander","field_marshal","navy_leader"]{if !original_role_spans(raw,r)?.is_empty(){return Err("Existing military role".into());}}}
+ let words:Vec<_>=value.split_whitespace().collect();if words.first()!=Some(&"add")||(if role=="scientist"{words.len()!=1}else{words.len()!=6||words[1..].iter().any(|w|!original_skill(w))}){return Err("Invalid role creation values".into());}
+ let block=if role=="scientist"{"{ }".into()}else{format!("{{ {} }}",original_military_keys(role).iter().zip(&words[1..]).map(|(k,v)|format!("{k} = {v}")).collect::<Vec<_>>().join(" "))};
+ Ok((raw.len(),raw.len(),format!("{nl}\t\t{role} = {block}{nl}\t")))
+}
+
 fn original_trait_ids(value:&str)->Result<Vec<&str>,String>{
  let ids:Vec<_>=value.split_whitespace().collect();let mut seen=HashSet::new();if ids.len()>64||ids.iter().any(|id|!scientist_id(id)||!seen.insert(id.to_ascii_lowercase())){return Err("Invalid or duplicate original trait ID".into());}Ok(ids)
 }
@@ -990,13 +1034,15 @@ fn check_original_trait_refs(source:&Path,changes:&[OriginalCharacterChange])->R
 
 fn patch_original_character(raw:&str,changes:&[OriginalCharacterChange])->Result<String,String>{
  let mut next=raw.to_owned();let mut seen=HashSet::new();
+ for c in changes{if let Some(role)=original_lifecycle_role(&c.field){if changes.iter().any(|x|x.id.eq_ignore_ascii_case(&c.id)&&x.field!=c.field&&(x.field.starts_with(&format!("{role}."))||role!="scientist"&&original_lifecycle_role(&x.field).is_some_and(|r|r!="scientist"))){return Err("Restore other role edits before changing its lifecycle".into());}}}
  for c in changes{
   if !valid_character_draft_id(&c.id)||!seen.insert((c.id.to_ascii_lowercase(),c.field.clone())){return Err("Invalid or duplicate original character change".into());}
   let(a,b)=direct_plain_block(&next,"characters")?.ok_or("Missing character root")?;let (x,y)=direct_plain_block(&next[a..b],&c.id)?.ok_or("Missing character")?;let mut offset=a+x;let mut end=a+y;
   let field=c.field.as_str();
   let slot=original_portrait_slot(field);if slot.is_none()&&c.bytes.is_some(){return Err("Unexpected portrait payload".into());}
-  if let Some(role)=original_trait_role(field){
-   let(x,y)=direct_plain_block(&next[offset..end],role)?.ok_or("Missing or ambiguous original role")?;let start=offset+x;let end=offset+y;
+  if let Some(role)=original_lifecycle_role(field){let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};let(x,y,value)=original_lifecycle_patch(&next[offset..end],role,&c.value,nl)?;next.replace_range(offset+x..offset+y,&value);continue;}
+  if original_trait_role(field).is_some(){
+   let(x,y)=original_trait_role_body(&next[offset..end],field)?;let start=offset+x;let end=offset+y;
    let(x,y)=direct_plain_block(&next[start..end],"traits")?.ok_or("Missing or ambiguous trait list")?;let body=&next[start+x..start+y];
    if body.contains('#'){return Err("Commented trait list is not editable".into());}original_trait_ids(body)?;
    let ids=original_trait_ids(&c.value)?;let value=if ids.is_empty(){" ".to_owned()}else{format!(" {} ",ids.join(" "))};
@@ -2465,6 +2511,16 @@ mod tests{
  }
  #[test]fn country_leader_roles_require_unique_parent_and_valid_dates(){
   let types=BTreeMap::from([("liberal".into(),"democratic".into()),("conservative".into(),"democratic".into()),("socialist".into(),"social".into())]);let roles=vec![CountryLeaderDraft{ideology:"liberal".into(),expire:Some("1964.2.29.1".into()),traits:vec![]},CountryLeaderDraft{ideology:"socialist".into(),expire:None,traits:vec![]}];let out=country_leader_text(&roles,&types).unwrap();assert_eq!(out.matches("country_leader =").count(),2);assert!(out.contains("expire = \"1964.2.29.1\""));assert!(country_leader_text(&[CountryLeaderDraft{ideology:"democratic".into(),expire:None,traits:vec![]}],&types).is_err());assert!(country_leader_text(&[CountryLeaderDraft{ideology:"liberal".into(),expire:None,traits:vec![]},CountryLeaderDraft{ideology:"conservative".into(),expire:None,traits:vec![]}],&types).is_err());assert!(!valid_leader_expiry("1965.2.29.1"));assert!(!valid_leader_expiry("1965.1.1.25"));
+ }
+ #[test]fn original_repeat_traits_and_role_lifecycle(){
+  let raw="characters={AAA_old={advisor={idea_token=one traits={a}} advisor={idea_token=two traits={b}}}}";
+  let c=OriginalCharacterChange{id:"AAA_old".into(),field:"advisor@two.traits".into(),value:"new".into(),bytes:None};
+  assert_eq!(patch_original_character(raw,std::slice::from_ref(&c)).unwrap(),raw.replace("traits={b}","traits={ new }"));
+  assert!(patch_original_character(&raw.replace("idea_token=one","idea_token=TWO"),std::slice::from_ref(&c)).is_err());
+  let mut c=OriginalCharacterChange{id:"AAA_old".into(),field:"role.corps_commander".into(),value:"add 3 2 2 1 1".into(),bytes:None};
+  assert_eq!(patch_original_character("characters={AAA_old={name=AAA_old}}",std::slice::from_ref(&c)).unwrap(),"characters={AAA_old={name=AAA_old\n\t\tcorps_commander = { skill = 3 attack_skill = 2 defense_skill = 2 planning_skill = 1 logistics_skill = 1 }\n\t}}");
+  c.value="remove".into();assert_eq!(patch_original_character("characters={AAA_old={corps_commander={skill=2} name=AAA_old}}",std::slice::from_ref(&c)).unwrap(),"characters={AAA_old={ name=AAA_old}}");
+  assert!(patch_original_character("characters={AAA_old={corps_commander={skill=2 legacy_id=1}}}",std::slice::from_ref(&c)).is_err());
  }
  #[test]fn original_unique_role_trait_lists(){
   let raw="characters={AAA_old={corps_commander={skill=2 traits={old} unknown={a=b}}}}";

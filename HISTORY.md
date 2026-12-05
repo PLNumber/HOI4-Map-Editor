@@ -500,3 +500,6 @@
 
 ## I10-6k6a — existing character trait lists (2026-12-05)
 - Reused R13 role and trait source analysis. Existing unique country leader, advisor, commander and scientist direct plain trait lists can be replaced or cleared, with original-only catalog validation, military branch compatibility, exact replay, journal and per-field restore. Repeated roles, commented/structured lists, absent fields and new draft trait references are intentionally unsupported. Synthetic TS/Rust tests added. Previous scientist frontend CI passed, native pending at start; current CI and game checks pending. Role insertion/removal follows separately.
+
+## I10-6k6b1 — existing role lifecycle and repeated trait editing (2026-12-05)
+- I10-6k6a CI 47369023576 passed frontend, native and Windows packaging. Added repeated country leader/advisor trait lists addressed by unique ideology/idea_token, existing military/scientist role insertion and simple direct role removal (no legacy IDs, conditions, comments or unknown fields), role conflict checks, original-only trait checks, journal/native replay and synthetic tests. Existing leader/advisor insertion/removal and generated role field editing remain follow-ups. External references/game behavior are not simulated. Current CI pending.

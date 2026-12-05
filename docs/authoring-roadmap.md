@@ -279,3 +279,6 @@ Independent characters support optional scientist role, multiple source-defined 
 
 ## I10-6k6a — original character trait editing
 Unique direct existing plain traits lists for country leader/advisor/military/scientist; original-only trait resolution, branch guard, journal/native exact replay. Commented or repeated/structured lists and new-role insertion/removal remain separate. No engine verification.
+
+## I10-6k6b1 — original roles
+Repeated leader/advisor trait lists by stable native identity, bounded military/scientist role insertion and simple removal. Explicit conflict guard, native source replay. Next: original country leader/advisor role creation/removal with token/dependency checks and richer role editing. No external effect or engine verification.
