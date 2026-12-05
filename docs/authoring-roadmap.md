@@ -303,3 +303,6 @@ Grouped global menu, domain navigation, contextual map toolbar, common tab panel
 
 ## UI-1b — docked workspaces
 Map + six domain tabs, inactive UI state retention, explicit stale reload after shared changes and guarded mutation paths. One per domain; independent entity tabs and finer shared field/layout controls remain UI-2 onward. Previous CI failures repaired, latest CI pending.
+
+## UI-2a — reusable controls and functional trait tabs
+Shared two-pane entity editors, presentation-only search, common action rows, trait/advisor functional sections and inactive loading correction. Next UI-2b: richer typed reference selection and consistent field states; then UI-3 map tools. No native semantics changed.

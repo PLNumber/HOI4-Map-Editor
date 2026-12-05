@@ -24,11 +24,11 @@ export function editorTabs(parent:HTMLElement,label:Label,tabs:Tab[],initial=tab
  return {root,select,update};
 }
 export function studioDialog(dialog:HTMLDialogElement){dialog.classList.add('studio-dialog');}
-let currentStudio:{canEdit:(id:string)=>boolean;begin:()=>()=>void}|undefined;
+let currentStudio:{canEdit:(id:string)=>boolean;canPrepare:(id:string)=>boolean;begin:()=>()=>void}|undefined;
 // Guard existing mutating callbacks without changing authoring models or their signatures.
 export function guardStudioOptions<T extends object>(id:string,options:T):T{
  return new Proxy(options,{get(target,key,receiver){const value=Reflect.get(target,key,receiver);if(typeof key!=='string'||typeof value!=='function')return value;
- if(['editable','canCreate','canReconfigure','canRenameOriginal'].includes(key))return (...args:unknown[])=>!!currentStudio?.canEdit(id)&&Reflect.apply(value,target,args);
+ if(['editable','canCreate','canReconfigure','canRenameOriginal'].includes(key))return (...args:unknown[])=>!!currentStudio?.canPrepare(id)&&Reflect.apply(value,target,args);
  if(!/^(apply|createCountry$|removeCountryDraft$|restoreFlag$|setTerritorySelected$|planRename$|exportRename$)/.test(key))return value;
  return (...args:unknown[])=>{const studio=currentStudio;if(!studio?.canEdit(id))throw Error('Inactive or stale workspace; reload before editing');const end=studio.begin();try{const result=Reflect.apply(value,target,args);if(result instanceof Promise)return result.finally(end);end();return result;}catch(err){end();throw err;}};
  }});
@@ -75,7 +75,7 @@ export function mountStudioShell(label:Label){
   tab.addEventListener('click',()=>activate(id));close.addEventListener('click',()=>closeTab(id));reload.addEventListener('click',()=>closeTab(id,true));dialog.addEventListener('close',()=>finishClose(id));
  }
  tabs.addEventListener('keydown',ev=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;const available=[mapTab,...[...dialogs.values()].filter(e=>!e.group.hidden).map(e=>e.tab)];const index=available.indexOf(document.activeElement as HTMLButtonElement);if(index<0)return;ev.preventDefault();const pos=ev.key==='Home'?0:ev.key==='End'?available.length-1:(index+(ev.key==='ArrowLeft'?-1:1)+available.length)%available.length;available[pos].click();if(!busy)available[pos].focus();});
- currentStudio={canEdit:id=>model.canEdit(id),begin:()=>{busy++;draw();let ended=false;return ()=>{if(!ended){ended=true;busy--;draw();}};}};draw();
+ currentStudio={canEdit:id=>model.canEdit(id),canPrepare:id=>model.canPrepare(id),begin:()=>{busy++;draw();let ended=false;return ()=>{if(!ended){ended=true;busy--;draw();}};}};draw();
  header.classList.add('studio-header');header.append(top,toolbar);
  header.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of menu.querySelectorAll<HTMLDetailsElement>('details'))d.open=false;});
  document.addEventListener('pointerdown',e=>{if(!header.isConnected)return;if(e.target instanceof Node&&!menu.contains(e.target))for(const d of menu.querySelectorAll<HTMLDetailsElement>('details'))d.open=false;});

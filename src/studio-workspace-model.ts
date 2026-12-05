@@ -5,5 +5,6 @@ export class WorkspaceTabs{
  close(id:string){if(id==='map')return;this.opened.delete(id);this.stale.delete(id);if(this.active===id)this.active='map';}
  invalidate(except?:string){for(const id of this.opened)if(id!=='map'&&id!==except)this.stale.add(id);}
  refresh(id:string){this.stale.delete(id);}
- canEdit(id:string){return this.active===id&&this.opened.has(id)&&!this.stale.has(id);}
+ canPrepare(id:string){return this.opened.has(id)&&!this.stale.has(id);}
+ canEdit(id:string){return this.active===id&&this.canPrepare(id);}
 }

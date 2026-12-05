@@ -524,3 +524,6 @@
 
 ## UI-1b — docked workspace tabs
 - Converted six existing domain browsers to non-modal docked workspaces with permanent map tab, switching/close/reload, active navigation and stale gates. Guarded mutating callbacks and async mutation switching; invalidate inactive editor snapshots after journal changes and all after undo/redo/language changes. Added workspace state tests. Fixed UI-1a CI findings (duplicate Map/Color localisation keys; test passed object instead of draft array). Latest CI and Windows GUI still pending. One tab per domain, not per entity; source and map-operation dialogs remain modal.
+
+## UI-2a — shared editor layouts and reference filtering
+- Added common entity list/property layout, search and action row components; migrated countries, ideologies, characters and both trait editors. Split unit traits into identity/scope, skills/factors, modifiers, unlock, growth and icon tabs; country traits and advisor categories into functional tabs. Added search for selected reference controls without dropping selected values and pure search tests. Fixed inactive catalog preparation while keeping mutation guard active-only. UI-1b frontend tests/build passed; current CI and GUI not yet verified.

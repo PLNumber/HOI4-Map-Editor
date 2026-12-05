@@ -165,3 +165,17 @@ button.v-primary:disabled{cursor:default}
 .studio-docked h2{margin:0 0 12px;font-size:20px}.studio-docked>p[role="status"]{color:#afc1cf;font-size:12px;overflow-wrap:anywhere}
 .studio-stale-gate{padding:20px;max-width:600px;border:1px solid #806b4e;background:#29343b;border-radius:5px;margin:18px auto}
 .studio-navigation button.studio-nav-current{background:#344f64;border-left:3px solid #8bb9dd}
+
+/* Shared entity editor layout and consistent property controls. */
+.studio-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #3b4c58}
+.studio-editor-title{min-width:0;flex:1}.studio-editor-title h2{margin:0 0 6px;font-size:18px}.studio-editor-title>[role=status]{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#afbfcb;font-size:12px;max-height:100px;overflow:auto}
+.studio-editor-grid{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr);align-items:start;gap:18px;min-width:0}
+.studio-editor-list{display:flex;flex-direction:column;gap:8px;background:#202c36;border:1px solid #384956;padding:12px;border-radius:5px;min-width:0;position:sticky;top:0}
+.studio-editor-list h3{font-size:12px;font-weight:600;color:#afbfcb;margin:0 0 2px}.studio-editor-list input,.studio-editor-list select,.studio-editor-list button{width:100%;min-width:0}.studio-editor-list select[size]{min-height:210px;max-height:48vh;padding:4px}.studio-editor-list option{padding:5px 4px}
+.studio-editor-detail{min-width:0}.studio-editor-detail>.studio-tabs{margin:0}.studio-list-paging{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px;color:#afbfcb}.studio-list-paging button{width:auto;flex:none}
+.studio-searchable-select{display:grid;gap:6px;min-width:0}.studio-searchable-select input,.studio-searchable-select select{width:100%;min-width:0}.studio-list-count{font-size:11px;color:#9bacba;text-align:right}.studio-searchable-select option[hidden]{display:none}
+.studio-reference-search{margin:6px 0;max-width:100%}.studio-form-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #43525f}
+.studio-editor-detail form label:not(:has(input[type=checkbox],input[type=radio],input[type=file],textarea,select[multiple],.studio-reference-search)){display:grid!important;grid-template-columns:minmax(100px,1fr) minmax(120px,1.3fr);gap:8px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.studio-editor-detail form label input:not([type=checkbox],[type=radio],[type=file]),.studio-editor-detail form label select{min-width:0;max-width:100%}.studio-editor-detail form label:has(textarea,select[multiple],.studio-reference-search){display:block}.studio-editor-detail form fieldset>legend{color:#bacbd8;font-size:12px;padding:0 5px}
+@media(max-width:1000px){.studio-editor-grid{grid-template-columns:minmax(145px,195px) minmax(0,1fr);gap:12px}.studio-editor-list{padding:8px}}
+@media(max-width:700px){.studio-editor-grid{grid-template-columns:1fr}.studio-editor-list{position:static}.studio-editor-list select[size]{min-height:100px;max-height:150px}.studio-editor-detail form label:not(:has(input[type=checkbox],input[type=radio],input[type=file],textarea,select[multiple],.studio-reference-search)){grid-template-columns:1fr}}

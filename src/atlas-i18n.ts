@@ -1,5 +1,11 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Entity list":"항목 목록",
+ "Properties":"속성",
+ "Filter entries":"목록 검색",
+ "Skills and factors":"능력치·배율",
+ "Modifiers":"보정치",
+ "Advisor slots":"고문 직책 슬롯",
  "Reload workspace":"작업 영역 새로고침",
  "Other changes affected this workspace. Reload before editing.":"다른 편집 내용이 변경되었습니다. 최신 데이터로 새로고침한 후 편집하세요.",
  "Reload workspace? Unapplied form changes will be discarded.":"작업 영역을 새로고침할까요? 적용하지 않은 입력은 사라집니다.",

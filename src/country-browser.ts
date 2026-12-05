@@ -1,3 +1,4 @@
+import {editorLayout} from './studio-components.ts';
 import {guardStudioOptions} from './studio-ui.ts';
 import {editorTabs,studioDialog} from './studio-ui.ts';
 import {canExportRename,type NativeRenamePreview} from './country-rename.ts';
@@ -321,7 +322,7 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  const close=document.createElement('button');close.type='button';close.textContent=options.label('Close');
  const flags=countryFlagPanel({list:options.listFlags,read:options.readFlags,draft:options.flagDraft,apply:options.applyFlag,restore:options.restoreFlag,editable:()=>catalogComplete&&options.editable()});
  const territory=countryTerritoryPanel({rows:options.territoryRows,selected:options.territorySelected,setSelected:options.setTerritorySelected,apply:options.applyTerritory,editable:()=>catalogComplete&&options.editable(),label:options.label});
- studioDialog(dialog);dialog.append(heading,status,blankButton,search,list);const countryTabs=editorTabs(dialog,options.label,[{key:'overview',label:'Overview',nodes:[info]},{key:'territory',label:'Territory',nodes:[territory.root,edit]},{key:'politics',label:'Politics',nodes:[politicsForm]},{key:'references',label:'Initial references',nodes:[refsForm]},{key:'identity',label:'Name, color and flags',nodes:[nameForm,colorForm,flags.root]},{key:'culture',label:'Culture',nodes:[cultureForm]},{key:'creation',label:'Create / configure country',nodes:[creation]},{key:'dependencies',label:'Dependencies',nodes:[dependencies]},{key:'source',label:'Raw source',nodes:[source]}]);blankButton.addEventListener('click',()=>countryTabs.select('creation'));dialog.append(close);document.body.append(dialog);
+ studioDialog(dialog);const countryTabs=editorTabs(dialog,options.label,[{key:'overview',label:'Overview',nodes:[info]},{key:'territory',label:'Territory',nodes:[territory.root,edit]},{key:'politics',label:'Politics',nodes:[politicsForm]},{key:'references',label:'Initial references',nodes:[refsForm]},{key:'identity',label:'Name, color and flags',nodes:[nameForm,colorForm,flags.root]},{key:'culture',label:'Culture',nodes:[cultureForm]},{key:'creation',label:'Create / configure country',nodes:[creation]},{key:'dependencies',label:'Dependencies',nodes:[dependencies]},{key:'source',label:'Raw source',nodes:[source]}]);blankButton.addEventListener('click',()=>countryTabs.select('creation'));editorLayout(dialog,options.label,{heading,status,navigation:[blankButton,search,list],content:[countryTabs.root],close});document.body.append(dialog);
  let entries:CountryEntry[]=[],generation=0,selection=0,catalogComplete=false;
  let selected:{entry:CountryEntry;raw:string}|undefined;
  let selectedColor:{entry:CountryEntry;raw:string}|undefined;
