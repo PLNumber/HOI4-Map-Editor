@@ -2145,6 +2145,20 @@ fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],ideology_drafts
  }
  Ok(result)
 }
+// Character checkpoint preflight, including initial recruitment of restored identities.
+pub(crate) fn validate_checkpoint_characters(source:&Path,payload:&serde_json::Value)->Result<(),String>{
+ let drafts:Vec<CharacterDraft>=serde_json::from_value(payload["characterDrafts"].clone()).map_err(|e|e.to_string())?;
+ let originals:Vec<OriginalCharacterDraft>=serde_json::from_value(payload["originalCharacterDrafts"].clone()).map_err(|e|e.to_string())?;
+ let refs:Vec<CountryReferenceDraft>=serde_json::from_value(payload["countryReferences"].clone()).map_err(|e|e.to_string())?;
+ let ids:HashSet<_>=drafts.iter().map(|d|d.id.as_str()).collect();
+ if refs.iter().any(|d|d.changes.iter().any(|c|c.kind!="recruit_character"||!c.enabled||!ids.contains(c.key.as_str()))){return Err("Only recruitment of restored characters may accompany character checkpoint".into());}
+ let mut generated=BTreeMap::new();let other=BTreeMap::new();
+ let mut output=prepare_character_drafts(source,&drafts,&generated,&other,&[],&[])?;
+ prepare_original_character_edits(source,&originals,&generated,&other,&mut output)?;
+ merge_country_references(source,&refs,&mut BTreeMap::new(),&drafts,&mut generated)?;
+ prepare_character_runtime_events(source,&drafts,&refs,&generated,&[],&mut output)?;
+ Ok(())
+}
 // Isolated ideology restore uses the same ordered native output preparation as export.
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]

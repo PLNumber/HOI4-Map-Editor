@@ -89,6 +89,11 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let v:Value=serde_json::from_str(payload).map_err(err)?;
  let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences"];
  let active=|value:&Value|!value.is_null()&&!value.as_array().is_some_and(|a|a.is_empty());
+ if active(&v["characterDrafts"])||active(&v["originalCharacterDrafts"]){
+  let fields=v.as_object().ok_or("Invalid character checkpoint")?;
+  if fields.iter().any(|(key,value)|!matches!(key.as_str(),"characterDrafts"|"originalCharacterDrafts"|"countryReferences")&&active(value)){return Err("Restore characters separately from unrelated edits".into());}
+  return crate::mod_export::validate_checkpoint_characters(source,&v);
+ }
  let ideology_keys=["ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyAttributeEdits","ideologyIcons","ideologyFactionNames"];
  if ideology_keys.iter().any(|key|active(&v[*key])){
   let fields=v.as_object().ok_or("Invalid ideology checkpoint")?;
@@ -178,6 +183,8 @@ mod tests{
   invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
   invalid=serde_json::from_str(&raw).unwrap();invalid["ideologyDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
+  invalid=serde_json::from_str(&raw).unwrap();invalid["characterDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
+  invalid["ideologyDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
   let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
   assert_ne!(a.id,b.id);assert_eq!(read_at(&dir,"source-a",&a.id).unwrap(),raw);
   fs::write(dir.join("invalid.json"),b"bad").unwrap();fs::write(dir.join(".unfinished.tmp"),b"partial").unwrap();
