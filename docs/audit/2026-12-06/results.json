@@ -1,0 +1,451 @@
+{
+  "auditDate": "2026-12-06",
+  "subjectCommit": "7a7541c14c5c4c6d4903c05213a769e4e8ca70aa",
+  "version": "Operation Postern v1.20.1.0.0fd1 (724a)",
+  "inventory": {
+    "files": 5641,
+    "roots": {
+      "map": 391,
+      "history/states": 1081,
+      "history/countries": 364,
+      "common/buildings": 2,
+      "common/resources": 2,
+      "common/state_category": 13,
+      "common/terrain": 1,
+      "common/strategic_locations": 2,
+      "common/countries": 442,
+      "common/country_tags": 2,
+      "common/bookmarks": 2,
+      "common/ideologies": 1,
+      "common/technologies": 13,
+      "common/ideas": 214,
+      "common/idea_tags": 1,
+      "common/characters": 233,
+      "common/national_focus": 82,
+      "common/scientist_traits": 2,
+      "common/special_projects/specialization": 2,
+      "common/country_leader": 4,
+      "common/unit_leader": 13,
+      "history/units": 609,
+      "localisation": 2165
+    }
+  },
+  "countries": {
+    "count": 439,
+    "issues": [],
+    "entriesWithIssues": [],
+    "capitals": [
+      {
+        "tag": "NOR",
+        "path": "history/countries/NOR - Norway.txt",
+        "capital": {
+          "value": null,
+          "issue": "Error: Unclosed script block"
+        }
+      },
+      {
+        "tag": "PRC",
+        "path": "history/countries/PRC - ComChina.txt",
+        "capital": {
+          "value": null,
+          "issue": null
+        }
+      }
+    ],
+    "registration": {
+      "normal": 364,
+      "dynamic": 75
+    }
+  },
+  "gfx": [
+    {
+      "path": "interface/powerbalanceview.gfx",
+      "finalDepth": 1,
+      "minDepth": 0,
+      "firstNegativeLine": null,
+      "fullyTokenized": true
+    }
+  ],
+  "countryTraits": [
+    {
+      "path": "common/country_leader/00_traits.txt",
+      "count": 1862
+    },
+    {
+      "path": "common/country_leader/goe_traits.txt",
+      "count": 93
+    },
+    {
+      "path": "common/country_leader/taog_traits.txt",
+      "error": "Unsupported country leader trait definition",
+      "invalid": []
+    },
+    {
+      "path": "common/country_leader/toa_traits.txt",
+      "count": 95
+    }
+  ],
+  "unitTraits": [
+    {
+      "path": "common/unit_leader/00_attack_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_coordination_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_defense_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_logistics_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_maneuvering_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_planning_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_skills.txt",
+      "error": "Expected unique unit leader traits root"
+    },
+    {
+      "path": "common/unit_leader/00_traits.txt",
+      "count": 175
+    },
+    {
+      "path": "common/unit_leader/ETH_traits.txt",
+      "count": 1
+    },
+    {
+      "path": "common/unit_leader/JAP_traits.txt",
+      "count": 2
+    },
+    {
+      "path": "common/unit_leader/NSB_traits.txt",
+      "count": 14
+    },
+    {
+      "path": "common/unit_leader/SIA_traits.txt",
+      "count": 1
+    },
+    {
+      "path": "common/unit_leader/SWE_traits.txt",
+      "count": 3
+    }
+  ],
+  "characters": {
+    "sourceFiles": 232,
+    "records": 5067,
+    "unique": 5067,
+    "fileDiagnostics": [
+      "common/characters/CHL.txt: Error: Unsupported character definition in common/characters/CHL.txt",
+      "common/characters/COL.txt: Error: Unsupported character definition in common/characters/COL.txt",
+      "common/characters/COS.txt: Error: Unsupported character definition in common/characters/COS.txt",
+      "common/characters/CUB.txt: Error: Unsupported character definition in common/characters/CUB.txt",
+      "common/characters/DOM.txt: Error: Unsupported character definition in common/characters/DOM.txt",
+      "common/characters/ECU.txt: Error: Unsupported character definition in common/characters/ECU.txt",
+      "common/characters/ELS.txt: Error: Unsupported character definition in common/characters/ELS.txt",
+      "common/characters/GUA.txt: Error: Unsupported character definition in common/characters/GUA.txt",
+      "common/characters/HAI.txt: Error: Unsupported character definition in common/characters/HAI.txt",
+      "common/characters/HON.txt: Error: Unsupported character definition in common/characters/HON.txt",
+      "common/characters/IRE.txt: Error: Unsupported character definition in common/characters/IRE.txt",
+      "common/characters/NIC.txt: Error: Unsupported character definition in common/characters/NIC.txt",
+      "common/characters/PAN.txt: Error: Unsupported character definition in common/characters/PAN.txt",
+      "common/characters/PRU.txt: Error: Unsupported character definition in common/characters/PRU.txt",
+      "common/characters/VEN.txt: Error: Unsupported character definition in common/characters/VEN.txt"
+    ],
+    "issueRecords": [
+      {
+        "id": "NOR_skule_storheil",
+        "path": "common/characters/NOR.txt",
+        "issues": [
+          "Ambiguous or unsupported name"
+        ]
+      }
+    ],
+    "recruitmentErrors": [
+      {
+        "path": "history/countries/COL - Colombia.txt",
+        "error": "Unsupported direct recruitment in history/countries/COL - Colombia.txt"
+      },
+      {
+        "path": "history/countries/COS - Costa Rica.txt",
+        "error": "Unsupported direct recruitment in history/countries/COS - Costa Rica.txt"
+      },
+      {
+        "path": "history/countries/CUB - Cuba.txt",
+        "error": "Unsupported direct recruitment in history/countries/CUB - Cuba.txt"
+      },
+      {
+        "path": "history/countries/DOM - Dominican Republic.txt",
+        "error": "Unsupported direct recruitment in history/countries/DOM - Dominican Republic.txt"
+      },
+      {
+        "path": "history/countries/ECU - Ecuador.txt",
+        "error": "Unsupported direct recruitment in history/countries/ECU - Ecuador.txt"
+      },
+      {
+        "path": "history/countries/ELS - El Salvador.txt",
+        "error": "Unsupported direct recruitment in history/countries/ELS - El Salvador.txt"
+      },
+      {
+        "path": "history/countries/GUA - Guatemla.txt",
+        "error": "Unsupported direct recruitment in history/countries/GUA - Guatemla.txt"
+      },
+      {
+        "path": "history/countries/HAI - Haiti.txt",
+        "error": "Unsupported direct recruitment in history/countries/HAI - Haiti.txt"
+      },
+      {
+        "path": "history/countries/HON - Honduras.txt",
+        "error": "Unsupported direct recruitment in history/countries/HON - Honduras.txt"
+      },
+      {
+        "path": "history/countries/IRE - Ireland.txt",
+        "error": "Unsupported direct recruitment in history/countries/IRE - Ireland.txt"
+      },
+      {
+        "path": "history/countries/NIC - Nicaragua.txt",
+        "error": "Unsupported direct recruitment in history/countries/NIC - Nicaragua.txt"
+      },
+      {
+        "path": "history/countries/NOR - Norway.txt",
+        "error": "Unclosed script block"
+      },
+      {
+        "path": "history/countries/PAN - Panama.txt",
+        "error": "Unsupported direct recruitment in history/countries/PAN - Panama.txt"
+      },
+      {
+        "path": "history/countries/PRU - Peru.txt",
+        "error": "Unsupported direct recruitment in history/countries/PRU - Peru.txt"
+      },
+      {
+        "path": "history/countries/VEN - Venezula.txt",
+        "error": "Unsupported direct recruitment in history/countries/VEN - Venezula.txt"
+      }
+    ],
+    "unresolvedRecruits": [],
+    "okada": [
+      {
+        "id": "JAP_keisuke_okada",
+        "path": "common/characters/JAP.txt",
+        "issues": [],
+        "editableFields": [
+          "name",
+          "portraits.civilian.large",
+          "portraits.civilian.small",
+          "country_leader.traits",
+          "role.corps_commander",
+          "role.field_marshal",
+          "role.navy_leader",
+          "role.scientist",
+          "role.advisor"
+        ]
+      }
+    ],
+    "issueRecordCount": 1
+  },
+  "scriptParse": {
+    "common/characters": {
+      "files": 232,
+      "failures": []
+    },
+    "history/countries": {
+      "files": 364,
+      "failures": [
+        {
+          "path": "history/countries/NOR - Norway.txt",
+          "error": "Unclosed script block"
+        }
+      ]
+    },
+    "common/country_leader": {
+      "files": 4,
+      "failures": []
+    },
+    "common/unit_leader": {
+      "files": 13,
+      "failures": []
+    },
+    "common/ideologies": {
+      "files": 1,
+      "failures": []
+    },
+    "common/idea_tags": {
+      "files": 1,
+      "failures": []
+    },
+    "common/national_focus": {
+      "files": 82,
+      "failures": [
+        {
+          "path": "common/national_focus/TSR_lingguang_incident_joint_branch.txt",
+          "error": "Unexpected closing brace"
+        },
+        {
+          "path": "common/national_focus/germany.txt",
+          "error": "Unsupported script token at 406959"
+        }
+      ]
+    },
+    "common/technologies": {
+      "files": 13,
+      "failures": []
+    },
+    "common/ideas": {
+      "files": 214,
+      "failures": [
+        {
+          "path": "common/ideas/SOV.txt",
+          "error": "Unclosed script block"
+        },
+        {
+          "path": "common/ideas/persia.txt",
+          "error": "Unclosed script block"
+        },
+        {
+          "path": "common/ideas/switzerland.txt",
+          "error": "Unclosed script block"
+        }
+      ]
+    },
+    "common/scientist_traits": {
+      "files": 1,
+      "failures": []
+    },
+    "common/special_projects/specialization": {
+      "files": 1,
+      "failures": []
+    },
+    "history/states": {
+      "files": 1081,
+      "failures": []
+    },
+    "map/strategicregions": {
+      "files": 304,
+      "failures": []
+    }
+  },
+  "advisorSlots": [
+    {
+      "id": "air_chief",
+      "category": "military_staff",
+      "capacity": 1,
+      "requiresLedger": false
+    },
+    {
+      "id": "army_chief",
+      "category": "military_staff",
+      "capacity": 1,
+      "requiresLedger": false
+    },
+    {
+      "id": "high_command",
+      "category": "military_staff",
+      "capacity": 3,
+      "requiresLedger": true
+    },
+    {
+      "id": "navy_chief",
+      "category": "military_staff",
+      "capacity": 1,
+      "requiresLedger": false
+    },
+    {
+      "id": "political_advisor",
+      "category": "government",
+      "capacity": 3,
+      "requiresLedger": false
+    },
+    {
+      "id": "theorist",
+      "category": "research_production",
+      "capacity": 1,
+      "requiresLedger": true
+    }
+  ],
+  "sourceIntegrity": {
+    "baselineFiles": 7513,
+    "afterEditSha256Differences": 0,
+    "scope": [
+      "map",
+      "history",
+      "common",
+      "localisation",
+      "interface"
+    ],
+    "note": "Baseline captured after read-only initial import, before GUI draft/export and attempted game launch. New files and other installation trees are not covered by this hash comparison."
+  },
+  "geometry": {
+    "pixels": 11534336,
+    "exactRGB": "PASS",
+    "exactGridMilliseconds": 463.1473,
+    "riverMilliseconds": 239.8942,
+    "riverCounts": {
+      "cells": 90353,
+      "interior": 12558,
+      "boundary": 77795,
+      "transitions": 28882,
+      "following": 36755,
+      "components": 328,
+      "isolated": 3
+    }
+  },
+  "checks": {
+    "frontendTests": {
+      "passed": 432,
+      "failed": 0,
+      "milliseconds": 3337.6922
+    },
+    "rustTests": {
+      "passed": 130,
+      "failed": 0,
+      "seconds": 0.21
+    },
+    "typescriptBuild": "PASS; Vite JS chunk 623.05 kB warning",
+    "cargoCheck": "PASS with two lib warnings",
+    "clippy": "PASS exit 0; lib 104 warnings, lib-test 106 including duplicates",
+    "tauriDebugBuild": "PASS --no-bundle; 45.44s native build",
+    "browserSmoke": "PASS; same repository fixture, temporary import path and installed msedge channel substitution; 1280x720; not WebView2",
+    "localWindowsInstaller": "NOT RUN; subject CI windows-package success"
+  },
+  "nativeExport": {
+    "operation": "existing English AFG base-name override",
+    "guiApply": "PASS",
+    "outputFiles": 3,
+    "localisationBytes": 41,
+    "bom": "EF-BB-BF",
+    "originalFilesChanged": 0,
+    "packageNotPublished": true,
+    "undoRedo": "Observed undo disables undo/enables redo, redo reverses menu states; all workspaces stale; second undo restores no committed draft; no complete rehydrated-value check"
+  },
+  "gameAttempt": {
+    "nativeExecutableLaunched": true,
+    "usableWindowObserved": false,
+    "isolatedLogsObserved": false,
+    "terminatedAfterSeconds": 109.6,
+    "compatibility": "NOT VERIFIED",
+    "note": "Initial malformed userdir argument corrected; final command used -debug -userdir=<AUDIT_TMP>/game-user -windowed. No launcher/Steam/DLC or engine success inferred."
+  },
+  "ci": {
+    "run": 47542990841,
+    "frontend": "success",
+    "native": "success",
+    "windowsPackage": "success"
+  },
+  "limitations": [
+    "No all-operation WebView2 or engine CRUD acceptance",
+    "No coverage percentage measurement",
+    "No exact native 1280x720 and 1920x1080 comparison",
+    "No long-duration memory or GPU timing profiling",
+    "No disk-full, abrupt-termination or concurrent-export fault injection",
+    "No external reference-mod inspection; local vanilla already reproduced targeted issues"
+  ]
+}

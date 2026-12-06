@@ -560,3 +560,10 @@
 
 ## UI-8b — final shared-state audit
 - UI-8a model tests, full frontend build, Chromium fixture and lock verification passed (run 47542657219); Rust/package were not confirmed at inspection. Fixed remaining country/ideology/character filter-driven rehydration, collapsed-details validation focus and guarded mutation navigation controls. Extended browser fixture assertions. Latest revision CI and real Windows/game checks remain pending.
+
+## 2026-12-06 — 실제 바닐라/Windows 종합 감사
+- 대상 `7a7541c14c5c4c6d4903c05213a769e4e8ca70aa`. 기능·UI·의존성 코드 무변경. `AUDIT_REPORT.md`와 `docs/audit/2026-12-06/`에 기능별 판정, 오류 원인, 선별 UI 증거와 한계를 기록했다.
+- TS 모델 432개, Rust lib 130개, frontend build/typecheck, cargo check, Clippy(exit 0, 경고 다수), Tauri debug 빌드 및 실제 Windows/WebView2 실행 성공. 기존 browser smoke는 임시 복사본의 import 경로와 설치된 Edge channel만 조정해 통과했다. 대상 커밋 CI 47542990841의 frontend/native/windows-package도 success 확인.
+- 실제 바닐라에서 인물 생성/원본 편집 차단, 비ASCII ID에 따른 파일 제외, 국가·군 특성 0개, 중점/ideas 카탈로그 실패, unrelated GFX에 따른 이념 아이콘 조회 실패를 확인했다. 정상 테스트 결과가 바닐라 전체 저작 지원을 증명하지 않는다.
+- 전체 지도 11,534,336픽셀 RGB/벡터 검사와 native 멤버십 감사 통과. 실제 국가명 1건 Apply/native 3파일 출력·BOM 확인. 편집/출력/게임 실행 시도 전후 지정된 원본 7,513파일 hash 변경 0개. Undo/Redo 메뉴 상태와 stale 차단은 관찰했으나 전 필드 재수화 인수검증은 미완료.
+- 게임 격리 실행은 약 109.6초 뒤에도 검수 가능한 창/격리 로그를 확보하지 못해 검수 프로세스만 종료했다. 게임 호환성, 정확한 두 목표 해상도의 전체 GUI, 모든 편집의 실제 출력, 장시간 성능/실패 복구 검증은 미완료다. 상세 범위는 보고서 참조.
