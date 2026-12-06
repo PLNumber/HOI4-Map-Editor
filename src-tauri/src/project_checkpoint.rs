@@ -89,6 +89,12 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let v:Value=serde_json::from_str(payload).map_err(err)?;
  let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences"];
  let active=|value:&Value|!value.is_null()&&!value.as_array().is_some_and(|a|a.is_empty());
+ let ideology_keys=["ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyAttributeEdits","ideologyIcons","ideologyFactionNames"];
+ if ideology_keys.iter().any(|key|active(&v[*key])){
+  let fields=v.as_object().ok_or("Invalid ideology checkpoint")?;
+  if fields.iter().any(|(key,value)|!ideology_keys.contains(&key.as_str())&&active(value)){return Err("Restore ideologies separately from unrelated edits".into());}
+  return crate::mod_export::validate_checkpoint_ideologies(source,&v);
+ }
  if active(&v["newCountry"]){
   let fields=v.as_object().ok_or("Invalid new country checkpoint")?;
   if fields.iter().any(|(key,value)|!matches!(key.as_str(),"newCountry"|"changes")&&active(value)){return Err("Restore new countries separately from unrelated edits".into());}
@@ -169,6 +175,8 @@ mod tests{
   let mut invalid:Value=serde_json::from_str(&raw).unwrap();invalid["transportChanges"]=serde_json::json!([{"path":"../bad","original":"x","modified":"y"}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["newProvince"]=serde_json::json!({});assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["newCountry"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
+  invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
+  invalid=serde_json::from_str(&raw).unwrap();invalid["ideologyDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
   let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
   assert_ne!(a.id,b.id);assert_eq!(read_at(&dir,"source-a",&a.id).unwrap(),raw);

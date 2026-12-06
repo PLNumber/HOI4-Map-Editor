@@ -2145,6 +2145,33 @@ fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],ideology_drafts
  }
  Ok(result)
 }
+// Isolated ideology restore uses the same ordered native output preparation as export.
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+struct IdeologyCheckpoint{
+ ideology_drafts:Vec<IdeologyDraft>,
+ ideology_color_edits:Vec<IdeologyColorEdit>,
+ ideology_loc_edits:Vec<IdeologyLocEdit>,
+ ideology_type_extensions:Vec<IdeologyTypeExtension>,
+ ideology_rule_edits:Vec<IdeologyRuleEdit>,
+ ideology_modifier_edits:Vec<IdeologyModifierEdit>,
+ ideology_attribute_edits:Vec<IdeologyAttributeEdit>,
+ ideology_icons:Vec<IdeologyIconDraft>,
+ ideology_faction_names:Vec<FactionNameDraft>,
+}
+pub(crate) fn validate_checkpoint_ideologies(source:&Path,payload:&serde_json::Value)->Result<(),String>{
+ let d:IdeologyCheckpoint=serde_json::from_value(payload.clone()).map_err(|e|e.to_string())?;
+ let mut files=if d.ideology_drafts.is_empty(){BTreeMap::new()}else{prepare_ideology_drafts(source,&d.ideology_drafts)?.1};
+ for(path,bytes)in prepare_ideology_colors(source,&d.ideology_color_edits)?{if files.insert(path,bytes).is_some(){return Err("Ideology output collision".into());}}
+ prepare_ideology_extensions(source,&d.ideology_type_extensions,&d.ideology_drafts,&mut files)?;
+ prepare_ideology_rule_edits(source,&d.ideology_rule_edits,&mut files)?;
+ prepare_ideology_modifier_edits(source,&d.ideology_modifier_edits,&mut files)?;
+ prepare_ideology_attribute_edits(source,&d.ideology_attribute_edits,&mut files)?;
+ prepare_faction_names(source,&d.ideology_faction_names,&d.ideology_drafts,&mut files)?;
+ prepare_ideology_icons(source,&d.ideology_icons,&d.ideology_drafts,&d.ideology_type_extensions,&[],&mut files)?;
+ add_ideology_loc(source,&d.ideology_loc_edits,&mut BTreeMap::new())?;
+ Ok(())
+}
 // Restore preflight: validate the same native plans and exact composed state output as export.
 pub(crate) fn validate_checkpoint_new_countries(source:&Path,plans:&[NewCountryPlan],changes:&[StateChange])->Result<(),String>{
  if plans.is_empty(){return Err("Missing new country plans".into());}
