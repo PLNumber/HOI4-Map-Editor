@@ -2145,14 +2145,24 @@ fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],ideology_drafts
  }
  Ok(result)
 }
-// Composite restore is limited to existing map identities. The real export preflight
-// checks all cross-domain references in the same preparation order, then stops before writes.
+// Detect map records not owned by the composed new-country plans.
+pub(crate) fn checkpoint_has_independent_states(v:&serde_json::Value)->Result<bool,String>{
+ let plans:Vec<NewCountryPlan>=serde_json::from_value(v["newCountry"].clone()).map_err(|e|e.to_string())?;
+ let groups=country_state_groups(&plans)?;
+ let changes:Vec<StateChange>=serde_json::from_value(v["changes"].clone()).map_err(|e|e.to_string())?;
+ Ok(changes.iter().any(|c|!groups.contains_key(&c.state_id)))
+}
+// Composite restore reuses full export preflight before any writes. Exact frontend
+// slice replay remains required, including isolated topology/identity operations.
 pub(crate) fn validate_checkpoint_composite(source:&Path,v:&serde_json::Value)->Result<(),String>{
  fn field<T:serde::de::DeserializeOwned>(v:&serde_json::Value,key:&str)->Result<T,String>{serde_json::from_value(v[key].clone()).map_err(|e|e.to_string())}
- if !v["newProvince"].is_null()||!v["mergedProvince"].is_null()||v["newCountry"].as_array().is_some_and(|a|!a.is_empty()){return Err("Composite restoration excludes country/province creation and merge".into());}
- if v["pixelChanges"].as_array().is_some_and(|a|!a.is_empty()){return Err("Composite restoration excludes province boundary raster changes".into());}
- for c in field::<Vec<StateChange>>(v,"changes")?{if c.new_file||c.deleted||crate::vanilla_loader::export_state_membership(&c.original)?!=crate::vanilla_loader::export_state_membership(&c.modified)?{return Err("Composite restoration requires original state membership".into());}}
- for c in field::<Vec<RegionChange>>(v,"regionChanges")?{if c.new_file||c.deleted||region_members(&c.original)?!=region_members(&c.modified)?{return Err("Composite restoration requires original region membership".into());}}
+ let creation=!field::<Vec<NewCountryPlan>>(v,"newCountry")?.is_empty();
+ let identity=!v["newProvince"].is_null()||!v["mergedProvince"].is_null();
+ let mut topology=identity;
+ for c in field::<Vec<StateChange>>(v,"changes")?{if c.new_file||c.deleted||crate::vanilla_loader::export_state_membership(&c.original)?!=crate::vanilla_loader::export_state_membership(&c.modified)?{topology=true;}}
+ for c in field::<Vec<RegionChange>>(v,"regionChanges")?{if c.new_file||c.deleted||region_members(&c.original)?!=region_members(&c.modified)?{topology=true;}}
+ if topology&&(creation||!field::<Vec<CountryCapitalChange>>(v,"countryChanges")?.is_empty()){return Err("Restore map topology separately from new countries or capital edits".into());}
+ if !field::<Vec<crate::province_raster::PixelChange>>(v,"pixelChanges")?.is_empty()&&(!field::<Vec<crate::transport_edit::TransportChange>>(v,"transportChanges")?.is_empty()||!field::<Vec<crate::placement_edit::PlacementChange>>(v,"placementChanges")?.is_empty()){return Err("Raster restore cannot coexist with transport or placement".into());}
  export(source,source,true,
   field::<Vec<StateChange>>(v,"changes")?,
   field::<Vec<DefinitionChange>>(v,"definitionChanges")?,

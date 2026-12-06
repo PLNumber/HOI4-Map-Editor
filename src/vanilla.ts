@@ -99,7 +99,7 @@ import {planNewCountryCheckpoint} from './checkpoint-new-country';
 import {ideologyCheckpoint,validateIdeologyCheckpoint,type IdeologyRestorePlan} from './checkpoint-ideology';
 import {characterCheckpoint,validateCharacterCheckpointSources,type CharacterRestorePlan} from './checkpoint-character';
 import {traitCheckpoint,validateTraitCheckpoint,type TraitRestorePlan} from './checkpoint-traits';
-import {compositeCheckpoint} from './checkpoint-composite';
+import {compositeCheckpoint,checkpointCountryTags} from './checkpoint-composite';
 import {conditionFocusIds} from './character-advisor-rules';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
@@ -2104,7 +2104,7 @@ function mount(b:Bundle,local:boolean){
   else{const target=byId.get(identity.plan.target);if(!target||target.kind!=='land'||target.state!==p.state||target.region!==p.region||source.area!==identity.plan.pixels||b.provinces.some(q=>q.id>source.id))throw Error('Stale merge baseline');}
   return {identity,source,beforeState,beforeRegion,membership};
  }
- function checkpointMapPlan(raw:string){return planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))})??planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
+ function checkpointMapPlan(raw:string,tags=effectiveCountryTags()){return planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags,capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))})??planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
  type RestoredMap={raster:{id:number;value:RasterDraft}[];environment:{id:number;value:EnvironmentDraft}[];transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity|undefined}[];regions:{id:number;value:Entity|undefined}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
  let checkpointTraitRaw:string|undefined;
@@ -2177,13 +2177,13 @@ function mount(b:Bundle,local:boolean){
   if(edits.commit([{id:1,before,after:plan}],apply)){refreshCheckpointRestored();}
  }
  let checkpointIdeologyOriginals:Map<string,string>|undefined;
- async function loadCheckpointIdeologies(plan:IdeologyRestorePlan){
+ async function loadCheckpointIdeologies(plan:IdeologyRestorePlan,tags=effectiveCountryTags()){
   const paths=inventory?.files.map(f=>f.path).filter(p=>/^common\/ideologies\/.+\.txt$/i.test(p))??[];
   if(!paths.length||paths.length>500||paths.some(p=>!/^common\/ideologies\/[^/]+\.txt$/i.test(p)))throw Error('Complete flat ideology catalog required');
   const read=await readCatalogSources(paths,path=>invoke<string>('read_vanilla_source',{path}),80*1024*1024);
   if(!read.complete)throw Error('Incomplete ideology source catalog');
   const originals=new Map(read.value.map(s=>[s.path,s.raw]));
-  validateIdeologyCheckpoint(plan,originals,effectiveCountryTags());
+  validateIdeologyCheckpoint(plan,originals,tags);
   if(!canRestoreCheckpoint())throw Error('Session no longer clean');
   checkpointIdeologyOriginals=originals;
  }
@@ -2265,17 +2265,25 @@ function mount(b:Bundle,local:boolean){
   if(edits.isGrouping)return;
   try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}
  }
+ function checkCompositeTopology(raw:string,slices:ReturnType<typeof compositeCheckpoint>){
+  if(!slices)return;
+  const data=JSON.parse(raw) as {newCountry:unknown[];countryChanges:unknown[]};
+  if(!data.newCountry.length&&!data.countryChanges.length)return;
+  const map=slices.find(s=>s.kind==='map');if(!map)return;
+  if(checkpointProvincePlan(map.raw)||planTopologyCheckpoint(map.raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:checkpointCountryTags(raw,politicalTags),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))}))throw Error('Restore map topology separately from new countries or capital edits');
+ }
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
   const slices=compositeCheckpoint(raw);
   if(!slices){restoreCheckpointSlice(raw);return;}
+  checkCompositeTopology(raw,slices);
   try{edits.group(()=>{for(const slice of slices)restoreCheckpointSlice(slice.raw,true);});}
   catch(error){refreshAfterTransaction(true);throw error;}
   refreshCheckpointRestored();
  }
  function restoreCheckpointSlice(raw:string,composite=false){
   const traits=traitCheckpoint(raw);if(traits){restoreTraits(raw,traits);return;}
-  const characters=characterCheckpoint(raw,new Set(politicalTags),composite);if(characters){restoreCharacters(raw,characters);return;}
+  const characters=characterCheckpoint(raw,new Set(composite?effectiveCountryTags():politicalTags),composite);if(characters){restoreCharacters(raw,characters);return;}
   const ideologies=ideologyCheckpoint(raw);if(ideologies){restoreIdeologies(ideologies);return;}
   const newCountries=checkpointNewCountries(raw);if(newCountries){restoreNewCountries(newCountries);return;}
   const countryPlan=checkpointCountryPlan(raw);if(countryPlan){restoreCountryCheckpoint(countryPlan);return;}
@@ -2299,7 +2307,7 @@ function mount(b:Bundle,local:boolean){
    }
    refreshCheckpointRestored();return;
   }
-  if(composite&&planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))}))throw Error('Composite restore requires original map membership');
+
   const plan=checkpointMapPlan(raw),environment=planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts),raster=planRasterRestore(plan.pixels,rasterGrid,rasterDraft,rasterLand,rasterAreas);
   const before:RestoredMap={raster:raster.map(e=>({id:e.id,value:e.before})),environment:environment.map(e=>({id:e.id,value:e.before})),transport:plan.transport.map(e=>({id:e.id,value:e.before})),placement:plan.placement.map(e=>({id:e.id,value:e.before})),states:plan.states.map(e=>({id:e.id,value:e.before})),regions:plan.regions.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
   const after:RestoredMap={raster:raster.map(e=>({id:e.id,value:e.after})),environment:environment.map(e=>({id:e.id,value:e.after})),transport:plan.transport.map(e=>({id:e.id,value:e.after})),placement:plan.placement.map(e=>({id:e.id,value:e.after})),states:plan.states.map(e=>({id:e.id,value:e.after})),regions:plan.regions.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
@@ -2326,19 +2334,19 @@ function mount(b:Bundle,local:boolean){
   };
   if(edits.commit([{id:1,before,after}],apply)){refreshCheckpointRestored();}
  }
- function checkCheckpointSlice(raw:string,composite=false){
-  if(traitCheckpoint(raw)||characterCheckpoint(raw,new Set(politicalTags),composite)||ideologyCheckpoint(raw)||checkpointNewCountries(raw)||checkpointCountryPlan(raw)||checkpointProvincePlan(raw))return;
-  if(composite&&planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))}))throw Error('Composite restore requires original map membership');
-  checkpointMapPlan(raw);
+ function checkCheckpointSlice(raw:string,composite=false,tags=effectiveCountryTags()){
+  if(traitCheckpoint(raw)||characterCheckpoint(raw,new Set(composite?tags:politicalTags),composite)||ideologyCheckpoint(raw)||checkpointNewCountries(raw)||checkpointCountryPlan(raw)||checkpointProvincePlan(raw))return;
+
+  checkpointMapPlan(raw,tags);
  }
- async function prepareCheckpointSlice(raw:string,composite=false){
+ async function prepareCheckpointSlice(raw:string,composite=false,tags=effectiveCountryTags()){
   const traitPlan=traitCheckpoint(raw);if(traitPlan){await loadCheckpointTraits(raw,traitPlan);return;}
-  const characterPlan=characterCheckpoint(raw,new Set(politicalTags),composite);if(characterPlan){await loadCheckpointCharacters(raw,characterPlan);return;}
-  const ideologyPlan=ideologyCheckpoint(raw);if(ideologyPlan){await loadCheckpointIdeologies(ideologyPlan);return;}
+  const characterPlan=characterCheckpoint(raw,new Set(composite?tags:politicalTags),composite);if(characterPlan){await loadCheckpointCharacters(raw,characterPlan);return;}
+  const ideologyPlan=ideologyCheckpoint(raw);if(ideologyPlan){await loadCheckpointIdeologies(ideologyPlan,tags);return;}
   if(checkpointNewCountries(raw)||checkpointCountryPlan(raw))return;
   const identity=checkpointProvincePlan(raw);
   if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return;}
-  const plan=checkpointMapPlan(raw);
+  const plan=checkpointMapPlan(raw,tags);
   if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}
   for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}
   planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);
@@ -2347,9 +2355,10 @@ function mount(b:Bundle,local:boolean){
   const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});
   if(!canRestoreCheckpoint())throw Error('Session no longer clean');
   const slices=compositeCheckpoint(raw);
-  if(slices){for(const slice of slices){checkCheckpointSlice(slice.raw,true);await prepareCheckpointSlice(slice.raw,true);}}else await prepareCheckpointSlice(raw);
+  checkCompositeTopology(raw,slices);
+  if(slices){const tags=checkpointCountryTags(raw,politicalTags);for(const slice of slices){checkCheckpointSlice(slice.raw,true,tags);await prepareCheckpointSlice(slice.raw,true,tags);}}else await prepareCheckpointSlice(raw);
   if(!canRestoreCheckpoint())throw Error('Session no longer clean');return raw;
- },canRestore:canRestoreCheckpoint,checkRestore:raw=>{const slices=compositeCheckpoint(raw);if(slices){for(const slice of slices)checkCheckpointSlice(slice.raw,true);}else checkCheckpointSlice(raw);},restore:restoreCheckpoint});
+ },canRestore:canRestoreCheckpoint,checkRestore:raw=>{const slices=compositeCheckpoint(raw);checkCompositeTopology(raw,slices);if(slices){const tags=checkpointCountryTags(raw,politicalTags);for(const slice of slices)checkCheckpointSlice(slice.raw,true,tags);}else checkCheckpointSlice(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();

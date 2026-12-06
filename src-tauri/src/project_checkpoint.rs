@@ -94,10 +94,19 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let map_group=["changes","definitionChanges","pixelChanges","newProvince","mergedProvince","regionChanges","transportChanges","environmentChanges","placementChanges"];
  let character_active=active(&v["characterDrafts"])||active(&v["originalCharacterDrafts"]);
  let country_active=country_keys.iter().any(|key|(*key!="countryReferences"||!character_active)&&active(&v[*key]));
- let map_active=map_group.iter().any(|key|active(&v[*key]));
  let creation_active=active(&v["newCountry"]);
- let domains=[country_active,character_active,trait_keys.iter().any(|key|active(&v[*key])),ideology_group.iter().any(|key|active(&v[*key])),map_active&&!creation_active,creation_active].into_iter().filter(|x|*x).count();
- if domains>1{return crate::mod_export::validate_checkpoint_composite(source,&v);}
+ let map_active=map_group.iter().any(|key|(!creation_active||*key!="changes")&&active(&v[*key]))||(creation_active&&crate::mod_export::checkpoint_has_independent_states(&v)?);
+ let domains=[country_active,character_active,trait_keys.iter().any(|key|active(&v[*key])),ideology_group.iter().any(|key|active(&v[*key])),map_active,creation_active].into_iter().filter(|x|*x).count();
+ if domains>1{
+  if active(&v["newProvince"])||active(&v["mergedProvince"]){
+   // Keep the stricter isolated identity validator: exact single state and region
+   // records, exact native split/merge plan, and no other map operations.
+   let fields=v.as_object().ok_or("Invalid composite checkpoint")?;
+   let isolated:serde_json::Map<String,Value>=fields.iter().map(|(k,val)|(k.clone(),if map_group.contains(&k.as_str()){val.clone()}else if val.is_array(){Value::Array(vec![])}else{Value::Null})).collect();
+   validate_restore_map_files(source,&Value::Object(isolated).to_string())?;
+  }
+  return crate::mod_export::validate_checkpoint_composite(source,&v);
+ }
  if trait_keys.iter().any(|key|active(&v[*key])){
   let fields=v.as_object().ok_or("Invalid trait checkpoint")?;
   if fields.iter().any(|(key,value)|!trait_keys.contains(&key.as_str())&&active(value)){return Err("Restore traits separately from unrelated edits".into());}
