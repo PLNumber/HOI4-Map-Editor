@@ -199,6 +199,10 @@ fn load_at(session:&Session)->Result<Vec<u8>,String>{
 fn session()->Result<Session,String>{SESSION.lock().map_err(err)?.clone().ok_or("Load a game installation first".into())}
 pub(crate) fn source_root()->Result<PathBuf,String>{Ok(session()?.source)}
 pub(crate) fn checkpoint_roots()->Result<(PathBuf,PathBuf,String),String>{let s=session()?;if fingerprint(&s.source)?!=s.fingerprint{return Err("Game map source changed; reload before checkpoint".into());}Ok((s.data,s.source,s.fingerprint))}
+// Previously exported packages are independent of later game-map changes.
+pub(crate) fn export_browser_root()->Result<PathBuf,String>{
+    let s=session()?;output_dir(&s.data,&s.source,"exports")
+}
 pub(crate) fn verify_export_roots(data:&Path,source:&Path)->Result<(),String>{
     let (current_data,current_source)=export_roots()?;
     if canonical(data)?!=current_data||canonical(source)?!=current_source{return Err("Game source or output root changed during export".into());}

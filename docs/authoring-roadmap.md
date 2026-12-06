@@ -349,3 +349,6 @@ Implemented local immutable checksummed snapshots and bounded exact replay for m
 
 ## R6a–b — transactional package publishing
 Shared file-plan validation, staged output, SHA-256 inventory/readback, session map fingerprint recheck and final package publication across all four native export routes. Next R6c–d package review/verification and deployment UX. No auto-install or overwrite of vanilla; Windows/HOI4 acceptance remains separate.
+
+## R6c–d — export review and verification
+Read-only package browser and manifest revalidation, concise export summary and manual deployment pair. Bounded R6 implementation; pending CI/installed-game acceptance. Next R7 unified data/image asset resolver and entity workspace integration.

@@ -1,9 +1,13 @@
 //! Shared staged publication for all native mod package writers.
-use serde::Serialize;
+use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
 use std::{collections::BTreeSet,fs,io::Read,path::Path};
 const MANIFEST:&str="export-manifest.json";
-#[derive(Serialize)]
+const MAX_MANIFEST:u64=16*1024*1024;
+const MAX_ENTRIES:usize=100_000;
+const MAX_VERIFY_BYTES:u64=8*1024*1024*1024;
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Entry{path:String,bytes:u64,sha256:String}
 #[derive(Serialize)]
 struct Manifest<'a>{schema:&'static str,mod_folder:&'a str,files:&'a [Entry]}
@@ -21,14 +25,17 @@ pub(crate) fn validate_plan(slug:&str,files:&[(String,Vec<u8>)])->Result<(),Stri
  let mut paths:Vec<String>=files.iter().map(|(p,_)|format!("{slug}/{p}")).collect();
  paths.extend([format!("{slug}/descriptor.mod"),format!("{slug}.mod"),MANIFEST.into()]);
  crate::mod_export::validate_output_paths(&paths)?;
- if files.is_empty(){return Err("Empty mod package".into());}
+ if files.is_empty()||files.len()+2>MAX_ENTRIES{return Err("Empty or oversized mod package".into());}
+ if files.iter().try_fold(0u64,|sum,(_,bytes)|sum.checked_add(bytes.len() as u64)).is_none_or(|sum|sum>MAX_VERIFY_BYTES){return Err("Package verification byte limit exceeded".into());}
  Ok(())
 }
-fn scan(root:&Path,dir:&Path,seen:&mut BTreeSet<String>)->Result<(),String>{
+fn scan(root:&Path,dir:&Path,seen:&mut BTreeSet<String>,visited:&mut usize,depth:usize)->Result<(),String>{
+ if depth>32{return Err("Package directory nesting limit exceeded".into());}
  for item in fs::read_dir(dir).map_err(err)?{
+  *visited+=1;if *visited>MAX_ENTRIES*2{return Err("Package directory entry limit exceeded".into());}
   let path=item.map_err(err)?.path();let m=fs::symlink_metadata(&path).map_err(err)?;
   if m.file_type().is_symlink()||fs::canonicalize(&path).map_err(err)?!=path{return Err("Redirected output entry".into());}
-  if m.is_dir(){scan(root,&path,seen)?;}
+  if m.is_dir(){scan(root,&path,seen,visited,depth+1)?;}
   else if m.is_file(){
    let relative=path.strip_prefix(root).map_err(err)?.components().map(|p|p.as_os_str().to_str().ok_or("Non-UTF8 output path")).collect::<Result<Vec<_>,_>>()?.join("/");
    if !seen.insert(relative){return Err("Duplicate package file".into());}
@@ -37,7 +44,7 @@ fn scan(root:&Path,dir:&Path,seen:&mut BTreeSet<String>)->Result<(),String>{
  Ok(())
 }
 fn verify(root:&Path,entries:&[Entry],manifest:&[u8])->Result<(),String>{
- let mut seen=BTreeSet::new();scan(root,root,&mut seen)?;
+ let mut seen=BTreeSet::new();let mut visited=0;scan(root,root,&mut seen,&mut visited,0)?;
  let expected:BTreeSet<String>=entries.iter().map(|e|e.path.clone()).chain(std::iter::once(MANIFEST.into())).collect();
  if seen!=expected{return Err("Staged package file inventory differs from plan".into());}
  for entry in entries{
@@ -71,6 +78,7 @@ pub(crate) fn publish(output:&Path,slug:&str,descriptor:&str,files:Vec<(String,V
    crate::mod_export::create_file(&target,&bytes)?;entries.push(entry);
   }
   let manifest=serde_json::to_vec_pretty(&Manifest{schema:"hoi4-editor-export/1",mod_folder:slug,files:&entries}).map_err(err)?;
+  if manifest.len() as u64>MAX_MANIFEST{return Err("Package manifest exceeds size limit".into());}
   crate::mod_export::create_file(&stage.join(MANIFEST),&manifest)?;
   prepublish()?;
   verify(&stage,&entries,&manifest)?;
@@ -80,6 +88,72 @@ pub(crate) fn publish(output:&Path,slug:&str,descriptor:&str,files:Vec<(String,V
  })();
  if result.is_err(){let _=fs::remove_dir_all(&stage);}
  result
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredManifest{schema:String,mod_folder:String,files:Vec<Entry>}
+#[derive(Serialize)]
+pub struct PackageEntry{id:String,manifest_present:bool}
+#[derive(Serialize)]
+pub struct PackageListing{entries:Vec<PackageEntry>,skipped:usize,truncated:bool}
+#[derive(Serialize)]
+pub struct PackageReport{id:String,path:String,mod_folder:String,launcher_file:String,files:usize,bytes:u64,replace_paths:Vec<String>}
+fn valid_id(id:&str)->bool{
+ id.len()<=160&&id.starts_with("hoi4_")&&id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')&&id.rsplit('_').next().is_some_and(|s|!s.is_empty()&&s.bytes().all(|b|b.is_ascii_digit()))
+}
+fn package_root(output:&Path,id:&str)->Result<std::path::PathBuf,String>{
+ if !valid_id(id){return Err("Invalid export package ID".into());}
+ let root=output.join(id);let meta=fs::symlink_metadata(&root).map_err(err)?;
+ if !meta.is_dir()||meta.file_type().is_symlink()||fs::canonicalize(&root).map_err(err)?!=root{return Err("Unsafe export package directory".into());}
+ Ok(root)
+}
+fn list_at(output:&Path)->Result<PackageListing,String>{
+ let mut entries=Vec::new();let mut skipped=0;
+ for (i,item) in fs::read_dir(output).map_err(err)?.enumerate(){
+  if i>=MAX_ENTRIES{return Err("Export directory entry limit exceeded".into());}
+  let item=item.map_err(err)?;let name=item.file_name();let Some(id)=name.to_str()else{skipped+=1;continue;};
+  let Ok(root)=package_root(output,id)else{skipped+=1;continue;};
+  let manifest_present=fs::symlink_metadata(root.join(MANIFEST)).is_ok();
+  entries.push(PackageEntry{id:id.into(),manifest_present});
+ }
+ entries.sort_by(|a,b|{let stamp=|id:&str|id.rsplit('_').next().and_then(|s|s.parse::<u128>().ok()).unwrap_or(0);stamp(&b.id).cmp(&stamp(&a.id)).then_with(||a.id.cmp(&b.id))});
+ let truncated=entries.len()>500;entries.truncate(500);Ok(PackageListing{entries,skipped,truncated})
+}
+fn read_bounded(root:&Path,relative:&str,limit:u64)->Result<Vec<u8>,String>{
+ let path=root.join(relative);let meta=fs::symlink_metadata(&path).map_err(err)?;
+ if !meta.is_file()||meta.file_type().is_symlink()||fs::canonicalize(&path).map_err(err)?!=path||meta.len()>limit{return Err("Unsafe or oversized package metadata file".into());}
+ let mut bytes=Vec::new();fs::File::open(path).map_err(err)?.take(limit+1).read_to_end(&mut bytes).map_err(err)?;
+ if bytes.len() as u64>limit{return Err("Package metadata exceeds size limit".into());}Ok(bytes)
+}
+fn inspect_at(output:&Path,id:&str)->Result<PackageReport,String>{
+ let root=package_root(output,id)?;
+ let raw=read_bounded(&root,MANIFEST,MAX_MANIFEST)?;
+ let manifest:StoredManifest=serde_json::from_slice(&raw).map_err(err)?;
+ if manifest.schema!="hoi4-editor-export/1"||manifest.mod_folder!=id||manifest.files.len()<3||manifest.files.len()>MAX_ENTRIES{return Err("Unsupported or invalid export manifest".into());}
+ let launcher=format!("{id}.mod");let descriptor=format!("{id}/descriptor.mod");let prefix=format!("{id}/");
+ let mut total=0u64;
+ for e in &manifest.files{
+  if (e.path!=launcher&&!e.path.starts_with(&prefix))||e.sha256.len()!=64||!e.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid manifest entry".into());}
+  total=total.checked_add(e.bytes).filter(|n|*n<=MAX_VERIFY_BYTES).ok_or("Package verification byte limit exceeded")?;
+ }
+ let mut paths:Vec<String>=manifest.files.iter().map(|e|e.path.clone()).collect();paths.push(MANIFEST.into());
+ crate::mod_export::validate_output_paths(&paths)?;
+ if !paths.contains(&launcher)||!paths.contains(&descriptor){return Err("Missing mod descriptors".into());}
+ verify(&root,&manifest.files,&raw)?;
+ let internal=String::from_utf8(read_bounded(&root,&descriptor,1024*1024)?).map_err(err)?;
+ let external=String::from_utf8(read_bounded(&root,&launcher,1024*1024)?).map_err(err)?;
+ if external!=format!("{internal}path=\"mod/{id}\"\n"){return Err("Launcher descriptor differs from mod descriptor".into());}
+ let replace_paths=internal.lines().filter_map(|line|line.trim().strip_prefix("replace_path=\"").and_then(|v|v.strip_suffix('"')).map(str::to_owned)).collect();
+ Ok(PackageReport{id:id.into(),path:root.to_string_lossy().into_owned(),mod_folder:id.into(),launcher_file:launcher,files:manifest.files.len(),bytes:total,replace_paths})
+}
+#[tauri::command]
+pub async fn list_export_packages()->Result<PackageListing,String>{
+ tauri::async_runtime::spawn_blocking(||{let output=crate::vanilla_loader::export_browser_root()?;list_at(&output)}).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn verify_export_package(id:String)->Result<PackageReport,String>{
+ tauri::async_runtime::spawn_blocking(move||{let output=crate::vanilla_loader::export_browser_root()?;inspect_at(&output,&id)}).await.map_err(err)?
 }
 #[cfg(test)]
 mod tests{
@@ -96,6 +170,15 @@ mod tests{
   assert_eq!(manifest["files"].as_array().unwrap().len(),3);
   assert!(p.join("test/descriptor.mod").is_file());assert!(p.join("test.mod").is_file());assert!(!root.join(".test.partial").exists());
   assert!(publish(&root,"test","",files(),||Ok(())).is_err());assert_eq!(fs::read(p.join("test/history/states/Test.txt")).unwrap(),b"state={id=1}");
+  fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn published_inventory_reverification_rejects_missing_extra_and_changed_files(){
+  let root=fixture();let id="hoi4_fixture_123";
+  let p=std::path::PathBuf::from(publish(&root,id,"name=\"Test\"\n",files(),||Ok(())).unwrap());
+  let listing=list_at(&root).unwrap();assert_eq!(listing.entries.len(),1);assert!(listing.entries[0].manifest_present);
+  assert_eq!(inspect_at(&root,id).unwrap().files,3);assert!(inspect_at(&root,"../outside").is_err());
+  let extra=p.join("extra.txt");fs::write(&extra,b"extra").unwrap();assert!(inspect_at(&root,id).is_err());fs::remove_file(extra).unwrap();
+  let target=p.join(id).join("history/states/Test.txt");fs::write(&target,b"state={id=2}").unwrap();assert!(inspect_at(&root,id).is_err());fs::remove_file(target).unwrap();assert!(inspect_at(&root,id).is_err());
   fs::remove_dir_all(root).unwrap();
  }
  #[test]fn rejects_changed_source_tampering_and_unsafe_paths(){
