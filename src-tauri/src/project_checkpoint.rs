@@ -90,6 +90,14 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences"];
  let active=|value:&Value|!value.is_null()&&!value.as_array().is_some_and(|a|a.is_empty());
  let trait_keys=["countryTraitDrafts","unitTraitDrafts","advisorCategory"];
+ let ideology_group=["ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyAttributeEdits","ideologyIcons","ideologyFactionNames"];
+ let map_group=["changes","definitionChanges","pixelChanges","newProvince","mergedProvince","regionChanges","transportChanges","environmentChanges","placementChanges"];
+ let character_active=active(&v["characterDrafts"])||active(&v["originalCharacterDrafts"]);
+ let country_active=country_keys.iter().any(|key|(*key!="countryReferences"||!character_active)&&active(&v[*key]));
+ let map_active=map_group.iter().any(|key|active(&v[*key]));
+ let creation_active=active(&v["newCountry"]);
+ let domains=[country_active,character_active,trait_keys.iter().any(|key|active(&v[*key])),ideology_group.iter().any(|key|active(&v[*key])),map_active&&!creation_active,creation_active].into_iter().filter(|x|*x).count();
+ if domains>1{return crate::mod_export::validate_checkpoint_composite(source,&v);}
  if trait_keys.iter().any(|key|active(&v[*key])){
   let fields=v.as_object().ok_or("Invalid trait checkpoint")?;
   if fields.iter().any(|(key,value)|!trait_keys.contains(&key.as_str())&&active(value)){return Err("Restore traits separately from unrelated edits".into());}
@@ -186,13 +194,13 @@ mod tests{
   let mut invalid:Value=serde_json::from_str(&raw).unwrap();invalid["transportChanges"]=serde_json::json!([{"path":"../bad","original":"x","modified":"y"}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["newProvince"]=serde_json::json!({});assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["newCountry"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
-  invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
+  invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["ideologyDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
-  invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
+  invalid["countryNames"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["characterDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
-  invalid["ideologyDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
+  invalid["ideologyDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   invalid=serde_json::from_str(&raw).unwrap();invalid["countryTraitDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
-  invalid["characterDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).unwrap_err().contains("separately"));
+  invalid["characterDrafts"]=serde_json::json!([{}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
   let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
   assert_ne!(a.id,b.id);assert_eq!(read_at(&dir,"source-a",&a.id).unwrap(),raw);
   fs::write(dir.join("invalid.json"),b"bad").unwrap();fs::write(dir.join(".unfinished.tmp"),b"partial").unwrap();

@@ -6,7 +6,7 @@ import {validateRuntimeInitialAssignments} from './character-runtime.ts';
 import {validateIndependentRecruitments,type RefDraft} from './country-initial-refs.ts';
 import {planCountryCheckpoint} from './checkpoint-country.ts';
 export type CharacterRestorePlan={drafts:CharacterDraft[];originals:OriginalCharacterDraft[];references:RefDraft[]};
-export function characterCheckpoint(raw:string,tags:ReadonlySet<string>):CharacterRestorePlan|undefined{
+export function characterCheckpoint(raw:string,tags:ReadonlySet<string>,composite=false):CharacterRestorePlan|undefined{
  checkpointSummary(raw);const value=JSON.parse(raw) as Record<string,unknown>;
  const drafts=value.characterDrafts as CharacterDraft[],originals=value.originalCharacterDrafts as OriginalCharacterDraft[];
  if(!drafts.length&&!originals.length)return undefined;
@@ -15,7 +15,7 @@ export function characterCheckpoint(raw:string,tags:ReadonlySet<string>):Charact
  validateCharacterDrafts([],drafts);validateOriginalCharacterDrafts(originals);
  const references=planCountryCheckpoint(JSON.stringify({...value,characterDrafts:[],originalCharacterDrafts:[]}),tags,new Set<number>())?.references??[];
  const ids=new Set(drafts.map(d=>d.id));
- if(references.some(d=>d.changes.some(c=>c.kind!=='recruit_character'||!c.enabled||!ids.has(c.key))))throw Error('Only recruitment of restored characters may accompany character checkpoint');
+ if(!composite&&references.some(d=>d.changes.some(c=>c.kind!=='recruit_character'||!c.enabled||!ids.has(c.key))))throw Error('Only recruitment of restored characters may accompany character checkpoint');
  validateIndependentRecruitments(drafts,references);validateRuntimeInitialAssignments(drafts,references);
  return {drafts,originals,references};
 }

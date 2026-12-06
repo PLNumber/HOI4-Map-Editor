@@ -99,6 +99,7 @@ import {planNewCountryCheckpoint} from './checkpoint-new-country';
 import {ideologyCheckpoint,validateIdeologyCheckpoint,type IdeologyRestorePlan} from './checkpoint-ideology';
 import {characterCheckpoint,validateCharacterCheckpointSources,type CharacterRestorePlan} from './checkpoint-character';
 import {traitCheckpoint,validateTraitCheckpoint,type TraitRestorePlan} from './checkpoint-traits';
+import {compositeCheckpoint} from './checkpoint-composite';
 import {conditionFocusIds} from './character-advisor-rules';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
@@ -2134,7 +2135,7 @@ function mount(b:Bundle,local:boolean){
     else{step(current.country,next.country,applyCountryTraits);step(current.unit,next.unit,applyUnitTraits);step(current.advisor,next.advisor,applyAdvisorCategory);}
    }catch(error){for(const undo of rollback.reverse())undo();throw error;}current=next;
   };
-  if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+  if(edits.commit([{id:1,before,after}],apply)){refreshCheckpointRestored();}
  }
  let checkpointCharacterRaw:string|undefined;
  async function loadCheckpointCharacters(raw:string,plan:CharacterRestorePlan){
@@ -2173,7 +2174,7 @@ function mount(b:Bundle,local:boolean){
    }catch(error){for(const undo of rollback.reverse())undo();throw error;}
    current=next;
   };
-  if(edits.commit([{id:1,before,after:plan}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+  if(edits.commit([{id:1,before,after:plan}],apply)){refreshCheckpointRestored();}
  }
  let checkpointIdeologyOriginals:Map<string,string>|undefined;
  async function loadCheckpointIdeologies(plan:IdeologyRestorePlan){
@@ -2204,7 +2205,7 @@ function mount(b:Bundle,local:boolean){
    ({ideologyDrafts,ideologyColorEdits,ideologyLocEdits,ideologyTypeExtensions,ideologyRuleEdits,ideologyModifierEdits,ideologyAttributeEdits,ideologyIcons,ideologyFactionNames}=next);
    current=next;
   };
-  if(edits.commit([{id:1,before:current,after:plan}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+  if(edits.commit([{id:1,before:current,after:plan}],apply)){refreshCheckpointRestored();}
  }
  function checkpointNewCountries(raw:string){
   const plans=planNewCountryCheckpoint(raw,politicalTags,originalStates,new Set(capitals.flatMap(c=>c.state===null?[]:[c.state])));
@@ -2237,7 +2238,7 @@ function mount(b:Bundle,local:boolean){
    try{for(const e of ordered){applyNewCountry([e]);applied.push(e);}}
    catch(error){for(const e of applied.reverse())applyNewCountry([{id:e.id,before:e.after,after:e.before}]);throw error;}
   };
-  if(edits.commit<CreatedCountry|undefined>(entries,apply)){nextCountryDraftId+=drafts.length;try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+  if(edits.commit<CreatedCountry|undefined>(entries,apply)){nextCountryDraftId+=drafts.length;refreshCheckpointRestored();}
  }
  function checkpointCountryPlan(raw:string){
   const plan=planCountryCheckpoint(raw,new Set(politicalTags),new Set(originalStates.keys()));if(!plan)return undefined;
@@ -2258,12 +2259,23 @@ function mount(b:Bundle,local:boolean){
     step(current.color,next.color,applyCountryColor);step(current.names,next.names,applyCountryNames);step(current.cultures,next.cultures,applyCountryCultures);step(current.flags,next.flags,applyCountryFlags);step(current.politics,next.politics,applyCountryPolitics);step(current.references,next.references,applyCountryReferences);
    }catch(error){for(const rollback of undo.reverse())rollback();throw error;}current=next;
   };
-  if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+  if(edits.commit([{id:1,before,after}],apply)){refreshCheckpointRestored();}
+ }
+ function refreshCheckpointRestored(){
+  if(edits.isGrouping)return;
+  try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}
  }
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
+  const slices=compositeCheckpoint(raw);
+  if(!slices){restoreCheckpointSlice(raw);return;}
+  try{edits.group(()=>{for(const slice of slices)restoreCheckpointSlice(slice.raw,true);});}
+  catch(error){refreshAfterTransaction(true);throw error;}
+  refreshCheckpointRestored();
+ }
+ function restoreCheckpointSlice(raw:string,composite=false){
   const traits=traitCheckpoint(raw);if(traits){restoreTraits(raw,traits);return;}
-  const characters=characterCheckpoint(raw,new Set(politicalTags));if(characters){restoreCharacters(raw,characters);return;}
+  const characters=characterCheckpoint(raw,new Set(politicalTags),composite);if(characters){restoreCharacters(raw,characters);return;}
   const ideologies=ideologyCheckpoint(raw);if(ideologies){restoreIdeologies(ideologies);return;}
   const newCountries=checkpointNewCountries(raw);if(newCountries){restoreNewCountries(newCountries);return;}
   const countryPlan=checkpointCountryPlan(raw);if(countryPlan){restoreCountryCheckpoint(countryPlan);return;}
@@ -2285,8 +2297,9 @@ function mount(b:Bundle,local:boolean){
     const next:MergeSession={plan,source,target,beforeState,afterState,beforeRegion,afterRegion,draft,geometry,index:b.provinces.indexOf(source),definition};
     if(edits.commit<MergeSession|undefined>([{id:source.id,before:undefined,after:next}],applyMergedProvince))selected=target.id;
    }
-   try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}return;
+   refreshCheckpointRestored();return;
   }
+  if(composite&&planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))}))throw Error('Composite restore requires original map membership');
   const plan=checkpointMapPlan(raw),environment=planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts),raster=planRasterRestore(plan.pixels,rasterGrid,rasterDraft,rasterLand,rasterAreas);
   const before:RestoredMap={raster:raster.map(e=>({id:e.id,value:e.before})),environment:environment.map(e=>({id:e.id,value:e.before})),transport:plan.transport.map(e=>({id:e.id,value:e.before})),placement:plan.placement.map(e=>({id:e.id,value:e.before})),states:plan.states.map(e=>({id:e.id,value:e.before})),regions:plan.regions.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
   const after:RestoredMap={raster:raster.map(e=>({id:e.id,value:e.after})),environment:environment.map(e=>({id:e.id,value:e.after})),transport:plan.transport.map(e=>({id:e.id,value:e.after})),placement:plan.placement.map(e=>({id:e.id,value:e.after})),states:plan.states.map(e=>({id:e.id,value:e.after})),regions:plan.regions.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
@@ -2311,9 +2324,32 @@ function mount(b:Bundle,local:boolean){
    try{if(defs.length){applyDefinitionReplacements(defs);rollback.push(()=>applyDefinitionReplacements(reverse(defs)));}if(states.length){applyReplacements(states);rollback.push(()=>applyReplacements(reverse(states)));}if(regions.length){applyRegionReplacement(regions);rollback.push(()=>applyRegionReplacement(reverse(regions)));}if(transport.length){applyTransport(transport);rollback.push(()=>applyTransport(reverse(transport)));}if(placement.length){applyPlacement(placement);rollback.push(()=>applyPlacement(reverse(placement)));}if(environment.length){applyEnvironment(environment);rollback.push(()=>applyEnvironment(reverse(environment)));}if(raster.length){applyRasterReplacement(raster);rollback.push(()=>applyRasterReplacement(reverse(raster)));}}catch(error){for(const undo of rollback.reverse())undo();throw error;}
    checkpointMap=next;
   };
-  if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+  if(edits.commit([{id:1,before,after}],apply)){refreshCheckpointRestored();}
  }
- const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');const traitPlan=traitCheckpoint(raw);if(traitPlan){await loadCheckpointTraits(raw,traitPlan);return raw;}const characterPlan=characterCheckpoint(raw,new Set(politicalTags));if(characterPlan){await loadCheckpointCharacters(raw,characterPlan);return raw;}const ideologyPlan=ideologyCheckpoint(raw);if(ideologyPlan){await loadCheckpointIdeologies(ideologyPlan);return raw;}if(checkpointNewCountries(raw)||checkpointCountryPlan(raw))return raw;const identity=checkpointProvincePlan(raw);if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return raw;}const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{if(!traitCheckpoint(raw)&&!characterCheckpoint(raw,new Set(politicalTags))&&!ideologyCheckpoint(raw)&&!checkpointNewCountries(raw)&&!checkpointCountryPlan(raw)&&!checkpointProvincePlan(raw))checkpointMapPlan(raw);},restore:restoreCheckpoint});
+ function checkCheckpointSlice(raw:string,composite=false){
+  if(traitCheckpoint(raw)||characterCheckpoint(raw,new Set(politicalTags),composite)||ideologyCheckpoint(raw)||checkpointNewCountries(raw)||checkpointCountryPlan(raw)||checkpointProvincePlan(raw))return;
+  if(composite&&planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))}))throw Error('Composite restore requires original map membership');
+  checkpointMapPlan(raw);
+ }
+ async function prepareCheckpointSlice(raw:string,composite=false){
+  const traitPlan=traitCheckpoint(raw);if(traitPlan){await loadCheckpointTraits(raw,traitPlan);return;}
+  const characterPlan=characterCheckpoint(raw,new Set(politicalTags),composite);if(characterPlan){await loadCheckpointCharacters(raw,characterPlan);return;}
+  const ideologyPlan=ideologyCheckpoint(raw);if(ideologyPlan){await loadCheckpointIdeologies(ideologyPlan);return;}
+  if(checkpointNewCountries(raw)||checkpointCountryPlan(raw))return;
+  const identity=checkpointProvincePlan(raw);
+  if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return;}
+  const plan=checkpointMapPlan(raw);
+  if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}
+  for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}
+  planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);
+ }
+ const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{
+  const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});
+  if(!canRestoreCheckpoint())throw Error('Session no longer clean');
+  const slices=compositeCheckpoint(raw);
+  if(slices){for(const slice of slices){checkCheckpointSlice(slice.raw,true);await prepareCheckpointSlice(slice.raw,true);}}else await prepareCheckpointSlice(raw);
+  if(!canRestoreCheckpoint())throw Error('Session no longer clean');return raw;
+ },canRestore:canRestoreCheckpoint,checkRestore:raw=>{const slices=compositeCheckpoint(raw);if(slices){for(const slice of slices)checkCheckpointSlice(slice.raw,true);}else checkCheckpointSlice(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
