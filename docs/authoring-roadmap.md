@@ -352,3 +352,6 @@ Shared file-plan validation, staged output, SHA-256 inventory/readback, session 
 
 ## R6c–d — export review and verification
 Read-only package browser and manifest revalidation, concise export summary and manual deployment pair. Bounded R6 implementation; pending CI/installed-game acceptance. Next R7 unified data/image asset resolver and entity workspace integration.
+
+## R7a–b — shared asset foundation
+Scoped local image and GFX discovery/read, conservative source/draft sprite resolver, lazy bounded PNG/TGA/BC1–3 preview browser. Next R7c–d integrate actual entity flags and portraits with fields, then ideology/traits and transactional replacement. No unsupported sprite fallback or engine-compatibility claim.
