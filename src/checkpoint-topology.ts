@@ -68,8 +68,8 @@ export function planTopologyCheckpoint<T extends Entity>(raw:string,o:Options<T>
    onlyRegion([...source.members,...target.members],o.province);const moved=mergeStates(source,target);requireExact(row,moved.raw);
    states.push({id:source.id,before:source,after:undefined},{id:target.id,before:target,after:stateProjection(target,moved.raw,moved.members)});
   }else{
-   const [a,b]=stateRows;const x=o.states.get(a.id)!,y=o.states.get(b.id)!;
-   const am=readMembers(a.modified,a.id),bm=readMembers(b.modified,b.id);
+   const [a,b]=stateRows;const x=o.states.get(a.id)!;
+   const am=readMembers(a.modified,a.id);
    const sourceRow=am.length<x.members.length?a:b,targetRow=sourceRow===a?b:a,source=o.states.get(sourceRow.id)!,target=o.states.get(targetRow.id)!;
    const ids=readMembers(targetRow.modified,targetRow.id).filter(id=>!target.members.includes(id));
    if(!ids.length||ids.some(id=>!source.members.includes(id)))throw Error('Unsupported state transfer');
