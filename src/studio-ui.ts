@@ -45,7 +45,7 @@ export function mountStudioShell(label:Label){
  const menuLabels:{node:HTMLElement;key:string}[]=[];
  function caption(node:HTMLElement,key:string){menuLabels.push({node,key});node.textContent=label(key);}
  function group(key:string,nodes:HTMLElement[]){const d=document.createElement('details');d.className='studio-menu';const summary=document.createElement('summary');caption(summary,key);const popup=document.createElement('div');popup.className='studio-menu-popup';popup.append(...nodes);d.append(summary,popup);menu.append(d);d.addEventListener('toggle',()=>{if(d.open)for(const other of menu.querySelectorAll<HTMLDetailsElement>('details'))if(other!==d)other.open=false;});popup.addEventListener('click',e=>{if(e.target instanceof HTMLButtonElement&&!e.target.disabled)d.open=false;});return d;}
- group('File',[get('v-save-project'),get('v-export'),get('v-back')]);group('Edit',[get('v-undo'),get('v-redo')]);
+ group('File',[get('v-save-project'),get('v-open-project'),get('v-export'),get('v-back')]);group('Edit',[get('v-undo'),get('v-redo')]);
  const rendererRow=document.createElement('label');const rendererLabel=document.createElement('span');caption(rendererLabel,'Map renderer');rendererRow.append(rendererLabel,get('v-renderer'));
  group('View',[get('v-sidebar'),rendererRow]);
  const settingsRow=document.createElement('label');const settingsLabel=document.createElement('span');caption(settingsLabel,'Language');settingsRow.append(settingsLabel,get('v-language'));group('Settings',[settingsRow]);

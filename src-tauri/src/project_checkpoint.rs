@@ -28,6 +28,30 @@ fn valid_id(id:&str)->bool{
  let Some((stamp,hash))=id.split_once('-') else{return false;};
  stamp.len()==39&&stamp.bytes().all(|b|b.is_ascii_digit())&&hash.len()==64&&hash.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))
 }
+#[derive(Serialize)]
+pub struct CheckpointEntry{id:String,bytes:u64,created_ms:u64}
+#[derive(Serialize)]
+pub struct CheckpointList{entries:Vec<CheckpointEntry>,skipped:usize,truncated:bool}
+fn list_at(dir:&Path)->Result<CheckpointList,String>{
+ let mut entries=Vec::new();let mut skipped=0usize;
+ // Listing is metadata only. A matching filename is not proof of integrity.
+ for (i,item) in fs::read_dir(dir).map_err(err)?.enumerate(){
+  if i>=100_000{return Err("Checkpoint directory entry limit exceeded".into());}
+  let item=item.map_err(err)?;let name=item.file_name();let Some(name)=name.to_str()else{skipped+=1;continue;};
+  let Some(id)=name.strip_suffix(".json")else{continue;};
+  if !valid_id(id){skipped+=1;continue;}
+  let m=fs::symlink_metadata(item.path()).map_err(err)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>MAX_BYTES as u64{skipped+=1;continue;}
+  let Some(ms)=id.split_once('-').and_then(|(s,_)|s.parse::<u128>().ok()).and_then(|n|u64::try_from(n/1_000_000).ok()).filter(|n|*n<=8_640_000_000_000_000)else{skipped+=1;continue;};
+  entries.push(CheckpointEntry{id:id.into(),bytes:m.len(),created_ms:ms});
+ }
+ entries.sort_unstable_by(|a,b|b.id.cmp(&a.id));let truncated=entries.len()>500;entries.truncate(500);
+ Ok(CheckpointList{entries,skipped,truncated})
+}
+#[tauri::command]
+pub async fn list_project_checkpoints()->Result<CheckpointList,String>{
+ tauri::async_runtime::spawn_blocking(||{let _lock=LOCK.lock().map_err(err)?;let(data,source,_)=crate::vanilla_loader::checkpoint_roots()?;let dir=crate::vanilla_loader::output_dir(&data,&source,"project-checkpoints")?;list_at(&dir)}).await.map_err(err)?
+}
 fn save_at(dir:&Path,map_fingerprint:&str,payload:String)->Result<SavedCheckpoint,String>{
  validate_payload(&payload)?;
  let bytes=serde_json::to_vec(&Envelope{schema:SCHEMA.into(),map_fingerprint:map_fingerprint.into(),payload}).map_err(err)?;
@@ -68,6 +92,8 @@ mod tests{
   let dir=std::env::temp_dir().join(format!("hoi4-checkpoint-test-{}-{stamp}",std::process::id()));fs::create_dir(&dir).unwrap();let dir=fs::canonicalize(dir).unwrap();
   let raw=payload();let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
   assert_ne!(a.id,b.id);assert_eq!(read_at(&dir,"source-a",&a.id).unwrap(),raw);
+  fs::write(dir.join("invalid.json"),b"bad").unwrap();fs::write(dir.join(".unfinished.tmp"),b"partial").unwrap();
+  let listing=list_at(&dir).unwrap();assert_eq!(listing.entries.len(),2);assert_eq!(listing.skipped,1);assert_eq!(listing.entries[0].id,b.id);assert!(!listing.truncated);
   assert!(read_at(&dir,"source-b",&a.id).is_err());assert!(read_at(&dir,"source-a","../outside").is_err());assert!(save_at(&dir,"source-a","{}".into()).is_err());
   fs::write(dir.join(format!("{}.json",a.id)),b"damaged").unwrap();assert!(read_at(&dir,"source-a",&a.id).is_err());assert_eq!(read_at(&dir,"source-a",&b.id).unwrap(),raw);fs::remove_dir_all(dir).unwrap();
  }
