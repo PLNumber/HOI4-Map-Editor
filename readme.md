@@ -208,3 +208,7 @@ UI-8a: frontend CI includes an isolated Chromium smoke fixture for shared tabs, 
 ## R3 — 설치 데이터 회귀 검사
 
 실제 설치 경로에서 `npm run test:vanilla` 및 opt-in Rust 검사를 실행할 수 있습니다. 게임 원본은 읽기 전용이며, 부분 카탈로그는 정상 전체 검증으로 취급하지 않습니다. [실행 명령과 감사 기준](docs/vanilla-regression.md)을 참고하세요.
+
+## R5a — 체크포인트 저장 (개발 중)
+
+File → Save checkpoint (파일 → 체크포인트 저장)는 현재 적용된 변경사항을 앱의 로컬 데이터 폴더 `project-checkpoints`에 버전·체크섬이 포함된 별도 JSON으로 저장합니다. 게임 원본은 변경하지 않습니다. 이전 파일을 덮어쓰지 않으며, 저장 파일에 원본 스크립트와 이미지 데이터가 포함될 수 있으므로 공개 저장소에 올리지 마세요. 현재는 저장 및 네이티브 읽기 기반만 구현되어 있으며, 편집기에서 다시 열기·자동 저장·실행 취소 이력 복원은 아직 지원하지 않습니다. 기존 종료 경고는 유지합니다.

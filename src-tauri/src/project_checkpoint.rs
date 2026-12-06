@@ -1,0 +1,74 @@
+//! Immutable local draft checkpoints. Reading a checkpoint is not authorizing restoration.
+use serde::{Serialize,Deserialize};
+use serde_json::Value;
+use sha2::{Digest,Sha256};
+use std::{fs,io::{Read,Write},path::Path,sync::Mutex,time::{SystemTime,UNIX_EPOCH}};
+const MAX_BYTES:usize=128*1024*1024;
+const SCHEMA:&str="hoi4-project-checkpoint/1";
+static LOCK:Mutex<()>=Mutex::new(());
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope{schema:String,map_fingerprint:String,payload:String}
+#[derive(Serialize)]
+pub struct SavedCheckpoint{id:String,bytes:usize}
+fn err(e:impl std::fmt::Display)->String{e.to_string()}
+fn hex(bytes:&[u8])->String{bytes.iter().map(|b|format!("{b:02x}")).collect()}
+fn digest(bytes:&[u8])->String{hex(&Sha256::digest(bytes))}
+fn validate_payload(payload:&str)->Result<(),String>{
+ if payload.len()>MAX_BYTES{return Err("Checkpoint exceeds size limit".into());}
+ let value:Value=serde_json::from_str(payload).map_err(err)?;
+ let map=value.as_object().ok_or("Checkpoint payload must be an object")?;
+ // Same payload as the native export request, including explicitly empty domains.
+ let arrays=["changes","definitionChanges","pixelChanges","regionChanges","transportChanges","environmentChanges","placementChanges","countryChanges","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences","newCountry","ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyIcons","ideologyAttributeEdits","ideologyFactionNames","characterDrafts","countryTraitDrafts","unitTraitDrafts","originalCharacterDrafts"];
+ let optional=["newProvince","mergedProvince","countryColor","advisorCategory"];
+ if map.len()!=arrays.len()+optional.len()||arrays.iter().any(|k|!map.get(*k).is_some_and(Value::is_array))||optional.iter().any(|k|!map.get(*k).is_some_and(|v|v.is_null()||v.is_object())){return Err("Unsupported checkpoint payload shape".into());}
+ Ok(())
+}
+fn valid_id(id:&str)->bool{
+ let Some((stamp,hash))=id.split_once('-') else{return false;};
+ stamp.len()==39&&stamp.bytes().all(|b|b.is_ascii_digit())&&hash.len()==64&&hash.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))
+}
+fn save_at(dir:&Path,map_fingerprint:&str,payload:String)->Result<SavedCheckpoint,String>{
+ validate_payload(&payload)?;
+ let bytes=serde_json::to_vec(&Envelope{schema:SCHEMA.into(),map_fingerprint:map_fingerprint.into(),payload}).map_err(err)?;
+ if bytes.len()>MAX_BYTES{return Err("Encoded checkpoint exceeds size limit".into());}
+ let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(err)?.as_nanos();
+ let id=format!("{stamp:039}-{}",digest(&bytes));let target=dir.join(format!("{id}.json"));
+ let temp=dir.join(format!(".{id}.{}.tmp",std::process::id()));
+ let mut file=fs::OpenOptions::new().create_new(true).write(true).open(&temp).map_err(err)?;
+ let result=file.write_all(&bytes).and_then(|_|file.sync_all());drop(file);
+ // Publish using a no-overwrite hard link. Unsupported filesystems fail without destroying earlier checkpoints.
+ let result=result.and_then(|_|fs::hard_link(&temp,&target));let _=fs::remove_file(&temp);
+ result.map_err(err)?;Ok(SavedCheckpoint{id,bytes:bytes.len()})
+}
+fn read_at(dir:&Path,map_fingerprint:&str,id:&str)->Result<String,String>{
+ if !valid_id(id){return Err("Invalid checkpoint ID".into());}
+ let p=dir.join(format!("{id}.json"));let metadata=fs::symlink_metadata(&p).map_err(err)?;
+ if !metadata.is_file()||metadata.file_type().is_symlink()||metadata.len()>MAX_BYTES as u64||fs::canonicalize(&p).map_err(err)?!=p{return Err("Unsafe checkpoint file".into());}
+ let mut bytes=Vec::new();fs::File::open(&p).map_err(err)?.take(MAX_BYTES as u64+1).read_to_end(&mut bytes).map_err(err)?;
+ if bytes.len()>MAX_BYTES||!id.ends_with(&digest(&bytes)){return Err("Checkpoint checksum mismatch".into());}
+ let env:Envelope=serde_json::from_slice(&bytes).map_err(err)?;
+ if env.schema!=SCHEMA||env.map_fingerprint!=map_fingerprint{return Err("Checkpoint schema or map source mismatch".into());}
+ validate_payload(&env.payload)?;Ok(env.payload)
+}
+#[tauri::command]
+pub async fn save_project_checkpoint(payload:String)->Result<SavedCheckpoint,String>{
+ tauri::async_runtime::spawn_blocking(move||{let _lock=LOCK.lock().map_err(err)?;let(data,source,fingerprint)=crate::vanilla_loader::checkpoint_roots()?;let dir=crate::vanilla_loader::output_dir(&data,&source,"project-checkpoints")?;save_at(&dir,&fingerprint,payload)}).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn read_project_checkpoint(id:String)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{let _lock=LOCK.lock().map_err(err)?;let(data,source,fingerprint)=crate::vanilla_loader::checkpoint_roots()?;let dir=crate::vanilla_loader::output_dir(&data,&source,"project-checkpoints")?;read_at(&dir,&fingerprint,&id)}).await.map_err(err)?
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn payload()->String{let mut map=serde_json::Map::new();for key in ["changes","definitionChanges","pixelChanges","regionChanges","transportChanges","environmentChanges","placementChanges","countryChanges","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences","newCountry","ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyIcons","ideologyAttributeEdits","ideologyFactionNames","characterDrafts","countryTraitDrafts","unitTraitDrafts","originalCharacterDrafts"]{map.insert(key.into(),Value::Array(vec![]));}for key in ["newProvince","mergedProvince","countryColor","advisorCategory"]{map.insert(key.into(),Value::Null);}serde_json::to_string(&map).unwrap()}
+ #[test]fn checkpoint_round_trip_rejects_tampering_and_wrong_source(){
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+  let dir=std::env::temp_dir().join(format!("hoi4-checkpoint-test-{}-{stamp}",std::process::id()));fs::create_dir(&dir).unwrap();let dir=fs::canonicalize(dir).unwrap();
+  let raw=payload();let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
+  assert_ne!(a.id,b.id);assert_eq!(read_at(&dir,"source-a",&a.id).unwrap(),raw);
+  assert!(read_at(&dir,"source-b",&a.id).is_err());assert!(read_at(&dir,"source-a","../outside").is_err());assert!(save_at(&dir,"source-a","{}".into()).is_err());
+  fs::write(dir.join(format!("{}.json",a.id)),b"damaged").unwrap();assert!(read_at(&dir,"source-a",&a.id).is_err());assert_eq!(read_at(&dir,"source-a",&b.id).unwrap(),raw);fs::remove_dir_all(dir).unwrap();
+ }
+}

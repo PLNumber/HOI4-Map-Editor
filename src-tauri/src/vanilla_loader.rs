@@ -198,6 +198,7 @@ fn load_at(session:&Session)->Result<Vec<u8>,String>{
 }
 fn session()->Result<Session,String>{SESSION.lock().map_err(err)?.clone().ok_or("Load a game installation first".into())}
 pub(crate) fn source_root()->Result<PathBuf,String>{Ok(session()?.source)}
+pub(crate) fn checkpoint_roots()->Result<(PathBuf,PathBuf,String),String>{let s=session()?;if fingerprint(&s.source)?!=s.fingerprint{return Err("Game map source changed; reload before checkpoint".into());}Ok((s.data,s.source,s.fingerprint))}
 pub(crate) fn export_roots()->Result<(PathBuf,PathBuf),String>{
     let s=session()?;
     if fingerprint(&s.source)?!=s.fingerprint{return Err("Game source changed since loading. Reload before export.".into());}
