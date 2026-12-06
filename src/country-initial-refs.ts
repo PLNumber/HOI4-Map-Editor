@@ -1,4 +1,5 @@
 import {directNode,parseScript,type ScriptNode} from './script-document.ts';
+import {scanSourceCatalog,type CatalogSource,type CatalogScan} from './source-catalog-scan.ts';
 export const OOB_FIELDS=['oob','set_oob','set_naval_oob','set_air_oob'] as const;
 export type RefKind='set_technology'|'add_ideas'|'recruit_character'|typeof OOB_FIELDS[number];
 export const isOob=(kind:RefKind)=>OOB_FIELDS.some(k=>k===kind);
@@ -62,3 +63,5 @@ export function referenceDraft(tag:string,path:string,original:string,current:st
  if(change.enabled!==base)changes.push({...change});if(!changes.length)return undefined;
  return {tag,path,original,modified:patchInitialReferences(original,changes),changes};
 }
+
+export function scanIdeaCatalog(sources:readonly CatalogSource[]):CatalogScan<Map<string,string>>{return scanSourceCatalog(sources,raws=>referenceCatalog(raws,'add_ideas'));}

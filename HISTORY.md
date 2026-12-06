@@ -579,3 +579,9 @@
 - Separate the seven observed unit skill-table filenames from actual leader_traits files by parsed root, retaining strict rejection of unknown missing roots and malformed input. Native catalog lookup also skips recognized non-trait skill tables.
 - Browse military traits independently of a failed country catalog; retain read-only protection when cross-catalog collision checks are unavailable. Show a compact read-only status with diagnostic text on demand. Clear stale source caches before reloading.
 - Synthetic TS and native regressions added. Full CI and actual vanilla GUI verification pending; no claim of complete catalog recovery or game compatibility. General malformed-source isolation remains R2.
+
+## R1c — partial focus and idea catalog browsing (2026-12-06)
+- Add per-source catalog scanning with path diagnostics and global duplicate filtering across accepted sources. Country idea browsing survives malformed unrelated files; incomplete reference catalogs remain read-only and cannot stage changes. Strict native authoring validation remains unchanged.
+- Broader existing focus ID syntax is accepted for preview only; existing strict focus authoring grammar and native check remain authoritative. Incomplete focus catalogs expose a bounded searchable read-only preview in character diagnostics rather than silently authorizing unresolved references.
+- Record entity-centric graphics/data/localisation editing as a durable rule and roadmap item. This does not implement a new asset resolver or focus tree editor.
+- Synthetic regression tests added; full CI, installed vanilla source counts and GUI validation pending. General file-read failures still fail closed; later work must handle complete dependency and native parser recovery before enabling partial catalog edits.

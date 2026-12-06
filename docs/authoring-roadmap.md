@@ -339,3 +339,7 @@ Corrected build regression, shared validation, language chrome, trait filtering 
 
 ## UI-8b — state retention and acceptance
 Catalog presentation-only filtering across domains, collapsed-details validation and busy navigation protection. UI-8a frontend including Chromium passed. Await latest CI results before accepting; manual Windows/HOI4 acceptance remains required. Do not mark UI-8 fully accepted yet.
+
+## Audit recovery and integrated entity editors (active)
+- R1–R4: repair parser/catalog failures, explicit completeness and diagnostics, safe edit eligibility, real vanilla regression fixtures and localisation. R5–R6: persistent projects and transactional output safety. R7: low-text entity-centric UI; R8–R10: technical cleanup, performance and real game acceptance. R11–R12: remaining domain coverage and final audit. This supersedes the prior UI-only acceptance ordering.
+- R7 asset foundation: shared local source/draft asset resolver, provenance, lazy thumbnails, native DDS/TGA/PNG capability validation, GFX sprite/variant resolution and transactional asset editing. Apply to every existing and future image-bearing domain; show data, localisation and images together, including focus tree nodes and portraits. Verify replacement, cancel, undo/redo, reopen and package output; no automatic overwrite of original assets or silent fallback.

@@ -3,7 +3,7 @@ import {referenceSearch,showStudioError} from './studio-components';
 import {MapInspector,type InspectorSection} from './studio-map-ui';
 import {installStudioValidation} from './studio-components';
 import {mountStudioShell} from './studio-ui';
-import {focusDefinitionIds} from './focus-catalog';
+import {scanFocusCatalog} from './focus-catalog';
 import {scientistDefinitionIds,type ScientistCatalog} from './character-scientist';
 import {cloneUnitGrowth} from './unit-trait-growth';
 import {cloneUnitUnlock} from './unit-trait-unlock';
@@ -275,7 +275,7 @@ function mount(b:Bundle,local:boolean){
  function editAdvisorCategory(d:AdvisorCategoryDraft|null){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Advisor category editing unavailable');const after=d?{...d,slots:d.slots.map(s=>({...s}))}:null;if(JSON.stringify(after)!==JSON.stringify(advisorCategoryDraft)&&edits.commit([{id:1,before:advisorCategoryDraft,after}],applyAdvisorCategory))refreshAfterTransaction();}
 
  let loadedFocusIds:string[]=[];
- async function loadFocusIds():Promise<string[]>{loadedFocusIds=[];const root='common/national_focus/';const paths=inventory?.files.map(f=>f.path).filter(p=>p.startsWith(root)&&/\.txt$/i.test(p))??[];if(!paths.length||paths.length>2000||paths.some(p=>p.slice(root.length).includes('/')))throw Error('Complete flat national focus catalog required');const raws:string[]=[];let bytes=0;for(const path of paths){const raw=await invoke<string>('read_vanilla_source',{path});bytes+=raw.length*2;if(bytes>160*1024*1024)throw Error('Focus catalog too large');raws.push(raw);}loadedFocusIds=focusDefinitionIds(raws);return loadedFocusIds;}
+ async function loadFocusIds(){loadedFocusIds=[];const root='common/national_focus/';const paths=inventory?.files.map(f=>f.path).filter(p=>p.startsWith(root)&&/\.txt$/i.test(p))??[];if(!paths.length||paths.length>2000||paths.some(p=>p.slice(root.length).includes('/')))throw Error('Complete flat national focus catalog required');const raws:{path:string;raw:string}[]=[];let bytes=0;for(const path of paths){const raw=await invoke<string>('read_vanilla_source',{path});bytes+=raw.length*2;if(bytes>160*1024*1024)throw Error('Focus catalog too large');raws.push({path,raw});}const scan=scanFocusCatalog(raws);loadedFocusIds=scan.complete?scan.value:[];return scan;}
  let loadedScientists:ScientistCatalog|undefined;
  async function loadScientists():Promise<ScientistCatalog>{loadedScientists={specializations:[],traits:[]};async function catalog(root:string){const paths=inventory?.files.map(f=>f.path).filter(p=>p.startsWith(root+'/')&&/\.txt$/i.test(p))??[];if(!paths.length||paths.length>500||paths.some(p=>p.slice(root.length+1).includes('/')))throw Error('Complete flat scientist catalog required: '+root);const raws:string[]=[];let bytes=0;for(const path of paths){const raw=await invoke<string>('read_vanilla_source',{path});bytes+=raw.length*2;if(bytes>40*1024*1024)throw Error('Scientist catalog too large');raws.push(raw);}return scientistDefinitionIds(raws);}const specializations=await catalog('common/special_projects/specialization'),traits=await catalog('common/scientist_traits');loadedScientists={specializations,traits};return loadedScientists;}
  let characterDrafts:CharacterDraft[]=[];let characterSourceIds:string[]=[];
