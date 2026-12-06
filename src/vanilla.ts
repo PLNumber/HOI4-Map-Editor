@@ -94,6 +94,7 @@ import {mountCheckpointBrowser} from './checkpoint-browser';
 import {planMapRestore,planEnvironmentRestore,planRasterRestore} from './checkpoint-restore';
 import {planTopologyCheckpoint} from './checkpoint-topology';
 import {provinceIdentityCheckpoint,provinceIdentityMembership} from './checkpoint-province';
+import {planCountryCheckpoint,type CountryRestorePlan} from './checkpoint-country';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
 // Single-bundle vanilla atlas with non-destructive state drafts. The legacy SVG viewer is retained.
@@ -2100,8 +2101,30 @@ function mount(b:Bundle,local:boolean){
  function checkpointMapPlan(raw:string){return planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))})??planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
  type RestoredMap={raster:{id:number;value:RasterDraft}[];environment:{id:number;value:EnvironmentDraft}[];transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity|undefined}[];regions:{id:number;value:Entity|undefined}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
+ function checkpointCountryPlan(raw:string){
+  const plan=planCountryCheckpoint(raw,new Set(politicalTags),new Set(originalStates.keys()));if(!plan)return undefined;
+  if(!capitalLoaded)throw Error('Country catalog unavailable');
+  for(const d of plan.capitals){const matches=capitals.filter(c=>c.tag===d.tag);if(matches.length!==1||matches[0].source!==d.path||matches[0].state===null||matches[0].state===d.state)throw Error('Stale capital projection');}
+  return plan;
+ }
+ function restoreCountryCheckpoint(plan:CountryRestorePlan){
+  const before={capitals:plan.capitals.map(d=>({id:capitals.findIndex(c=>c.tag===d.tag&&c.source===d.path)+1,value:countryDrafts.get(d.path)})),color:countryColorDraft,names:countryNameEdits,cultures:countryCultureDrafts,flags:countryFlagDrafts};
+  const after={capitals:plan.capitals.map((d,i)=>({id:before.capitals[i].id,value:d as CountryCapitalChange|undefined})),color:plan.color,names:plan.names,cultures:plan.cultures,flags:plan.flags};
+  let current:typeof before=before;
+  const apply=(batch:readonly EditReplacement<typeof before>[])=>{
+   const [next]=prepareReplacements(batch,id=>id===1?current:undefined,e=>e.after);if(batch.length!==1)throw Error('Invalid country restore transaction');
+   const undo:(()=>void)[]=[];
+   function step<T>(a:T,b:T,adapter:(entries:readonly EditReplacement<T>[])=>void){if(a===b)return;adapter([{id:1,before:a,after:b}]);undo.push(()=>adapter([{id:1,before:b,after:a}]));}
+   try{
+    if(next.capitals.length){const entries=next.capitals.map((d,i)=>({id:d.id,before:current.capitals[i].value,after:d.value}));applyCountryCapital(entries);undo.push(()=>applyCountryCapital(entries.map(e=>({id:e.id,before:e.after,after:e.before}))));}
+    step(current.color,next.color,applyCountryColor);step(current.names,next.names,applyCountryNames);step(current.cultures,next.cultures,applyCountryCultures);step(current.flags,next.flags,applyCountryFlags);
+   }catch(error){for(const rollback of undo.reverse())rollback();throw error;}current=next;
+  };
+  if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+ }
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
+  const countryPlan=checkpointCountryPlan(raw);if(countryPlan){restoreCountryCheckpoint(countryPlan);return;}
   const identityPlan=checkpointProvincePlan(raw);
   if(identityPlan){
    if(!rasterGrid)throw Error('Exact raster baseline unavailable');
@@ -2148,7 +2171,7 @@ function mount(b:Bundle,local:boolean){
   };
   if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
  }
- const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');const identity=checkpointProvincePlan(raw);if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return raw;}const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{if(!checkpointProvincePlan(raw))checkpointMapPlan(raw);},restore:restoreCheckpoint});
+ const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');if(checkpointCountryPlan(raw))return raw;const identity=checkpointProvincePlan(raw);if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return raw;}const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{if(!checkpointCountryPlan(raw)&&!checkpointProvincePlan(raw))checkpointMapPlan(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();

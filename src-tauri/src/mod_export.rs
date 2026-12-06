@@ -252,7 +252,7 @@ pub(crate) fn flat_country_texts(source:&Path,relative:&str)->Result<BTreeMap<St
  }
  Ok(out)
 }
-fn country_capital_files(source:&Path,state_changes:&[StateChange],changes:&[CountryCapitalChange])->Result<BTreeMap<String,String>,String>{
+pub(crate) fn country_capital_files(source:&Path,state_changes:&[StateChange],changes:&[CountryCapitalChange])->Result<BTreeMap<String,String>,String>{
  let mut output=BTreeMap::new();if changes.is_empty(){return Ok(output);}
  if changes.len()>1000||state_changes.iter().any(|c|c.new_file||c.deleted){return Err("Capital editing requires original state identities".into());}
  let histories=flat_country_texts(source,"history/countries")?;
@@ -322,7 +322,7 @@ fn patch_country_rgb(raw:&str,edit:&CountryColorEdit)->Result<String,String>{
  for i in (0..3).rev(){let(a,b)=spans[i];let n=u8::from_str_radix(&edit.value[1+i*2..3+i*2],16).map_err(|_|"Invalid RGB hex")?;if raw[a..b].parse::<u8>().map_err(|_|"Invalid original channel")?!=n{next.replace_range(a..b,&n.to_string());}}
  Ok(next)
 }
-fn country_color_file(source:&Path,draft:&CountryColorDraft)->Result<String,String>{
+pub(crate) fn country_color_file(source:&Path,draft:&CountryColorDraft)->Result<String,String>{
  if draft.edits.is_empty()||draft.edits.len()>2000||draft.original.len()>16*1024*1024||draft.modified.len()>16*1024*1024{return Err("Invalid color draft size".into());}
  let defs=fs::canonicalize(source.join("common/countries")).map_err(|e|e.to_string())?;
  let path=source.join("common/countries/colors.txt");
@@ -383,7 +383,7 @@ fn scan_named_loc_sources(root:&Path,folder:&Path,lang:&str,out:&mut BTreeMap<St
  }
  Ok(())
 }
-fn add_country_names(source:&Path,changes:&[CountryNameEdit],localisation:&mut BTreeMap<String,String>)->Result<(),String>{
+pub(crate) fn add_country_names(source:&Path,changes:&[CountryNameEdit],localisation:&mut BTreeMap<String,String>)->Result<(),String>{
  if changes.is_empty(){return Ok(());}
  if changes.len()>5000{return Err("Too many country names".into());}
  let tags=flat_country_texts(source,"common/country_tags")?;
@@ -415,7 +415,7 @@ struct CountryCultureChange{field:String,value:String}
 #[derive(Deserialize)]
 pub struct CountryCultureDraft{tag:String,path:String,original:String,modified:String,changes:Vec<CountryCultureChange>}
 fn culture_identifier(value:&str)->bool{!value.is_empty()&&value.len()<=128&&value.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'))}
-fn country_culture_files(source:&Path,drafts:&[CountryCultureDraft])->Result<BTreeMap<String,String>,String>{
+pub(crate) fn country_culture_files(source:&Path,drafts:&[CountryCultureDraft])->Result<BTreeMap<String,String>,String>{
  let mut output=BTreeMap::new();if drafts.is_empty(){return Ok(output);}
  if drafts.len()>1000{return Err("Too many country culture drafts".into());}
  let tags=flat_country_texts(source,"common/country_tags")?;

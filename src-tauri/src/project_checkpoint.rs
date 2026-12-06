@@ -87,6 +87,24 @@ pub async fn read_project_checkpoint(id:String)->Result<String,String>{
 // raster topology and baseline placement files. Never exports or writes a mod.
 fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let v:Value=serde_json::from_str(payload).map_err(err)?;
+ let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags"];
+ let active=|value:&Value|!value.is_null()&&!value.as_array().is_some_and(|a|a.is_empty());
+ if country_keys.iter().any(|key|active(&v[*key])){
+  let fields=v.as_object().ok_or("Invalid country checkpoint")?;
+  if fields.iter().any(|(key,value)|!country_keys.contains(&key.as_str())&&active(value)){return Err("Restore country properties separately from other domains".into());}
+  use crate::mod_export::{CountryCapitalChange,CountryColorDraft,CountryNameEdit,CountryCultureDraft,country_capital_files,country_color_file,add_country_names,country_culture_files};
+  let capitals:Vec<CountryCapitalChange>=serde_json::from_value(v["countryChanges"].clone()).map_err(err)?;
+  let color:Option<CountryColorDraft>=serde_json::from_value(v["countryColor"].clone()).map_err(err)?;
+  let names:Vec<CountryNameEdit>=serde_json::from_value(v["countryNames"].clone()).map_err(err)?;
+  let cultures:Vec<CountryCultureDraft>=serde_json::from_value(v["countryCultures"].clone()).map_err(err)?;
+  let flags:Vec<crate::country_flags::FlagSet>=serde_json::from_value(v["countryFlags"].clone()).map_err(err)?;
+  country_capital_files(source,&[],&capitals)?;
+  if let Some(draft)=color.as_ref(){country_color_file(source,draft)?;}
+  add_country_names(source,&names,&mut std::collections::BTreeMap::new())?;
+  country_culture_files(source,&cultures)?;
+  crate::country_flags::prepare(source,&flags)?;
+  return Ok(());
+ }
  let transport:Vec<crate::transport_edit::TransportChange>=serde_json::from_value(v["transportChanges"].clone()).map_err(err)?;
  let placement:Vec<crate::placement_edit::PlacementChange>=serde_json::from_value(v["placementChanges"].clone()).map_err(err)?;
  let environment:Vec<crate::environment::EnvironmentChange>=serde_json::from_value(v["environmentChanges"].clone()).map_err(err)?;
