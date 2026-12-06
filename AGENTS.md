@@ -189,3 +189,8 @@
 - UI-8a: distinguish compile/model checks, Chromium fixture smoke, Windows WebView2 GUI and in-game acceptance. Static domain labels are captured before source data loads; translate UI chrome only, keep native identifiers unchanged. Filter-only changes must not discard trait edits. Nested validation reveals the first invalid field, not later invalid panels. Do not declare full acceptance without manual checklist evidence.
 
 - UI-8b: searching, filtering and paging country, ideology, character and trait catalogs changes only the visible list. Preserve the current property editor even when its entity is outside the results. A deliberate entity selection or reset may rehydrate the form. Required-field reveal opens collapsed details, and guarded mutations lock back/language controls until settlement.
+
+## Low-text, task-first editor UI (2026-12-06)
+- Prioritize direct manipulation, structured properties, familiar icons and concise localized action labels. Avoid repeated headings, long default explanations, redundant status prose and raw script summaries in the primary workspace.
+- Present loading/success/warning/error/dirty states with compact icon plus meaningful short text or counts; never communicate severity using color alone. Keep detailed diagnostics, provenance, technical logs and raw script in dedicated collapsible views. Explain blocking errors next to affected controls and keep actionable safety warnings visible.
+- Use progressive disclosure for optional help and advanced properties, tooltips for secondary guidance, accessible names for icon-only controls, keyboard navigation and independent panel scrolling. Verify both 1280x720 and 1920x1080 in actual Windows WebView2 before claiming acceptance.

@@ -567,3 +567,9 @@
 - 실제 바닐라에서 인물 생성/원본 편집 차단, 비ASCII ID에 따른 파일 제외, 국가·군 특성 0개, 중점/ideas 카탈로그 실패, unrelated GFX에 따른 이념 아이콘 조회 실패를 확인했다. 정상 테스트 결과가 바닐라 전체 저작 지원을 증명하지 않는다.
 - 전체 지도 11,534,336픽셀 RGB/벡터 검사와 native 멤버십 감사 통과. 실제 국가명 1건 Apply/native 3파일 출력·BOM 확인. 편집/출력/게임 실행 시도 전후 지정된 원본 7,513파일 hash 변경 0개. Undo/Redo 메뉴 상태와 stale 차단은 관찰했으나 전 필드 재수화 인수검증은 미완료.
 - 게임 격리 실행은 약 109.6초 뒤에도 검수 가능한 창/격리 로그를 확보하지 못해 검수 프로세스만 종료했다. 게임 호환성, 정확한 두 목표 해상도의 전체 GUI, 모든 편집의 실제 출력, 장시간 성능/실패 복구 검증은 미완료다. 상세 범위는 보고서 참조.
+
+## R1a — first audit recovery and low-text UI policy (2026-12-06)
+- Accept complete unquoted `[?…]` dynamic scalar tokens in the TypeScript source-span parser; preserve the source span and existing `?=` operator. No expression evaluation or repair of malformed source.
+- Read observed Unicode character identities and direct recruitment references without changing draft naming validation. Keep original spelling and duplicate checks. Existing editing gates and native export validation remain intact; catalog recovery and authoring parity are not complete.
+- Condense the character catalog header and retain detailed counts and diagnostics in its existing expandable diagnostics view. Add the user-requested low-text, accessible editor UI rule to AGENTS.md.
+- Added synthetic regression cases. Full TypeScript/Rust CI, actual vanilla counts, Windows GUI and game export verification are pending; no claim of AUD-03/04 closure.

@@ -6,12 +6,14 @@ export type CharacterSource={path:string;raw:string;origin:'source'|'draft'};
 export type CharacterRecord={id:string;path:string;origin:'source'|'draft';name:string|null;roles:Record<CharacterRole,number>;fields:string[];unknownFields:string[];portraits:string[];raw:string;issues:string[]};
 export type CharacterRecruitment={id:string;path:string;count:number};
 const identifier=(v:string)=>/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(v);
+// Existing game identifiers are not constrained by the editor's draft naming policy.
+const sourceIdentifier=(v:string)=>/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]{0,127}$/u.test(v);
 const plain=(n:ScriptNode,raw:string)=>n.operator==='='&&n.children!==null&&raw[n.valueStart]==='{';
 const value=(n:ScriptNode,raw:string)=>raw.slice(n.valueStart,n.valueEnd);
 export function parseCharacterSource(source:CharacterSource):CharacterRecord[]{
  const {raw,path,origin}=source;const roots=parseScript(raw).filter(n=>n.key==='characters');if(roots.length!==1||!plain(roots[0],raw))throw Error('Expected one plain characters root');
  return roots[0].children!.map(n=>{
-  if(!n.key||!identifier(n.key)||!plain(n,raw))throw Error('Unsupported character definition in '+path);
+  if(!n.key||!(origin==='source'?sourceIdentifier:identifier)(n.key)||!plain(n,raw))throw Error('Unsupported character definition in '+path);
   const nodes=n.children!,issues:string[]=[],fields=nodes.map(c=>c.key??'<anonymous>');
   const names=nodes.filter(c=>c.key==='name');const name=names.length===1&&names[0].operator==='='&&!names[0].children?value(names[0],raw):null;
   if(names.length>1||names.length===1&&name===null)issues.push('Ambiguous or unsupported name');
@@ -30,6 +32,6 @@ export function characterCatalog(sources:readonly CharacterSource[]):{records:Ch
  return {records,registry,diagnostics};
 }
 export function directCharacterRecruitments(path:string,raw:string):CharacterRecruitment[]{
- const counts=new Map<string,number>();for(const n of parseScript(raw)){if(n.key!=='recruit_character')continue;if(n.operator!=='='||n.children||!identifier(value(n,raw)))throw Error('Unsupported direct recruitment in '+path);const id=value(n,raw);counts.set(id,(counts.get(id)??0)+1);}
+ const counts=new Map<string,number>();for(const n of parseScript(raw)){if(n.key!=='recruit_character')continue;if(n.operator!=='='||n.children||!sourceIdentifier(value(n,raw)))throw Error('Unsupported direct recruitment in '+path);const id=value(n,raw);counts.set(id,(counts.get(id)??0)+1);}
  return [...counts].map(([id,count])=>({path,id,count}));
 }
