@@ -2086,30 +2086,36 @@ function mount(b:Bundle,local:boolean){
   finally{projectSaving=false;projectSave.disabled=false;}
  });
  function canRestoreCheckpoint(){return canEdit&&inventory!==null&&!projectSaving&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!edits.canUndo&&!edits.canRedo;}
- function checkpointMapPlan(raw:string){return planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
- type RestoredMap={states:{id:number;value:Entity}[];regions:{id:number;value:Entity}[];definitions:{id:number;value:ProvinceProperties}[]};
+ function checkpointMapPlan(raw:string){return planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
+ type RestoredMap={transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity}[];regions:{id:number;value:Entity}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
   const plan=checkpointMapPlan(raw);
-  const before:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.before})),regions:plan.regions.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
-  const after:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.after})),regions:plan.regions.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
+  const before:RestoredMap={transport:plan.transport.map(e=>({id:e.id,value:e.before})),placement:plan.placement.map(e=>({id:e.id,value:e.before})),states:plan.states.map(e=>({id:e.id,value:e.before})),regions:plan.regions.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
+  const after:RestoredMap={transport:plan.transport.map(e=>({id:e.id,value:e.after})),placement:plan.placement.map(e=>({id:e.id,value:e.after})),states:plan.states.map(e=>({id:e.id,value:e.after})),regions:plan.regions.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
+  // Only called after native readForRestore confirms all file baselines and validators.
+  if(plan.transport.length&&!transportReady())throw Error('Transport catalog unavailable');
+  for(const e of plan.transport)if(currentTransport.get(TRANSPORT_PATHS[e.id-1])!==e.before)throw Error('Stale transport session');
+  for(const e of plan.placement){const path=PLACEMENT_PATHS[e.id-1];if(currentPlacement.has(path)&&currentPlacement.get(path)!==e.before)throw Error('Stale placement session');}
+  for(const e of plan.placement){const path=PLACEMENT_PATHS[e.id-1];if(!originalPlacement.has(path)){originalPlacement.set(path,e.before);currentPlacement.set(path,e.before);}}
   checkpointMap=before;
   const apply=(batch:readonly EditReplacement<RestoredMap>[])=>{
    const [next]=prepareReplacements(batch,id=>id===1?checkpointMap:undefined,e=>e.after);
    if(batch.length!==1||!checkpointMap)throw Error('Invalid checkpoint transaction');
    const previous=checkpointMap;
+   const transport=next.transport.map((e,i)=>({id:e.id,before:previous.transport[i].value,after:e.value})),placement=next.placement.map((e,i)=>({id:e.id,before:previous.placement[i].value,after:e.value}));
    const states=next.states.map((e,i)=>({id:e.id,before:previous.states[i].value,after:e.value}));
    const regions=next.regions.map((e,i)=>({id:e.id,before:previous.regions[i].value,after:e.value}));
    const defs=next.definitions.map((e,i)=>({id:e.id,before:previous.definitions[i].value,after:e.value}));
    // Each adapter preflights; reverse previously applied domains if a later one rejects.
    const rollback:(()=>void)[]=[];const reverse=<T,>(entries:EditReplacement<T>[])=>entries.map(e=>({id:e.id,before:e.after,after:e.before}));
-   try{if(defs.length){applyDefinitionReplacements(defs);rollback.push(()=>applyDefinitionReplacements(reverse(defs)));}if(states.length){applyReplacements(states);rollback.push(()=>applyReplacements(reverse(states)));}if(regions.length){applyRegionReplacement(regions);rollback.push(()=>applyRegionReplacement(reverse(regions)));}}catch(error){for(const undo of rollback.reverse())undo();throw error;}
+   try{if(defs.length){applyDefinitionReplacements(defs);rollback.push(()=>applyDefinitionReplacements(reverse(defs)));}if(states.length){applyReplacements(states);rollback.push(()=>applyReplacements(reverse(states)));}if(regions.length){applyRegionReplacement(regions);rollback.push(()=>applyRegionReplacement(reverse(regions)));}if(transport.length){applyTransport(transport);rollback.push(()=>applyTransport(reverse(transport)));}if(placement.length){applyPlacement(placement);rollback.push(()=>applyPlacement(reverse(placement)));}}catch(error){for(const undo of rollback.reverse())undo();throw error;}
    checkpointMap=next;
   };
   if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
  }
- const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),canRestore:canRestoreCheckpoint,checkRestore:raw=>{checkpointMapPlan(raw);},restore:restoreCheckpoint});
+ const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:id=>invoke('read_project_checkpoint_for_restore',{id}),canRestore:canRestoreCheckpoint,checkRestore:raw=>{checkpointMapPlan(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();

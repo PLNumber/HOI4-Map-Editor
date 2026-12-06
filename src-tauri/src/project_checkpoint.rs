@@ -83,6 +83,31 @@ pub async fn save_project_checkpoint(payload:String)->Result<SavedCheckpoint,Str
 pub async fn read_project_checkpoint(id:String)->Result<String,String>{
  tauri::async_runtime::spawn_blocking(move||{let _lock=LOCK.lock().map_err(err)?;let(data,source,fingerprint)=crate::vanilla_loader::checkpoint_roots()?;let dir=crate::vanilla_loader::output_dir(&data,&source,"project-checkpoints")?;read_at(&dir,&fingerprint,&id)}).await.map_err(err)?
 }
+// Read-only native preflight for file domains whose authoring validation needs exact
+// raster topology and baseline placement files. Never exports or writes a mod.
+fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
+ let v:Value=serde_json::from_str(payload).map_err(err)?;
+ let transport:Vec<crate::transport_edit::TransportChange>=serde_json::from_value(v["transportChanges"].clone()).map_err(err)?;
+ let placement:Vec<crate::placement_edit::PlacementChange>=serde_json::from_value(v["placementChanges"].clone()).map_err(err)?;
+ // Geometry/membership replay is not yet implemented; keep these combinations blocked.
+ if !v["pixelChanges"].as_array().is_some_and(|a|a.is_empty())||!v["newProvince"].is_null()||!v["mergedProvince"].is_null(){return Err("Geometry restoration not supported".into());}
+ crate::transport_edit::prepare(source,&transport)?;
+ crate::placement_edit::prepare(source,&placement)?;
+ Ok(())
+}
+#[tauri::command]
+pub async fn read_project_checkpoint_for_restore(id:String)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let _lock=LOCK.lock().map_err(err)?;
+  let(data,source,fingerprint)=crate::vanilla_loader::checkpoint_roots()?;
+  let dir=crate::vanilla_loader::output_dir(&data,&source,"project-checkpoints")?;
+  let payload=read_at(&dir,&fingerprint,&id)?;
+  validate_restore_map_files(&source,&payload)?;
+  let(_,source_after,fingerprint_after)=crate::vanilla_loader::checkpoint_roots()?;
+  if source_after!=source||fingerprint_after!=fingerprint{return Err("Source changed during checkpoint verification".into());}
+  Ok(payload)
+ }).await.map_err(err)?
+}
 #[cfg(test)]
 mod tests{
  use super::*;
@@ -90,7 +115,10 @@ mod tests{
  #[test]fn checkpoint_round_trip_rejects_tampering_and_wrong_source(){
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
   let dir=std::env::temp_dir().join(format!("hoi4-checkpoint-test-{}-{stamp}",std::process::id()));fs::create_dir(&dir).unwrap();let dir=fs::canonicalize(dir).unwrap();
-  let raw=payload();let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
+  let raw=payload();assert!(validate_restore_map_files(&dir,&raw).is_ok());
+  let mut invalid:Value=serde_json::from_str(&raw).unwrap();invalid["transportChanges"]=serde_json::json!([{"path":"../bad","original":"x","modified":"y"}]);assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
+  invalid=serde_json::from_str(&raw).unwrap();invalid["newProvince"]=serde_json::json!({});assert!(validate_restore_map_files(&dir,&invalid.to_string()).is_err());
+  let a=save_at(&dir,"source-a",raw.clone()).unwrap();let b=save_at(&dir,"source-a",raw.clone()).unwrap();
   assert_ne!(a.id,b.id);assert_eq!(read_at(&dir,"source-a",&a.id).unwrap(),raw);
   fs::write(dir.join("invalid.json"),b"bad").unwrap();fs::write(dir.join(".unfinished.tmp"),b"partial").unwrap();
   let listing=list_at(&dir).unwrap();assert_eq!(listing.entries.len(),2);assert_eq!(listing.skipped,1);assert_eq!(listing.entries[0].id,b.id);assert!(!listing.truncated);

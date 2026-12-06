@@ -423,7 +423,7 @@ const K:Record<string,string>={
  "Source diagnostics":"원본 진단",
  "Save checkpoint":"체크포인트 저장",
  "Restore checkpoint":"체크포인트 복원",
- "Restore: supported state, province and region properties only.":"복원 지원: 일부 주·프로빈스·전략지역 속성",
+ "Restore: supported map properties, transport and placement.":"복원 지원: 일부 지도 속성·교통망·배치",
  "Start a clean session before restoring.":"변경사항 없는 새 세션에서 복원하세요.",
  "Checkpoint contains unsupported restore changes.":"복원 미지원 변경사항 포함",
  "Restoring checkpoint…":"복원 중…",

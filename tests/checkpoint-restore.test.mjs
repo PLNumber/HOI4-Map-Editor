@@ -55,3 +55,25 @@ test('restore province facilities, victory points, VP names and dated history',a
  data.changes[0].names[0].province_id=2;assert.throws(()=>planMapRestore(JSON.stringify(data),o));
  data.changes[0].names[0].province_id=1;data.changes[0].modified=modified.replace('naval_base = 3','naval_base = 99');assert.throws(()=>planMapRestore(JSON.stringify(data),o));
 });
+
+test('file restore preflight preserves exact baselines and rejects duplicates and unknown paths',async()=>{
+ const {planFileRestore}=await import('../src/checkpoint-restore.ts');
+ const paths=['map/railways.txt','map/supply_nodes.txt'],original='1 2 1 2\n',modified='2 2 1 2\n',record={path:paths[0],original,modified};
+ const baseline=new Map([[paths[0],original]]);
+ assert.deepEqual(planFileRestore([record],paths,baseline),[{id:1,before:original,after:modified}]);
+ assert.throws(()=>planFileRestore([record,record],paths,baseline));
+ assert.throws(()=>planFileRestore([{...record,path:'../bad'}],paths,baseline,true));
+ assert.throws(()=>planFileRestore([record],paths,new Map()));
+ assert.deepEqual(planFileRestore([record],paths,new Map(),true),[{id:1,before:original,after:modified}]);
+});
+test('restore existing weather slots without accepting unsupported region text',async()=>{
+ const {patchWeather}=await import('../src/region-weather-edit.ts');
+ const raw='strategic_region = { id = 1 name = "STRATEGICREGION_1" provinces = { 2 } weather = { period = { temperature = { 0 10 } } } }';
+ const region={id:1,source:'map/strategicregions/1-Synthetic.txt',raw,name:'STRATEGICREGION_1',lossy_utf8:false,members:[2]};
+ const data=payload();const modified=patchWeather(raw,[{period:0,key:'temperature',value:'-2 12'}]);
+ data.regionChanges=[{source:region.source,original:raw,modified,new_file:false,deleted:false,region_id:1,names:[]}];
+ const o={...options,regions:new Map([[1,region]]),navalCatalog:[]};
+ assert.equal(planMapRestore(JSON.stringify(data),o).regions[0].after.raw,modified);
+ data.regionChanges[0].modified=modified.replace('temperature = { -2 12 }','temperature = { -2 300 }');
+ assert.throws(()=>planMapRestore(JSON.stringify(data),o));
+});

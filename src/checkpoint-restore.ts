@@ -1,3 +1,6 @@
+import {TRANSPORT_PATHS,type TransportPath} from './transport-edit.ts';
+import {PLACEMENT_PATHS,type PlacementPath} from './placement-edit.ts';
+import {weatherSlots,patchWeather} from './region-weather-edit.ts';
 import {directNode} from './script-document.ts';
 import {victoryPointSlot,patchVictoryPoint} from './victory-point-edit.ts';
 import {provinceBuildingSlots,patchProvinceBuildings,type ProvinceTarget} from './province-building-edit.ts';
@@ -91,12 +94,16 @@ function properties(v:unknown):ProvinceProperties{const o=object(v);exact(o,['te
 export function mapRestorePayload(raw:string){
  checkpointSummary(raw);
  const value=object(JSON.parse(raw));
- for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
- const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[];
- if(states.length>5000||definitions.length>50000||regions.length>5000||!states.length&&!definitions.length&&!regions.length)throw Error('No supported changes or too many records');
- return {states,definitions,regions};
+ for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&key!=='transportChanges'&&key!=='placementChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
+ const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[],transport=value.transportChanges as unknown[],placement=value.placementChanges as unknown[];
+ if(states.length>5000||definitions.length>50000||regions.length>5000||transport.length>TRANSPORT_PATHS.length||placement.length>PLACEMENT_PATHS.length||!states.length&&!definitions.length&&!regions.length&&!transport.length&&!placement.length)throw Error('No supported changes or too many records');
+ return {states,definitions,regions,transport,placement};
 }
-export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:ProvinceLookup;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;vpNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[]}{
+// Structural preflight only. Native preparation must succeed on the same immutable checkpoint before publication.
+export function planFileRestore<P extends string>(records:readonly unknown[],paths:readonly P[],originals:ReadonlyMap<P,string>,allowUnloaded=false):EditReplacement<string>[] {
+ const seen=new Set<number>();return records.map(item=>{const row=object(item);exact(row,['path','original','modified']);const id=paths.indexOf(row.path as P)+1;if(id<=0||seen.has(id)||typeof row.original!=='string'||typeof row.modified!=='string'||row.original===row.modified||row.modified.length>16*1024*1024||row.original.length>16*1024*1024||row.modified.includes('\0'))throw Error('Invalid map file checkpoint');const old=originals.get(paths[id-1]);if(old===undefined?!allowUnloaded:old!==row.original)throw Error('Stale or unavailable map file baseline: '+paths[id-1]);seen.add(id);return {id,before:row.original,after:row.modified};});
+}
+export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:ProvinceLookup;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;vpNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean;transportOriginals?:ReadonlyMap<TransportPath,string>;placementOriginals?:ReadonlyMap<PlacementPath,string>}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[];transport:EditReplacement<string>[];placement:EditReplacement<string>[]}{
  const payload=mapRestorePayload(raw),states:EditReplacement<T>[]=[],definitions:EditReplacement<ProvinceProperties>[]=[],stateIds=new Set<number>(),provinceIds=new Set<number>(),regions:EditReplacement<U>[]=[],regionIds=new Set<number>();
  for(const item of payload.states){
   const row=object(item);exact(row,['source','original','modified','new_file','deleted','state_id','names']);
@@ -156,8 +163,12 @@ export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>
   if(row.modified!==before.raw){
    const old=regionNavalTerrain(before.raw),next=regionNavalTerrain(row.modified);
    if(old.issue||next.issue||!options.navalCatalog)throw Error('Unsupported naval terrain: '+id);
-   const candidate=options.isSeaRegion?.(before)?patchSeaFields(before.raw,next.value,options.navalCatalog,undefined):next.value!==null?patchRegionTerrain(before.raw,id,next.value,options.navalCatalog):before.raw;
-   if(candidate!==row.modified)throw Error('Unsupported region script change: '+id);
+   const terrain=(s:string)=>old.value===next.value?s:options.isSeaRegion?.(before)?patchSeaFields(s,next.value,options.navalCatalog!,undefined):next.value!==null?patchRegionTerrain(s,id,next.value,options.navalCatalog!):s;
+   let edits:ReturnType<typeof weatherSlots>[number]=[];
+   try{const a=weatherSlots(before.raw).flat(),b=weatherSlots(row.modified).flat();if(a.length===b.length)edits=b.filter(x=>a.some(y=>y.period===x.period&&y.key===x.key&&y.value!==x.value));}catch{/* unsupported weather retained if untouched */}
+   const weather=(s:string)=>edits.length?patchWeather(s,edits):s;
+   let matched=false;for(const reverse of [false,true]){try{if((reverse?terrain(weather(before.raw)):weather(terrain(before.raw)))===row.modified){matched=true;break;}}catch{/* alternative ordering */}}
+   if(!matched)throw Error('Unsupported region script change: '+id);
   }
   const names:NameOverrides={};
   if(row.names.length){
@@ -170,5 +181,7 @@ export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>
   if(row.modified===before.raw&&!Object.keys(names).length)throw Error('Unchanged region checkpoint: '+id);
   regions.push({id,before,after:{...before,raw:row.modified,nameOverrides:names,...(row.modified===before.raw?{}:{fields:regionFields(row.modified)})}});
  }
- return {states,definitions,regions};
+ const transport=planFileRestore(payload.transport,TRANSPORT_PATHS,options.transportOriginals??new Map());
+ const placement=planFileRestore(payload.placement,PLACEMENT_PATHS,options.placementOriginals??new Map(),true);
+ return {states,definitions,regions,transport,placement};
 }
