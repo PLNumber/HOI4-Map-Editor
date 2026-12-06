@@ -22,8 +22,17 @@ const scalar=(n:ScriptNode,raw:string)=>raw.slice(n.valueStart,n.valueEnd);
 function validTypes(types:readonly string[]):types is readonly UnitTraitType[]{
  return Array.isArray(types)&&types.length>0&&types.length<=UNIT_TRAIT_TYPES.length&&types.every(t=>UNIT_TRAIT_TYPES.some(x=>x===t))&&new Set(types).size===types.length&&(!types.includes('all')||types.length===1);
 }
-export function parseUnitTraitSource(path:string,raw:string):UnitTraitRecord[]{
+const abilityFiles=new Set(['00_attack_skills.txt','00_coordination_skills.txt','00_defense_skills.txt','00_logistics_skills.txt','00_maneuvering_skills.txt','00_planning_skills.txt','00_skills.txt']);
+// Known skill tables share the folder; an actual trait root takes precedence.
+export function parseUnitTraitCatalogFile(path:string,raw:string):UnitTraitRecord[]{
  const roots=parseScript(raw).filter(n=>n.key==='leader_traits');
+ if(!roots.length&&abilityFiles.has(path.split('/').pop()!.toLowerCase()))return [];
+ return parseUnitTraitRoots(path,raw,roots);
+}
+export function parseUnitTraitSource(path:string,raw:string):UnitTraitRecord[]{
+ return parseUnitTraitRoots(path,raw,parseScript(raw).filter(n=>n.key==='leader_traits'));
+}
+function parseUnitTraitRoots(path:string,raw:string,roots:ScriptNode[]):UnitTraitRecord[]{
  if(roots.length!==1||!plain(roots[0],raw))throw Error('Expected unique unit leader traits root');
  return roots[0].children!.map(n=>{
   if(!n.key||!sourceId(n.key)||!plain(n,raw))throw Error('Unsupported unit trait definition in '+path);

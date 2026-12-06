@@ -16,7 +16,7 @@ export function effectiveCountryTraits(originals:readonly string[],drafts:readon
  return [...originals.filter(id=>counts.get(id.toLowerCase())===1),...drafts.map(d=>d.id)].sort((a,b)=>a.localeCompare(b));
 }
 export function validateCountryTraitRefs(refs:readonly string[],ids?:readonly string[]):void{
- if(!Array.isArray(refs)||refs.length>16||refs.some((id:string)=>!/^[A-Za-z0-9_]{1,128}$/.test(id)||ids!==undefined&&!ids.includes(id))||new Set(refs.map((id:string)=>id.toLowerCase())).size!==refs.length)throw Error('Invalid or ambiguous country trait reference');
+ if(!Array.isArray(refs)||refs.length>16||refs.some((id:string)=>!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(id)||ids!==undefined&&!ids.includes(id))||new Set(refs.map((id:string)=>id.toLowerCase())).size!==refs.length)throw Error('Invalid or ambiguous country trait reference');
 }
 export function countryTraitScript(drafts:readonly CountryTraitDraft[]):string{
  validateCountryTraits([],drafts);return 'leader_traits = {\n'+drafts.map(d=>' '+d.id+' = {\n  random = no\n'+(d.sprite===undefined?'':'  sprite = '+d.sprite+'\n')+d.modifiers.map(m=>'  '+m.key+' = '+m.value+'\n').join('')+' }\n').join('')+'}\n';

@@ -573,3 +573,9 @@
 - Read observed Unicode character identities and direct recruitment references without changing draft naming validation. Keep original spelling and duplicate checks. Existing editing gates and native export validation remain intact; catalog recovery and authoring parity are not complete.
 - Condense the character catalog header and retain detailed counts and diagnostics in its existing expandable diagnostics view. Add the user-requested low-text, accessible editor UI rule to AGENTS.md.
 - Added synthetic regression cases. Full TypeScript/Rust CI, actual vanilla counts, Windows GUI and game export verification are pending; no claim of AUD-03/04 closure.
+
+## R1b — trait catalog recovery (2026-12-06)
+- Accept hyphens in existing country-trait IDs and references without broadening new trait creation IDs. Native trait-only scanning and reference validation match the new country-trait policy; non-trait identity policies are unchanged.
+- Separate the seven observed unit skill-table filenames from actual leader_traits files by parsed root, retaining strict rejection of unknown missing roots and malformed input. Native catalog lookup also skips recognized non-trait skill tables.
+- Browse military traits independently of a failed country catalog; retain read-only protection when cross-catalog collision checks are unavailable. Show a compact read-only status with diagnostic text on demand. Clear stale source caches before reloading.
+- Synthetic TS and native regressions added. Full CI and actual vanilla GUI verification pending; no claim of complete catalog recovery or game compatibility. General malformed-source isolation remains R2.

@@ -90,7 +90,7 @@ function patchLifecycle(raw:string,id:string,role:LifecycleRole,value:string):st
 }
 export function originalTraitIds(value:string):string[]{
  const ids=value.trim()?value.trim().split(/\s+/):[];
- if(ids.length>64||ids.some(id=>!/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(id))||new Set(ids.map(id=>id.toLowerCase())).size!==ids.length)throw Error('Invalid or duplicate trait ID');
+ if(ids.length>64||ids.some(id=>!/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(id))||new Set(ids.map(id=>id.toLowerCase())).size!==ids.length)throw Error('Invalid or duplicate trait ID');
  return ids;
 }
 function fieldPath(id:string,field:string):string[]{

@@ -6,7 +6,7 @@ export type AdvisorSlotRecord={id:string;category:string;requiresLedger:boolean;
 export const ADVISOR_LEDGERS=['army','navy','air'] as const;
 export type AdvisorLedger=typeof ADVISOR_LEDGERS[number];
 export type AdvisorDraft={slot:AdvisorSlot;ledger?:AdvisorLedger;cost?:number;canBeFired?:boolean;traits:string[];rules?:AdvisorRules};
-const ident=(s:string)=>/^[A-Za-z0-9_]{1,128}$/.test(s);
+const ident=(s:string)=>/^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(s);
 export function needsAdvisorLedger(slot:AdvisorSlot,catalog?:readonly AdvisorSlotRecord[]):boolean{return slot==='theorist'||slot==='high_command'||catalog?.find(s=>s.id===slot)?.requiresLedger===true;}
 const slotId=(s:string)=>/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(s);
 // Repeated declarations inside one category describe capacity, not duplicate identities.
