@@ -2163,7 +2163,7 @@ pub(crate) fn validate_checkpoint_composite(source:&Path,v:&serde_json::Value)->
  for c in field::<Vec<RegionChange>>(v,"regionChanges")?{if c.new_file||c.deleted||region_members(&c.original)?!=region_members(&c.modified)?{topology=true;}}
  if topology&&(creation||!field::<Vec<CountryCapitalChange>>(v,"countryChanges")?.is_empty()){return Err("Restore map topology separately from new countries or capital edits".into());}
  if !field::<Vec<crate::province_raster::PixelChange>>(v,"pixelChanges")?.is_empty()&&(!field::<Vec<crate::transport_edit::TransportChange>>(v,"transportChanges")?.is_empty()||!field::<Vec<crate::placement_edit::PlacementChange>>(v,"placementChanges")?.is_empty()){return Err("Raster restore cannot coexist with transport or placement".into());}
- export(source,source,true,
+ export(source,source,true,||Ok(()),
   field::<Vec<StateChange>>(v,"changes")?,
   field::<Vec<DefinitionChange>>(v,"definitionChanges")?,
   field::<Vec<crate::province_raster::PixelChange>>(v,"pixelChanges")?,
@@ -2267,24 +2267,26 @@ pub async fn export_new_country(request:NewCountryRequest)->Result<String,String
   let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
   let output=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
-  let slug=format!("hoi4_country_{}_{stamp}",request.tag);let package=output.join(&slug);fs::create_dir(&package).map_err(|e|e.to_string())?;
-  let result=(||{let mod_dir=package.join(&slug);for(relative,bytes)in files{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing output parent")?).map_err(|e|e.to_string())?;create_file(&path,&bytes)?;}
-   let descriptor=format!("name=\"HOI4 Country {}\"\ntags={{\n \"Alternative History\"\n}}\n",request.tag);
-   create_file(&mod_dir.join("descriptor.mod"),descriptor.as_bytes())?;create_file(&package.join(format!("{slug}.mod")),format!("{descriptor}path=\"mod/{slug}\"\n").as_bytes())?;
-   Ok(package.to_string_lossy().into_owned())
-  })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
+  let slug=format!("hoi4_country_{}_{stamp}",request.tag);
+  let descriptor=format!("name=\"HOI4 Country {}\"\ntags={{\n \"Alternative History\"\n}}\n",request.tag);
+  crate::export_package::publish(&output,&slug,&descriptor,files.into_iter().collect(),||crate::vanilla_loader::verify_export_roots(&root,&source))
+
  }).await.map_err(|e|format!("Country export task failed: {e}"))?
 }
-fn validate_output_paths(paths:&[String])->Result<(),String>{
+pub(crate) fn validate_output_paths(paths:&[String])->Result<(),String>{
  let mut files=HashSet::new();let mut dirs=HashSet::new();
  for path in paths{
-  let key=path.to_ascii_lowercase();
-  if key.split('/').any(|p|p.is_empty()||p=="."||p==".."||p.contains(['\\',':','\0']))||dirs.contains(&key)||!files.insert(key.clone()){return Err(format!("Conflicting or unsafe output path: {path}"));}
+  let key=path.to_lowercase();
+  if key.split('/').any(|p|{
+   let stem=p.split('.').next().unwrap_or("").trim_end_matches(' ');
+   p.is_empty()||p=="."||p==".."||p.ends_with(['.',' '])||p.chars().any(|c|c.is_control()||matches!(c,'\\'|':'|'<'|'>'|'"'|'|'|'?'|'*'))||
+   matches!(stem,"con"|"prn"|"aux"|"nul"|"conin$"|"conout$")||["com","lpt"].iter().any(|prefix|stem.strip_prefix(prefix).is_some_and(|s|matches!(s,"1"|"2"|"3"|"4"|"5"|"6"|"7"|"8"|"9"|"¹"|"²"|"³")))
+  })||dirs.contains(&key)||!files.insert(key.clone()){return Err(format!("Conflicting or unsafe output path: {path}"));}
   for (i,_) in key.match_indices('/'){let parent=&key[..i];if files.contains(parent){return Err(format!("Output path conflicts with file: {path}"));}dirs.insert(parent.to_owned());}
  }
  Ok(())
 }
-fn export(data:&Path,source:&Path,validate_only:bool,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>)->Result<String,String>{
+fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->Result<(),String>,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>)->Result<String,String>{
  if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&advisor_category.is_none()&&original_character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
@@ -2395,56 +2397,31 @@ fn export(data:&Path,source:&Path,validate_only:bool,changes:Vec<StateChange>,de
  let replace_regions=region_files(&source,&region_changes,&mut regions,&mut localisation,&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
  add_country_names(&source,&country_names,&mut localisation)?;
  add_ideology_loc(&source,ideology_loc_edits.as_deref().unwrap_or(&[]),&mut localisation)?;
- // Check the actual file namespace before dry-run success or package creation.
- let mut output_paths=Vec::<String>::new();
- if replace_all{
-  let mut state_names:BTreeMap<String,String>=originals.keys().map(|n|(n.to_ascii_lowercase(),n.clone())).collect();
-  for c in &changes{let n=filename(&c.source)?;if c.deleted{state_names.remove(&n.to_ascii_lowercase());}else if c.original!=c.modified{state_names.insert(n.to_ascii_lowercase(),n.to_owned());}}
-  output_paths.extend(state_names.values().map(|n|format!("history/states/{n}")));
- }else{for c in &changes{if c.original!=c.modified{output_paths.push(format!("history/states/{}",filename(&c.source)?));}}}
- if definitions.is_some(){output_paths.push("map/definition.csv".into());}
- if raster.is_some(){output_paths.push("map/provinces.bmp".into());}
- output_paths.extend(ideology_files.keys().chain(character_files.keys()).chain(new_country_files.keys()).chain(flags.keys()).chain(environment.keys()).cloned());
- output_paths.extend(countries.keys().chain(placements.keys()).chain(transport.keys()).chain(regions.keys()).cloned());
- validate_output_paths(&output_paths)?;
- // No output directory is created in checkpoint validation mode.
- if validate_only{return Ok(String::new());}
- let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
+ // Assemble the exact same file plan for read-only validation and publication.
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_map_edit_{}_{stamp}",std::process::id());
- let package=dir.join(&slug);fs::create_dir(&package).map_err(|e|e.to_string())?;
- let result=(||{
-  let mod_dir=package.join(&slug);
-  fs::create_dir_all(mod_dir.join("history/states")).map_err(|e|e.to_string())?;
-  if replace_all{
-   for c in &changes{let name=filename(&c.source)?;if c.deleted{if originals.remove(name).is_none(){return Err("Deleted state file missing".into());}}else if c.original!=c.modified{originals.insert(name.to_owned(),c.modified.as_bytes().to_vec());}}
-   for (name,bytes) in &originals{create_file(&mod_dir.join("history/states").join(name),bytes)?;}
-  }else{for c in &changes{if c.original!=c.modified{create_file(&mod_dir.join("history/states").join(filename(&c.source)?),c.modified.as_bytes())?;}}}
-  if let Some(raw)=&definitions{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/definition.csv"),raw.as_bytes())?;}
-  if let Some(bytes)=&raster{fs::create_dir_all(mod_dir.join("map")).map_err(|e|e.to_string())?;create_file(&mod_dir.join("map/provinces.bmp"),bytes)?;}
-  for (relative,bytes) in &ideology_files{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing ideology directory")?).map_err(|e|e.to_string())?;create_file(&path,bytes)?;}
-  for (relative,bytes) in &character_files{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing character directory")?).map_err(|e|e.to_string())?;create_file(&path,bytes)?;}
-  for (relative,bytes) in &new_country_files{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing new country directory")?).map_err(|e|e.to_string())?;create_file(&path,bytes)?;}
-  for (relative,bytes) in &flags{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing flag directory")?).map_err(|e|e.to_string())?;create_file(&path,bytes)?;}
-  for (relative,raw) in &countries{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing country directory")?).map_err(|e|e.to_string())?;create_file(&path,raw.as_bytes())?;}
-  for (relative,raw) in &placements{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing placement directory")?).map_err(|e|e.to_string())?;create_file(&path,raw.as_bytes())?;}
-  for (relative,bytes) in &environment{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing environment directory")?).map_err(|e|e.to_string())?;create_file(&path,bytes)?;}
-  for (relative,raw) in &transport{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing transport directory")?).map_err(|e|e.to_string())?;create_file(&path,raw.as_bytes())?;}
-  for (relative,raw) in &regions{let path=mod_dir.join(relative);fs::create_dir_all(path.parent().ok_or("Missing region directory")?).map_err(|e|e.to_string())?;create_file(&path,raw.as_bytes())?;}
-  for (lang,body) in &localisation{let folder=mod_dir.join("localisation").join(lang).join("replace");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;create_file(&folder.join(format!("{slug}_l_{lang}.yml")),body.as_bytes())?;}
-  let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
-  if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
-  if replace_regions{descriptor.push_str("replace_path=\"map/strategicregions\"\n");}
-  create_file(&mod_dir.join("descriptor.mod"),descriptor.as_bytes())?;
-  create_file(&package.join(format!("{slug}.mod")),format!("{descriptor}path=\"mod/{slug}\"\n").as_bytes())?;
-  Ok(package.to_string_lossy().into_owned())
- })();
- if result.is_err(){let _=fs::remove_dir_all(&package);}
- result
+ let mut files:Vec<(String,Vec<u8>)>=Vec::new();
+ if replace_all{
+  for c in &changes{let name=filename(&c.source)?;if c.deleted{if originals.remove(name).is_none(){return Err("Deleted state file missing".into());}}else if c.original!=c.modified{originals.insert(name.to_owned(),c.modified.as_bytes().to_vec());}}
+  files.extend(originals.into_iter().map(|(name,bytes)|(format!("history/states/{name}"),bytes)));
+ }else{for c in &changes{if c.original!=c.modified{files.push((format!("history/states/{}",filename(&c.source)?),c.modified.as_bytes().to_vec()));}}}
+ if let Some(raw)=definitions{files.push(("map/definition.csv".into(),raw.into_bytes()));}
+ if let Some(bytes)=raster{files.push(("map/provinces.bmp".into(),bytes));}
+ files.extend(ideology_files);files.extend(character_files);files.extend(new_country_files);files.extend(flags);files.extend(environment);
+ for map in [countries,placements,transport,regions]{files.extend(map.into_iter().map(|(path,raw)|(path,raw.into_bytes())));}
+ for (lang,body) in localisation{files.push((format!("localisation/{lang}/replace/{slug}_l_{lang}.yml"),body.into_bytes()));}
+ let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
+ if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
+ if replace_regions{descriptor.push_str("replace_path=\"map/strategicregions\"\n");}
+ crate::export_package::validate_plan(&slug,&files)?;
+ if validate_only{return Ok(String::new());}
+ let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
+ crate::export_package::publish(&dir,&slug,&descriptor,files,prepublish)
+
 }
 #[tauri::command]
 pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,false,changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts,unit_trait_drafts,original_character_drafts,advisor_category)})
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,false,||crate::vanilla_loader::verify_export_roots(&data,&source),changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts,unit_trait_drafts,original_character_drafts,advisor_category)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -2502,7 +2479,7 @@ mod tests{
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=2",2)]).is_err());
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=3 # keep\n2000.1.1={capital=1}",3)]).is_err());
   let modified="capital=2 # keep\n2000.1.1={capital=1}";
-  let package=PathBuf::from(export(&data,&game,false,vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
+  let package=PathBuf::from(export(&data,&game,false,||Ok(()),vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=package.file_name().unwrap().to_str().unwrap();
   assert_eq!(fs::read_to_string(package.join(slug).join("history/countries/AAA.txt")).unwrap(),modified);
   assert_eq!(fs::read_to_string(&file).unwrap(),raw);
@@ -3116,7 +3093,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,false,vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,false,vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
+  assert!(export(&data,&game,false,||Ok(()),vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,false,||Ok(()),vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }

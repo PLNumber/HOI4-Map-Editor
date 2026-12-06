@@ -3,7 +3,7 @@
 #[path="../examples/inspect_map.rs"]
 mod loader;
 use serde::{Deserialize,Serialize};
-use std::{collections::{HashSet,VecDeque},fs,io::Write,path::Path,time::{SystemTime,UNIX_EPOCH}};
+use std::{collections::{HashSet,VecDeque},fs,path::Path,time::{SystemTime,UNIX_EPOCH}};
 #[derive(Clone,Deserialize,Serialize)]
 pub struct SplitRect{x:usize,y:usize,width:usize,height:usize}
 #[derive(Serialize)]
@@ -110,11 +110,7 @@ fn membership_file(root:&Path,dir:&str,block:&str,source:u32,id:u32,expected:u32
  }
  found.ok_or("Source membership missing".into())
 }
-fn create_new(path:&Path,bytes:&[u8])->Result<(),String>{
- if let Some(parent)=path.parent(){fs::create_dir_all(parent).map_err(|e|e.to_string())?;}
- let mut f=fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
- f.write_all(bytes).and_then(|_|f.sync_all()).map_err(|e|e.to_string())
-}
+
 pub(crate) fn prepare(root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)->Result<PreparedSplit,String>{
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let csv=String::from_utf8(read_native(&root,&root.join("map/definition.csv"),16*1024*1024)?).map_err(|e|e.to_string())?;
@@ -154,19 +150,11 @@ fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)
  let modified=prepared.csv;let bmp=prepared.bmp;let (state_path,state_text)=prepared.state_file;let (region_path,region_text)=prepared.region_file;
  let dir=crate::vanilla_loader::output_dir(data,root,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
- let slug=format!("hoi4_province_split_{}_{stamp}",std::process::id());let package=dir.join(&slug);
- fs::create_dir(&package).map_err(|e|e.to_string())?;
- let result=(||{
-  let mod_dir=package.join(&slug);
-  create_new(&mod_dir.join("map/definition.csv"),modified.as_bytes())?;
-  create_new(&mod_dir.join("map/provinces.bmp"),&bmp)?;
-  create_new(&mod_dir.join(state_path),state_text.as_bytes())?;
-  create_new(&mod_dir.join(region_path),region_text.as_bytes())?;
-  let descriptor=format!("name=\"HOI4 Province Split {id}\"\ntags={{\n\t\"Map\"\n}}\n");
-  create_new(&mod_dir.join("descriptor.mod"),descriptor.as_bytes())?;
-  create_new(&package.join(format!("{slug}.mod")),format!("{descriptor}path=\"mod/{slug}\"\n").as_bytes())?;
-  Ok(CreatedProvince{id,rgb,pixels,path:package.to_string_lossy().into_owned()})
- })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
+ let slug=format!("hoi4_province_split_{}_{stamp}",std::process::id());
+ let files=vec![("map/definition.csv".into(),modified.into_bytes()),("map/provinces.bmp".into(),bmp),(state_path,state_text.into_bytes()),(region_path,region_text.into_bytes())];
+ let descriptor=format!("name=\"HOI4 Province Split {id}\"\ntags={{\n\t\"Map\"\n}}\n");
+ let path=crate::export_package::publish(&dir,&slug,&descriptor,files,||crate::vanilla_loader::verify_export_roots(data,root))?;
+ Ok(CreatedProvince{id,rgb,pixels,path})
 }
 #[tauri::command]
 pub async fn export_new_province(source:u32,state:u32,region:u32,rect:SplitRect)->Result<CreatedProvince,String>{

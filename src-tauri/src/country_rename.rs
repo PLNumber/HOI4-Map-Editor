@@ -1,6 +1,6 @@
 //! Conservative existing-country migration. The lexical audit is a blocker,
 //! not permission to globally replace arbitrary IDs or text.
-use crate::{country_dependencies::{scan,remaining_reference_count,reviewable_identifiers},mod_export::{country_scalar_span,country_history_tag,direct_plain_block,create_file},country_flags::valid_copy_tga};
+use crate::{country_dependencies::{scan,remaining_reference_count,reviewable_identifiers},mod_export::{country_scalar_span,country_history_tag,direct_plain_block},country_flags::valid_copy_tga};
 use serde::Serialize;
 use sha2::{Digest,Sha256};
 use std::{collections::{BTreeMap,BTreeSet},fs,io::Read,path::Path,time::{SystemTime,UNIX_EPOCH}};
@@ -224,15 +224,8 @@ fn write_package(data:&Path,root:&Path,plan:Plan)->Result<String,String>{
  let out=crate::vanilla_loader::output_dir(data,root,"exports")?;
  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
  let slug=format!("hoi4_rename_{}_{}_{stamp}",plan.preview.source,plan.preview.target);
- let package=out.join(&slug);fs::create_dir(&package).map_err(|e|e.to_string())?;
- let result=(||{let dir=package.join(&slug);
-  for(path,bytes)in plan.files{let target=dir.join(path);fs::create_dir_all(target.parent().ok_or("Missing output folder")?).map_err(|e|e.to_string())?;create_file(&target,&bytes)?;}
-  let desc=format!("name=\"HOI4 Country Rename {} to {}\"\ntags={{\n \"Alternative History\"\n}}\nreplace_path=\"history/countries\"\n",plan.preview.source,plan.preview.target);
-  create_file(&dir.join("descriptor.mod"),desc.as_bytes())?;
-  create_file(&package.join(format!("{slug}.mod")),format!("{desc}path=\"mod/{slug}\"\n").as_bytes())?;
-  Ok(package.to_string_lossy().into_owned())
- })();
- if result.is_err(){let _=fs::remove_dir_all(&package);}result
+ let desc=format!("name=\"HOI4 Country Rename {} to {}\"\ntags={{\n \"Alternative History\"\n}}\nreplace_path=\"history/countries\"\n",plan.preview.source,plan.preview.target);
+ crate::export_package::publish(&out,&slug,&desc,plan.files.into_iter().collect(),||crate::vanilla_loader::verify_export_roots(data,root))
 }
 #[tauri::command]
 pub async fn plan_country_rename(old_tag:String,new_tag:String,retained_ids:Option<Vec<String>>)->Result<RenamePreview,String>{

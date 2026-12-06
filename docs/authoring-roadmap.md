@@ -346,3 +346,6 @@ Catalog presentation-only filtering across domains, collapsed-details validation
 
 ## R5 — checkpoint implementation audit (2026-12-06)
 Implemented local immutable checksummed snapshots and bounded exact replay for map, country, ideology, character and trait/advisor domains, with grouped journal recovery and native preflight. R5c8 CI run 47651204381 succeeded (frontend, native, Windows package). R5c9 adds automatic checkpoint preview, compact nonempty domain summary, one-use restore authorization and stale response regression. This is implementation closure for the bounded scope, not full project persistence or engine acceptance: mixed topology/identity sequences, unimplemented authoring domains, project source-layer loading and installed-game round trips remain open. Next R6 transactional export/deployment audit; preserve R7 unified image/data workspace priority and subsequent new authoring domains.
+
+## R6a–b — transactional package publishing
+Shared file-plan validation, staged output, SHA-256 inventory/readback, session map fingerprint recheck and final package publication across all four native export routes. Next R6c–d package review/verification and deployment UX. No auto-install or overwrite of vanilla; Windows/HOI4 acceptance remains separate.
