@@ -186,6 +186,8 @@ pub async fn read_project_checkpoint_for_restore(id:String)->Result<String,Strin
   let(data,source,fingerprint)=crate::vanilla_loader::checkpoint_roots()?;
   let dir=crate::vanilla_loader::output_dir(&data,&source,"project-checkpoints")?;
   let payload=read_at(&dir,&fingerprint,&id)?;
+  let value:Value=serde_json::from_str(&payload).map_err(err)?;
+  if !value.as_object().is_some_and(|m|m.values().any(|v|!v.is_null()&&!v.as_array().is_some_and(|a|a.is_empty()))){return Err("Empty checkpoint".into());}
   validate_restore_map_files(&source,&payload)?;
   let(_,source_after,fingerprint_after)=crate::vanilla_loader::checkpoint_roots()?;
   if source_after!=source||fingerprint_after!=fingerprint{return Err("Source changed during checkpoint verification".into());}

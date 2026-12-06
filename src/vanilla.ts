@@ -1764,7 +1764,7 @@ function mount(b:Bundle,local:boolean){
  exportDialog.addEventListener('cancel',ev=>{if(exporting)ev.preventDefault();});
  function projectPayload(){const changes=[...changedStates().map(e=>({source:e.source,original:originalStates.get(e.id)?.raw??'',new_file:!originalStates.has(e.id),deleted:false,modified:e.raw,state_id:e.id,names:[...nameEntries(e.nameOverrides),...Object.entries(e.vpNameOverrides??{}).flatMap(([id,names])=>nameEntries(names).map(n=>({...n,province_id:Number(id)})))]})),...deletedStates().map(e=>({source:e.source,original:e.raw,new_file:false,deleted:true,modified:'',state_id:e.id,names:[]}))];return {changes,definitionChanges:changedDefinitions(originalDefinitions,currentDefinitions),pixelChanges:!newProvince&&!mergedProvince&&rasterGrid?rasterChanges(rasterGrid,rasterDraft):[],newProvince:newProvince?.plan??null,mergedProvince:mergedProvince?.plan??null,regionChanges:regionChanges(),transportChanges:transportChanges(),environmentChanges:environmentEdits(),placementChanges:placementChanges(),countryChanges:countryChanges(),countryColor:countryColorDraft??null,countryNames:countryNameEdits,countryCultures:countryCultureDrafts,countryFlags:countryFlagDrafts,countryPolitics:countryPoliticsDrafts,countryReferences:countryReferenceDrafts,newCountry:countryDraftsList().map(d=>d.plan),ideologyDrafts,ideologyColorEdits,ideologyLocEdits,ideologyTypeExtensions,ideologyRuleEdits,ideologyModifierEdits,ideologyIcons,ideologyAttributeEdits,ideologyFactionNames,characterDrafts,countryTraitDrafts,unitTraitDrafts,originalCharacterDrafts,advisorCategory:advisorCategoryDraft?{draft:advisorCategoryDraft,original:advisorTagSources.find(s=>s.path===advisorCategoryDraft!.path)?.raw}:null};}
  exportConfirm.addEventListener('click',async()=>{
-  if(exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
+  if(!canEdit||edits.isInvalid||exporting)return;exporting=true;exportConfirm.disabled=exportClose.disabled=true;exportStatus.textContent='Writing new local mod package…';
   try{validateRuntimeInitialAssignments(characterDrafts,countryReferenceDrafts);const path=await invoke<string>('export_state_changes',projectPayload());exportStatus.textContent='Created: '+path+' — Copy both the .mod file and matching folder into your HOI4 mod directory, then enable it in the launcher. Draft remains in this session.';}
   catch(err){exportStatus.textContent='Export failed: '+String(err);exportConfirm.disabled=false;}
   finally{exporting=false;exportClose.disabled=false;}
@@ -2103,10 +2103,10 @@ function mount(b:Bundle,local:boolean){
   projectSaving=true;projectSave.disabled=true;
   try{
    const payload=JSON.stringify(projectPayload());
-   const saved=await invoke<{id:string;bytes:number}>('save_project_checkpoint',{payload});
-   status.textContent=t('Checkpoint saved')+' · '+saved.id.slice(0,20);
+   await invoke<{id:string;bytes:number}>('save_project_checkpoint',{payload});
+   status.textContent=t('Checkpoint saved');
   }catch(err){status.textContent=t('Checkpoint save failed')+': '+String(err);}
-  finally{projectSaving=false;projectSave.disabled=false;}
+  finally{projectSaving=false;projectSave.disabled=!canEdit||edits.isInvalid;}
  });
  function canRestoreCheckpoint(){return canEdit&&!edits.isInvalid&&inventory!==null&&!projectSaving&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!edits.canUndo&&!edits.canRedo;}
  function checkpointProvincePlan(raw:string){
@@ -2286,8 +2286,11 @@ function mount(b:Bundle,local:boolean){
   const map=slices.find(s=>s.kind==='map');if(!map)return;
   if(checkpointProvincePlan(map.raw)||planTopologyCheckpoint(map.raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:checkpointCountryTags(raw,politicalTags),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))}))throw Error('Restore map topology separately from new countries or capital edits');
  }
+ let verifiedCheckpointRaw:string|undefined;
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
+  if(verifiedCheckpointRaw!==raw)throw Error('Checkpoint preflight required');
+  verifiedCheckpointRaw=undefined;
   const slices=compositeCheckpoint(raw);
   checkCompositeTopology(raw,slices);
   const before=JSON.stringify(projectPayload()),previousSelection=selected,previousDraftId=nextCountryDraftId;
@@ -2375,12 +2378,13 @@ function mount(b:Bundle,local:boolean){
   planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);
  }
  const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{
+  verifiedCheckpointRaw=undefined;
   const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});
   if(!canRestoreCheckpoint())throw Error('Session no longer clean');
   const slices=compositeCheckpoint(raw);
   checkCompositeTopology(raw,slices);
   if(slices){const tags=checkpointCountryTags(raw,politicalTags);for(const slice of slices){checkCheckpointSlice(slice.raw,true,tags);await prepareCheckpointSlice(slice.raw,true,tags);}}else await prepareCheckpointSlice(raw);
-  if(!canRestoreCheckpoint())throw Error('Session no longer clean');return raw;
+  if(!canRestoreCheckpoint())throw Error('Session no longer clean');verifiedCheckpointRaw=raw;return raw;
  },canRestore:canRestoreCheckpoint,checkRestore:raw=>{const slices=compositeCheckpoint(raw);checkCompositeTopology(raw,slices);if(slices){const tags=checkpointCountryTags(raw,politicalTags);for(const slice of slices)checkCheckpointSlice(slice.raw,true,tags);}else checkCheckpointSlice(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
