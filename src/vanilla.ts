@@ -92,6 +92,7 @@ import { segments } from './vector-mesh';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import {mountCheckpointBrowser} from './checkpoint-browser';
 import {planMapRestore,planEnvironmentRestore,planRasterRestore} from './checkpoint-restore';
+import {planTopologyCheckpoint} from './checkpoint-topology';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
 // Single-bundle vanilla atlas with non-destructive state drafts. The legacy SVG viewer is retained.
@@ -2086,8 +2087,8 @@ function mount(b:Bundle,local:boolean){
   finally{projectSaving=false;projectSave.disabled=false;}
  });
  function canRestoreCheckpoint(){return canEdit&&inventory!==null&&!projectSaving&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!edits.canUndo&&!edits.canRedo;}
- function checkpointMapPlan(raw:string){return planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
- type RestoredMap={raster:{id:number;value:RasterDraft}[];environment:{id:number;value:EnvironmentDraft}[];transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity}[];regions:{id:number;value:Entity}[];definitions:{id:number;value:ProvinceProperties}[]};
+ function checkpointMapPlan(raw:string){return planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))})??planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
+ type RestoredMap={raster:{id:number;value:RasterDraft}[];environment:{id:number;value:EnvironmentDraft}[];transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity|undefined}[];regions:{id:number;value:Entity|undefined}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
