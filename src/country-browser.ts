@@ -7,7 +7,8 @@ import {canExportRename,type NativeRenamePreview} from './country-rename.ts';
 import {validRenameTag,renamePreflight} from './country-lifecycle.ts';
 import {DEPENDENCY_KINDS,dependencyRows,dependencyIncomplete,type DependencyKind,type DependencyReport} from './country-dependency-report.ts';
 import {validateCountryCreate,validateCreationPolitics,validateTerritoryIds,validatePoliticalIds,validateCountrySettings,DEFAULT_COUNTRY_SETTINGS,TEMPLATE_SETTING_FIELDS,inheritTemplateSettings,landOobCandidates,type CountryCreate} from './country-create.ts';
-import {editableReferenceId,scanIdeaCatalog,referenceCatalog,initialReferences,oobCatalog,isOob,type RefKind,type RefChange} from './country-initial-refs.ts';
+import {readCatalogSources,combineCatalogScan} from './source-catalog-scan.ts';
+import {editableReferenceId,scanReferenceCatalog,referenceCatalog,initialReferences,oobCatalog,isOob,type RefKind,type RefChange} from './country-initial-refs.ts';
 import {popularityEntries} from './country-popularity.ts';
 import {INITIAL_FIELDS,POLITICS_FIELDS,ideologyCatalog,countryHistoryDates,politicsValue,validPolitics,type PoliticsField,type PoliticsChange} from './country-politics.ts';
 import {countryTerritoryPanel,type TerritoryRow} from './country-territory-panel.ts';
@@ -457,8 +458,8 @@ export function mountCountryBrowser(anchor:HTMLElement,options:Options){
  loadRefs.addEventListener('click',async()=>{if(!refTarget||!options.editable())return;const id=++refRequest,kind=refKind.value as RefKind,folder=kind==='set_technology'?'common/technologies/':kind==='recruit_character'?'common/characters/':'common/ideas/';
   loadRefs.disabled=true;loadedRefs=undefined;refsComplete=false;refDiagnostics.hidden=true;renderRefs();refNote.textContent=options.label('Loading definitions…');
   try{if(isOob(kind)){const catalog=oobCatalog(options.paths());if(!catalog.size)throw Error('No unique flat OOB filenames');const scan={value:catalog,diagnostics:[],complete:true};refCatalogs.set(kind,scan);useRefs(scan);return;}const paths=options.paths().filter(p=>p.startsWith(folder)&&p.toLowerCase().endsWith('.txt'));if(!paths.length||paths.length>1000||paths.some(p=>p.slice(folder.length).includes('/'))||new Set(paths.map(p=>p.toLowerCase())).size!==paths.length)throw Error('Flat unique definition inventory required');
-   const raws:string[]=[];for(let i=0;i<paths.length;i+=12){const batch=await Promise.all(paths.slice(i,i+12).map(p=>options.readOriginal(p)));if(id!==refRequest||!dialog.open)return;raws.push(...batch);}
-   const scan=kind==='add_ideas'?scanIdeaCatalog(paths.map((path,i)=>({path,raw:raws[i]}))):{value:referenceCatalog(kind==='recruit_character'?[...raws,options.draftCharacterSource()]:raws,kind),diagnostics:[],complete:true};refCatalogs.set(kind,scan);useRefs(scan);
+   const read=await readCatalogSources(paths,path=>options.readOriginal(path),160*1024*1024,()=>id===refRequest&&dialog.open);if(id!==refRequest||!dialog.open)return;
+   const sources=kind==='recruit_character'?[...read.value,{path:'<session character drafts>',raw:options.draftCharacterSource()}]:read.value;const scan=combineCatalogScan(read,scanReferenceCatalog(sources,kind));if(scan.complete)refCatalogs.set(kind,scan);else refCatalogs.delete(kind);useRefs(scan);
   }catch(err){if(id===refRequest)showStudioError(refNote,err);}finally{if(id===refRequest)loadRefs.disabled=false;}
  });
  function applyRef(enabled:boolean){if(!refTarget||!loadedRefs||!refsComplete||!options.editable()||!catalogComplete)return;const key=refList.value;if(!editableReferenceId(refKind.value as RefKind,key)||!loadedRefs.has(key)||currentRefs.has(key)===enabled||isOob(refKind.value as RefKind)&&!enabled)return;

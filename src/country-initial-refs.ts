@@ -67,4 +67,5 @@ export function referenceDraft(tag:string,path:string,original:string,current:st
  return {tag,path,original,modified:patchInitialReferences(original,changes),changes};
 }
 
-export function scanIdeaCatalog(sources:readonly CatalogSource[]):CatalogScan<Map<string,string>>{return scanSourceCatalog(sources,raws=>referenceCatalog(raws,'add_ideas'));}
+export function scanReferenceCatalog(sources:readonly CatalogSource[],kind:RefKind):CatalogScan<Map<string,string>>{return scanSourceCatalog(sources,raws=>referenceCatalog(raws,kind));}
+export function scanIdeaCatalog(sources:readonly CatalogSource[]):CatalogScan<Map<string,string>>{return scanReferenceCatalog(sources,'add_ideas');}
