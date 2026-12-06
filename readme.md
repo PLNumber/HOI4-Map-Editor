@@ -204,3 +204,7 @@ UI-6b: condition helpers insert supported AND/OR flag/focus conditions into the 
 UI-7: trait editors list original definitions (read-only) alongside session drafts. Unit traits include source scope/kind and references from session trait drafts; the parent helper inserts the existing threshold/ID grammar. Advisor categories show the original slot catalog and a slot/capacity insertion helper. One advisor category draft per session remains the supported limit.
 
 UI-8a: frontend CI includes an isolated Chromium smoke fixture for shared tabs, validation, references and workspace guards. See [UI acceptance checklist](docs/ui-acceptance.md) for actual Windows WebView2 and HOI4 checks. Korean/English static domain chrome is translated before source data loads; script keys and game data remain native. CI packaging does not prove game execution.
+
+## R3 — 설치 데이터 회귀 검사
+
+실제 설치 경로에서 `npm run test:vanilla` 및 opt-in Rust 검사를 실행할 수 있습니다. 게임 원본은 읽기 전용이며, 부분 카탈로그는 정상 전체 검증으로 취급하지 않습니다. [실행 명령과 감사 기준](docs/vanilla-regression.md)을 참고하세요.

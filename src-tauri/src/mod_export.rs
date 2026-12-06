@@ -2312,6 +2312,34 @@ pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Op
 }
 #[cfg(test)]
 mod tests{
+ // Explicit local installation probe; excluded from ordinary CI and never writes game files.
+ #[test]
+ #[ignore = "requires explicitly configured local HOI4_GAME_ROOT"]
+ fn installed_vanilla_audit_regression(){
+  let root=fs::canonicalize(std::env::var_os("HOI4_GAME_ROOT").expect("Set HOI4_GAME_ROOT")).expect("Resolve game installation");
+  assert!(root.join("map/definition.csv").is_file(),"Not a vanilla installation");
+  let country=advisor_trait_catalog(&root).expect("Country traits must load");
+  let units=unit_trait_catalog(&root,None).expect("Unit traits must load");
+  let recruits=initial_reference_catalog(&root,"recruit_character").expect("Character identity catalog must load");
+  let (_,icons,gfx_diagnostics)=original_icon_slots(&root).expect("GFX scan must isolate brace errors");
+  println!("native: country traits={}, unit traits={}, characters={}, eligible ideology sprites={}, GFX diagnostics={}",country.len(),units.len(),recruits.len(),icons.len(),gfx_diagnostics.len());
+  for diagnostic in &gfx_diagnostics{println!("GFX: {diagnostic}");}
+  assert!(!country.is_empty()&&!units.is_empty()&&!recruits.is_empty(),"Empty required native catalog");
+  // Strict native focus and idea authoring validation can still reject malformed sources.
+  // Report these separately instead of claiming successful authoring or changing their gates.
+  let focus=focus_definition_ids(&root);let ideas=initial_reference_catalog(&root,"add_ideas");
+  println!("native strict focus: {}",match &focus{Ok(ids)=>format!("{} unique IDs",ids.len()),Err(e)=>format!("BLOCKED: {e}")});
+  println!("native strict ideas: {}",match &ideas{Ok(ids)=>format!("{} unique IDs",ids.len()),Err(e)=>format!("BLOCKED: {e}")});
+  if std::env::var("HOI4_AUDIT_BASELINE").as_deref()==Ok("1"){
+   assert!(country.contains("AST_standard-bearer"),"Audited hyphen identity missing");
+   assert!(recruits.contains("JAP_keisuke_okada"),"Audited character missing");
+   assert!(units.len()>=190,"Unexpected loss of audited military trait references");
+   assert!(!icons.is_empty(),"No eligible ideology sprites recovered");
+   assert!(gfx_diagnostics.iter().all(|d|d.starts_with("interface/powerbalanceview.gfx: ")),"Unexpected GFX diagnostics");
+  }
+  assert!(focus.is_ok()&&ideas.is_ok(),"Native authoring remains blocked; see probe output (not full acceptance)");
+ }
+
  use super::*;
  #[test]fn capital_span_ignores_dates_and_preserves_bytes(){
   let raw="\u{feff}# comment\r\ncapital = 1 # keep\r\n2000.1.1={capital=3}";
