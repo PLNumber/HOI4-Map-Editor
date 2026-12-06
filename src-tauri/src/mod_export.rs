@@ -2145,6 +2145,17 @@ fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],ideology_drafts
  }
  Ok(result)
 }
+// Restore traits and advisor slots using the same in-memory preparation order as export.
+pub(crate) fn validate_checkpoint_traits(source:&Path,payload:&serde_json::Value)->Result<(),String>{
+ let country:Vec<CountryTraitDraft>=serde_json::from_value(payload["countryTraitDrafts"].clone()).map_err(|e|e.to_string())?;
+ let unit:Vec<UnitTraitDraft>=serde_json::from_value(payload["unitTraitDrafts"].clone()).map_err(|e|e.to_string())?;
+ let advisor:Option<AdvisorCategoryEdit>=serde_json::from_value(payload["advisorCategory"].clone()).map_err(|e|e.to_string())?;
+ let mut files=BTreeMap::new();let countries=BTreeMap::new();
+ prepare_country_traits(source,&country,&countries,&mut files)?;
+ prepare_unit_traits(source,&unit,&countries,&mut files)?;
+ if let Some(edit)=advisor.as_ref(){let(path,bytes)=prepare_advisor_category(source,edit)?;if files.insert(path,bytes).is_some(){return Err("Advisor category output collision".into());}}
+ Ok(())
+}
 // Character checkpoint preflight, including initial recruitment of restored identities.
 pub(crate) fn validate_checkpoint_characters(source:&Path,payload:&serde_json::Value)->Result<(),String>{
  let drafts:Vec<CharacterDraft>=serde_json::from_value(payload["characterDrafts"].clone()).map_err(|e|e.to_string())?;

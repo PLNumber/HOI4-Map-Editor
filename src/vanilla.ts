@@ -98,6 +98,7 @@ import {planCountryCheckpoint,type CountryRestorePlan} from './checkpoint-countr
 import {planNewCountryCheckpoint} from './checkpoint-new-country';
 import {ideologyCheckpoint,validateIdeologyCheckpoint,type IdeologyRestorePlan} from './checkpoint-ideology';
 import {characterCheckpoint,validateCharacterCheckpointSources,type CharacterRestorePlan} from './checkpoint-character';
+import {traitCheckpoint,validateTraitCheckpoint,type TraitRestorePlan} from './checkpoint-traits';
 import {conditionFocusIds} from './character-advisor-rules';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
@@ -2105,6 +2106,36 @@ function mount(b:Bundle,local:boolean){
  function checkpointMapPlan(raw:string){return planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))})??planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
  type RestoredMap={raster:{id:number;value:RasterDraft}[];environment:{id:number;value:EnvironmentDraft}[];transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity|undefined}[];regions:{id:number;value:Entity|undefined}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
+ let checkpointTraitRaw:string|undefined;
+ async function loadCheckpointTraits(raw:string,plan:TraitRestorePlan){
+  checkpointTraitRaw=undefined;
+  if(plan.country.length||plan.unit.length){
+   const country=await loadCountryTraitScan();if(!country.complete)throw Error('Incomplete country trait catalog');
+   const unit=await loadOriginalUnitTraits();if(!unit.complete)throw Error('Incomplete unit trait catalog');
+  }
+  if(plan.advisor)await loadAdvisorTagSources();
+  validateTraitCheckpoint(plan,originalCountryTraitIds,originalUnitTraits,advisorTagSources);
+  if(!canRestoreCheckpoint())throw Error('Session no longer clean');checkpointTraitRaw=raw;
+ }
+ function restoreTraits(raw:string,plan:TraitRestorePlan){
+  if(checkpointTraitRaw!==raw)throw Error('Trait baseline unavailable');
+  type Snapshot={country:CountryTraitDraft[];unit:UnitTraitDraft[];advisor:AdvisorCategoryDraft|null};
+  const snapshot=():Snapshot=>({country:countryTraitDrafts,unit:unitTraitDrafts,advisor:advisorCategoryDraft});
+  let current=snapshot();const before=current;
+  const after:Snapshot={country:plan.country,unit:plan.unit,advisor:plan.advisor?.draft??null};
+  const apply=(batch:readonly EditReplacement<Snapshot>[])=>{
+   const [next]=prepareReplacements(batch,id=>id===1?current:undefined,e=>e.after);
+   const live=snapshot();if(batch.length!==1||live.country!==current.country||live.unit!==current.unit||live.advisor!==current.advisor)throw Error('Stale trait restore transaction');
+   validateTraitCheckpoint({country:next.country,unit:next.unit,advisor:next.advisor?{draft:next.advisor,original:plan.advisor!.original}:null},originalCountryTraitIds,originalUnitTraits,advisorTagSources);
+   const rollback:(()=>void)[]=[];
+   function step<T>(a:T,b:T,adapter:(entries:readonly EditReplacement<T>[])=>void){if(a===b)return;adapter([{id:1,before:a,after:b}]);rollback.push(()=>adapter([{id:1,before:b,after:a}]));}
+   try{
+    if(next===before){step(current.advisor,next.advisor,applyAdvisorCategory);step(current.unit,next.unit,applyUnitTraits);step(current.country,next.country,applyCountryTraits);}
+    else{step(current.country,next.country,applyCountryTraits);step(current.unit,next.unit,applyUnitTraits);step(current.advisor,next.advisor,applyAdvisorCategory);}
+   }catch(error){for(const undo of rollback.reverse())undo();throw error;}current=next;
+  };
+  if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+ }
  let checkpointCharacterRaw:string|undefined;
  async function loadCheckpointCharacters(raw:string,plan:CharacterRestorePlan){
   checkpointCharacterRaw=undefined;
@@ -2231,6 +2262,7 @@ function mount(b:Bundle,local:boolean){
  }
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
+  const traits=traitCheckpoint(raw);if(traits){restoreTraits(raw,traits);return;}
   const characters=characterCheckpoint(raw,new Set(politicalTags));if(characters){restoreCharacters(raw,characters);return;}
   const ideologies=ideologyCheckpoint(raw);if(ideologies){restoreIdeologies(ideologies);return;}
   const newCountries=checkpointNewCountries(raw);if(newCountries){restoreNewCountries(newCountries);return;}
@@ -2281,7 +2313,7 @@ function mount(b:Bundle,local:boolean){
   };
   if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
  }
- const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');const characterPlan=characterCheckpoint(raw,new Set(politicalTags));if(characterPlan){await loadCheckpointCharacters(raw,characterPlan);return raw;}const ideologyPlan=ideologyCheckpoint(raw);if(ideologyPlan){await loadCheckpointIdeologies(ideologyPlan);return raw;}if(checkpointNewCountries(raw)||checkpointCountryPlan(raw))return raw;const identity=checkpointProvincePlan(raw);if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return raw;}const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{if(!characterCheckpoint(raw,new Set(politicalTags))&&!ideologyCheckpoint(raw)&&!checkpointNewCountries(raw)&&!checkpointCountryPlan(raw)&&!checkpointProvincePlan(raw))checkpointMapPlan(raw);},restore:restoreCheckpoint});
+ const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');const traitPlan=traitCheckpoint(raw);if(traitPlan){await loadCheckpointTraits(raw,traitPlan);return raw;}const characterPlan=characterCheckpoint(raw,new Set(politicalTags));if(characterPlan){await loadCheckpointCharacters(raw,characterPlan);return raw;}const ideologyPlan=ideologyCheckpoint(raw);if(ideologyPlan){await loadCheckpointIdeologies(ideologyPlan);return raw;}if(checkpointNewCountries(raw)||checkpointCountryPlan(raw))return raw;const identity=checkpointProvincePlan(raw);if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return raw;}const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{if(!traitCheckpoint(raw)&&!characterCheckpoint(raw,new Set(politicalTags))&&!ideologyCheckpoint(raw)&&!checkpointNewCountries(raw)&&!checkpointCountryPlan(raw)&&!checkpointProvincePlan(raw))checkpointMapPlan(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
