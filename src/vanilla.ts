@@ -93,6 +93,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import {mountCheckpointBrowser} from './checkpoint-browser';
 import {planMapRestore,planEnvironmentRestore,planRasterRestore} from './checkpoint-restore';
 import {planTopologyCheckpoint} from './checkpoint-topology';
+import {provinceIdentityCheckpoint,provinceIdentityMembership} from './checkpoint-province';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
 // Single-bundle vanilla atlas with non-destructive state drafts. The legacy SVG viewer is retained.
@@ -2087,11 +2088,40 @@ function mount(b:Bundle,local:boolean){
   finally{projectSaving=false;projectSave.disabled=false;}
  });
  function canRestoreCheckpoint(){return canEdit&&inventory!==null&&!projectSaving&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!edits.canUndo&&!edits.canRedo;}
+ function checkpointProvincePlan(raw:string){
+  const identity=provinceIdentityCheckpoint(raw);if(!identity)return undefined;
+  const p=identity.plan,source=byId.get(p.source),beforeState=originalStates.get(p.state),beforeRegion=originalRegions.get(p.region);
+  if(!source||source.kind!=='land'||source.state!==p.state||source.region!==p.region||!beforeState||!beforeRegion)throw Error('Province identity baseline unavailable');
+  const membership=provinceIdentityMembership(raw,identity,beforeState,beforeRegion);
+  if(identity.kind==='split'){if(byId.has(identity.plan.id)||b.provinces.some(q=>q.rgb.toLowerCase()===identity.plan.rgb.toLowerCase())||identity.plan.terrain!==source.terrain||identity.plan.continent!==source.continent)throw Error('Stale new province definition');}
+  else{const target=byId.get(identity.plan.target);if(!target||target.kind!=='land'||target.state!==p.state||target.region!==p.region||source.area!==identity.plan.pixels||b.provinces.some(q=>q.id>source.id))throw Error('Stale merge baseline');}
+  return {identity,source,beforeState,beforeRegion,membership};
+ }
  function checkpointMapPlan(raw:string){return planTopologyCheckpoint(raw,{states:originalStates,regions:originalRegions,province:id=>byId.get(id),stateNames:stateNameCatalogs,regionNames:regionNameCatalogs,categories:categoryDefinitions(),tags:effectiveCountryTags(),capitalReady:capitalLoaded,capitalStates:new Set(capitals.flatMap(c=>c.state===null?[]:[c.state]))})??planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,vpNameCatalogs,transportOriginals:originalTransport,placementOriginals:originalPlacement,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
  type RestoredMap={raster:{id:number;value:RasterDraft}[];environment:{id:number;value:EnvironmentDraft}[];transport:{id:number;value:string}[];placement:{id:number;value:string}[];states:{id:number;value:Entity|undefined}[];regions:{id:number;value:Entity|undefined}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
+  const identityPlan=checkpointProvincePlan(raw);
+  if(identityPlan){
+   if(!rasterGrid)throw Error('Exact raster baseline unavailable');
+   const {identity,source,beforeState,beforeRegion,membership}=identityPlan;
+   const afterState:Entity={...beforeState,...membership.state,...directFields(membership.state.raw,beforeState.id)},afterRegion:Entity={...beforeRegion,...membership.region};
+   if(identity.kind==='split'){
+    const plan=identity.plan,draft=splitDraft(rasterGrid,plan,source.area,rasterLand),geometry=rebuildRasterGeometry(rasterGrid,draft,originalGeometry,originalInterfaces,new Set([plan.id])),shape=geometry.geometry.get(plan.id);
+    if(!shape)throw Error('Missing restored province geometry');
+    const province:Province={...source,id:plan.id,rgb:plan.rgb,terrain:plan.terrain,continent:plan.continent,coastal:'false',area:shape.area,path:shape.path};
+    const next:NewProvinceSession={plan,province,source,beforeState,afterState,beforeRegion,afterRegion,draft,geometry};
+    if(edits.commit<NewProvinceSession|undefined>([{id:plan.id,before:undefined,after:next}],applyNewProvince))selected=plan.id;
+   }else{
+    const plan=identity.plan,target=byId.get(plan.target),definition=currentDefinitions.get(source.id);
+    if(!target||!definition)throw Error('Merge definition unavailable');
+    const draft=mergeDraft(rasterGrid,plan,rasterLand),geometry=rebuildRasterGeometry(rasterGrid,draft,originalGeometry,originalInterfaces,new Set(),new Set([source.id]));
+    const next:MergeSession={plan,source,target,beforeState,afterState,beforeRegion,afterRegion,draft,geometry,index:b.provinces.indexOf(source),definition};
+    if(edits.commit<MergeSession|undefined>([{id:source.id,before:undefined,after:next}],applyMergedProvince))selected=target.id;
+   }
+   try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}return;
+  }
   const plan=checkpointMapPlan(raw),environment=planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts),raster=planRasterRestore(plan.pixels,rasterGrid,rasterDraft,rasterLand,rasterAreas);
   const before:RestoredMap={raster:raster.map(e=>({id:e.id,value:e.before})),environment:environment.map(e=>({id:e.id,value:e.before})),transport:plan.transport.map(e=>({id:e.id,value:e.before})),placement:plan.placement.map(e=>({id:e.id,value:e.before})),states:plan.states.map(e=>({id:e.id,value:e.before})),regions:plan.regions.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
   const after:RestoredMap={raster:raster.map(e=>({id:e.id,value:e.after})),environment:environment.map(e=>({id:e.id,value:e.after})),transport:plan.transport.map(e=>({id:e.id,value:e.after})),placement:plan.placement.map(e=>({id:e.id,value:e.after})),states:plan.states.map(e=>({id:e.id,value:e.after})),regions:plan.regions.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
@@ -2118,7 +2148,7 @@ function mount(b:Bundle,local:boolean){
   };
   if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
  }
- const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{checkpointMapPlan(raw);},restore:restoreCheckpoint});
+ const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),readForRestore:async id=>{const raw=await invoke<string>('read_project_checkpoint_for_restore',{id});if(!canRestoreCheckpoint())throw Error('Session no longer clean');const identity=checkpointProvincePlan(raw);if(identity){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');rasterGrid=grid;return raw;}const plan=checkpointMapPlan(raw);if(plan.pixels.length){const grid=exactGrid(await environmentBytes('provinces'),b.width,b.height,b.provinces);if(!canRestoreCheckpoint())throw Error('Session no longer clean');planRasterRestore(plan.pixels,grid,rasterDraft,rasterLand,rasterAreas);rasterGrid=grid;}for(const record of plan.environment){const base=decodeEnvironment(await environmentBytes(record.layer),record.layer,b.width,b.height);if(!canRestoreCheckpoint())throw Error('Session no longer clean');environmentBases.set(record.layer,base);}planEnvironmentRestore(plan.environment,environmentBases,environmentDrafts);return raw;},canRestore:canRestoreCheckpoint,checkRestore:raw=>{if(!checkpointProvincePlan(raw))checkpointMapPlan(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();

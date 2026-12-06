@@ -91,7 +91,24 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let placement:Vec<crate::placement_edit::PlacementChange>=serde_json::from_value(v["placementChanges"].clone()).map_err(err)?;
  let environment:Vec<crate::environment::EnvironmentChange>=serde_json::from_value(v["environmentChanges"].clone()).map_err(err)?;
  let pixels:Vec<crate::province_raster::PixelChange>=serde_json::from_value(v["pixelChanges"].clone()).map_err(err)?;
- if !v["newProvince"].is_null()||!v["mergedProvince"].is_null(){return Err("Province identity restoration not supported".into());}
+ if !v["newProvince"].is_null()||!v["mergedProvince"].is_null(){
+  if !v["newProvince"].is_null()&&!v["mergedProvince"].is_null(){return Err("Multiple province identity changes unsupported".into());}
+  let fields=v.as_object().ok_or("Invalid province identity checkpoint")?;
+  for (key,value) in fields{if !matches!(key.as_str(),"newProvince"|"mergedProvince"|"changes"|"regionChanges")&&!(value.is_null()||value.as_array().is_some_and(|a|a.is_empty())){return Err("Restore province identity separately from other changes".into());}}
+  if !v["changes"].as_array().is_some_and(|a|a.len()==1)||!v["regionChanges"].as_array().is_some_and(|a|a.len()==1){return Err("Expected exactly one state and region change".into());}
+  if !v["newProvince"].is_null(){
+   let plan:crate::province_create::SplitPlan=serde_json::from_value(v["newProvince"].clone()).map_err(err)?;
+   let prepared=crate::province_create::prepare(source,plan.source,plan.state,plan.region,&plan.rect)?;
+   if serde_json::to_value(&prepared.plan).map_err(err)?!=v["newProvince"]{return Err("Stale split plan".into());}
+   if v["changes"][0]["source"].as_str()!=Some(prepared.state_file.0.as_str())||v["changes"][0]["modified"].as_str()!=Some(prepared.state_file.1.as_str())||v["regionChanges"][0]["source"].as_str()!=Some(prepared.region_file.0.as_str())||v["regionChanges"][0]["modified"].as_str()!=Some(prepared.region_file.1.as_str()){return Err("Split membership differs from native plan".into());}
+  }else{
+   let plan:crate::province_create::MergePlan=serde_json::from_value(v["mergedProvince"].clone()).map_err(err)?;
+   let prepared=crate::province_create::prepare_merge(source,plan.source,plan.target,plan.state,plan.region)?;
+   if serde_json::to_value(&prepared.plan).map_err(err)?!=v["mergedProvince"]{return Err("Stale merge plan".into());}
+   if v["regionChanges"][0]["source"].as_str()!=Some(prepared.region_file.0.as_str())||v["regionChanges"][0]["modified"].as_str()!=Some(prepared.region_file.1.as_str()){return Err("Merge region differs from native plan".into());}
+  }
+  return Ok(());
+ }
  if !pixels.is_empty()&&(!transport.is_empty()||!placement.is_empty()){return Err("Raster restore cannot coexist with transport or placement".into());}
  crate::province_raster::export_bytes(source,&pixels)?;
  crate::transport_edit::prepare(source,&transport)?;
