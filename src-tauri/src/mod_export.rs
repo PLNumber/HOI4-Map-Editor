@@ -2275,6 +2275,15 @@ pub async fn export_new_country(request:NewCountryRequest)->Result<String,String
   })();if result.is_err(){let _=fs::remove_dir_all(&package);}result
  }).await.map_err(|e|format!("Country export task failed: {e}"))?
 }
+fn validate_output_paths(paths:&[String])->Result<(),String>{
+ let mut files=HashSet::new();let mut dirs=HashSet::new();
+ for path in paths{
+  let key=path.to_ascii_lowercase();
+  if key.split('/').any(|p|p.is_empty()||p=="."||p==".."||p.contains(['\\',':','\0']))||dirs.contains(&key)||!files.insert(key.clone()){return Err(format!("Conflicting or unsafe output path: {path}"));}
+  for (i,_) in key.match_indices('/'){let parent=&key[..i];if files.contains(parent){return Err(format!("Output path conflicts with file: {path}"));}dirs.insert(parent.to_owned());}
+ }
+ Ok(())
+}
 fn export(data:&Path,source:&Path,validate_only:bool,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>)->Result<String,String>{
  if (changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&advisor_category.is_none()&&original_character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
@@ -2386,6 +2395,18 @@ fn export(data:&Path,source:&Path,validate_only:bool,changes:Vec<StateChange>,de
  let replace_regions=region_files(&source,&region_changes,&mut regions,&mut localisation,&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
  add_country_names(&source,&country_names,&mut localisation)?;
  add_ideology_loc(&source,ideology_loc_edits.as_deref().unwrap_or(&[]),&mut localisation)?;
+ // Check the actual file namespace before dry-run success or package creation.
+ let mut output_paths=Vec::<String>::new();
+ if replace_all{
+  let mut state_names:BTreeMap<String,String>=originals.keys().map(|n|(n.to_ascii_lowercase(),n.clone())).collect();
+  for c in &changes{let n=filename(&c.source)?;if c.deleted{state_names.remove(&n.to_ascii_lowercase());}else if c.original!=c.modified{state_names.insert(n.to_ascii_lowercase(),n.to_owned());}}
+  output_paths.extend(state_names.values().map(|n|format!("history/states/{n}")));
+ }else{for c in &changes{if c.original!=c.modified{output_paths.push(format!("history/states/{}",filename(&c.source)?));}}}
+ if definitions.is_some(){output_paths.push("map/definition.csv".into());}
+ if raster.is_some(){output_paths.push("map/provinces.bmp".into());}
+ output_paths.extend(ideology_files.keys().chain(character_files.keys()).chain(new_country_files.keys()).chain(flags.keys()).chain(environment.keys()).cloned());
+ output_paths.extend(countries.keys().chain(placements.keys()).chain(transport.keys()).chain(regions.keys()).cloned());
+ validate_output_paths(&output_paths)?;
  // No output directory is created in checkpoint validation mode.
  if validate_only{return Ok(String::new());}
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
@@ -2508,6 +2529,13 @@ mod tests{
   assert!(country_color_file(&source,&make("stale",&expected)).is_err());
   assert!(country_color_file(&source,&make(raw,&expected.replace("4 5 6","7 8 9"))).is_err());
   assert_eq!(fs::read_to_string(path).unwrap(),raw);fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn export_output_paths_reject_windows_collisions(){
+  assert!(validate_output_paths(&["gfx/Flags/AAA.tga".into(),"gfx/flags/aaa.TGA".into()]).is_err());
+  assert!(validate_output_paths(&["map/file".into(),"map/file/child.txt".into()]).is_err());
+  assert!(validate_output_paths(&["map/file/child.txt".into(),"map/file".into()]).is_err());
+  assert!(validate_output_paths(&["map/../outside".into()]).is_err());
+  assert!(validate_output_paths(&["map/definition.csv".into(),"map/provinces.bmp".into()]).is_ok());
  }
  #[test]fn country_loc_plain_values_and_duplicates(){
   let raw="\u{feff}l_english:\r\n AAA: \"Example\" # keep\r\n AAA_DEF:0 \"the Example\"\r\n";
