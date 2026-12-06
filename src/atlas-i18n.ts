@@ -421,6 +421,8 @@ const K:Record<string,string>={
  "Other direct fields":"기타 직접 속성",
  "Direct recruitment references":"직접 모집 참조",
  "Source diagnostics":"원본 진단",
+ "Source identity is read only":"원본 ID 읽기 전용",
+ "Read only":"읽기 전용",
  "Editing help":"편집 도움말",
  "Original character editing blocked: incomplete character definitions":"인물 편집 제한: 정의 확인 불완전",
  "Character creation blocked: incomplete identity scan":"인물 생성 제한: ID 확인 불완전",

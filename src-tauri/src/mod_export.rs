@@ -1199,7 +1199,7 @@ fn prepare_original_character_edits(source:&Path,drafts:&[OriginalCharacterDraft
  let originals=flat_country_texts(source,"common/characters")?;
  if originals.len()>4000||originals.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Character source scan limit exceeded".into());}
  let mut counts=BTreeMap::new();
- for raw in originals.values(){if let Some((a,b))=direct_plain_block(raw,"characters")?{for id in direct_child_blocks(&raw[a..b])?{*counts.entry(id.to_ascii_lowercase()).or_insert(0usize)+=1;}}}
+ for raw in originals.values(){if let Some((a,b))=direct_plain_block(raw,"characters")?{for (id,_) in reference_children_matching(&raw[a..b],character_source_symbol)?{*counts.entry(id.to_lowercase()).or_insert(0usize)+=1;}}}
  let mut paths=HashSet::new();let mut total=0usize;let mut portrait_total=0usize;let mut keys=HashSet::new();let mut loc=String::from("\u{feff}l_english:\n");let mut pending=BTreeMap::new();
  for d in drafts{
   let name=d.path.strip_prefix("common/characters/").ok_or("Invalid original character path")?;
@@ -1641,11 +1641,17 @@ struct CountryReferenceChange{kind:String,key:String,enabled:bool}
 #[derive(Deserialize)]
 pub struct CountryReferenceDraft{tag:String,path:String,original:String,modified:String,changes:Vec<CountryReferenceChange>}
 pub(crate) fn reference_id(s:&str)->bool{!s.is_empty()&&s.len()<=128&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b'-'))}
-pub(crate) fn reference_children(raw:&str)->Result<Vec<(&str,&str)>,String>{
+// Preserve opaque non-ASCII source identities in collision/recruitment scans.
+// The authoring target remains the narrower ASCII reference policy.
+fn character_source_symbol(s:&str)->bool{
+ !s.is_empty()&&s.chars().count()<=128&&s.chars().next().is_some_and(|c|c=='_'||c.is_alphanumeric())&&s.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'.'|':'|'-')||(!c.is_ascii()&&!c.is_whitespace()&&!c.is_control()))
+}
+pub(crate) fn reference_children(raw:&str)->Result<Vec<(&str,&str)>,String>{reference_children_matching(raw,reference_id)}
+fn reference_children_matching(raw:&str,valid:fn(&str)->bool)->Result<Vec<(&str,&str)>,String>{
  let ts=crate::province_create::spans(raw)?;let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
  let mut out=Vec::new();let mut depth=0usize;let mut open=None;
  for(i,&(a,b))in ts.iter().enumerate(){match &raw[a..b]{
-  "{"=>{if depth==0&&i>=2&&tok(i-1)==Some("=")&&tok(i-2).is_some_and(reference_id){open=Some((tok(i-2).unwrap(),b));}depth+=1;},
+  "{"=>{if depth==0&&i>=2&&tok(i-1)==Some("=")&&tok(i-2).is_some_and(valid){open=Some((tok(i-2).unwrap(),b));}depth+=1;},
   "}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced definition")?;if depth==0{if let Some((key,start))=open.take(){out.push((key,&raw[start..a]));}}},_=>{}
  }}
  if depth!=0{return Err("Unbalanced definition".into());}Ok(out)
@@ -1672,7 +1678,7 @@ fn direct_recruits(raw:&str)->Result<BTreeMap<String,(usize,usize)>,String>{
   "{"=>depth+=1,"}"=>depth=depth.checked_sub(1).ok_or("Unbalanced country script")?,
   "recruit_character" if depth==0&&i.checked_sub(1).and_then(token)!=Some("=")=>{
    let key=token(i+2).ok_or("Missing character reference")?;
-   if token(i+1)!=Some("=")||!reference_id(key)||token(i+3)==Some("{")||!folded.insert(key.to_ascii_lowercase())||found.insert(key.to_owned(),(a,ts[i+2].1)).is_some(){return Err("Unsupported or duplicate direct recruitment".into());}
+   if token(i+1)!=Some("=")||!character_source_symbol(key)||token(i+3)==Some("{")||!folded.insert(key.to_lowercase())||found.insert(key.to_owned(),(a,ts[i+2].1)).is_some(){return Err("Unsupported or duplicate direct recruitment".into());}
   },_=>{}
  }}
  if depth!=0{return Err("Unbalanced country script".into());}Ok(found)
@@ -1682,14 +1688,14 @@ fn initial_reference_catalog(source:&Path,kind:&str)->Result<HashSet<String>,Str
  let (folder,root)=match kind{"set_technology"=>("common/technologies","technologies"),"add_ideas"=>("common/ideas","ideas"),"recruit_character"=>("common/characters","characters"),_=>return Err("Invalid reference kind".into())};
  let files=flat_country_texts(source,folder)?;let mut counts:BTreeMap<String,usize>=BTreeMap::new();
  for raw in files.values(){let Some((a,b))=direct_plain_block(raw,root)? else{continue;};
-  for(key,body)in reference_children(&raw[a..b])?{
+  for(key,body)in reference_children_matching(&raw[a..b],if kind=="recruit_character"{character_source_symbol}else{reference_id})?{
    if kind=="set_technology"||kind=="recruit_character"{*counts.entry(key.to_owned()).or_default()+=1;}
    else{for(key,_)in reference_children(body)?{*counts.entry(key.to_owned()).or_default()+=1;}}
   }
  }
  if kind=="recruit_character"{
-  let mut folded:BTreeMap<String,usize>=BTreeMap::new();for(key,count)in &counts{*folded.entry(key.to_ascii_lowercase()).or_default()+=*count;}
-  return Ok(counts.into_keys().filter(|key|folded.get(&key.to_ascii_lowercase())==Some(&1)).collect());
+  let mut folded:BTreeMap<String,usize>=BTreeMap::new();for(key,count)in &counts{*folded.entry(key.to_lowercase()).or_default()+=*count;}
+  return Ok(counts.into_keys().filter(|key|folded.get(&key.to_lowercase())==Some(&1)).collect());
  }
  Ok(counts.into_iter().filter(|(_,count)|*count==1).map(|(key,_)|key).collect())
 }
@@ -1710,7 +1716,7 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
  if changes.is_empty()||changes.len()>2000{return Err("Invalid reference change count".into());}
  for c in changes{
   let is_oob=oob_field(&c.kind);
-  if (!is_oob&&!matches!(c.kind.as_str(),"set_technology"|"add_ideas"|"recruit_character"))||!reference_id(&c.key)||!seen.insert((c.kind.clone(),if is_oob{String::new()}else{c.key.clone()})){return Err("Invalid or duplicate reference edit".into());}
+  if (!is_oob&&!matches!(c.kind.as_str(),"set_technology"|"add_ideas"|"recruit_character"))||!reference_id(&c.key)||c.kind=="recruit_character"&&!character_source_symbol(&c.key)||!seen.insert((c.kind.clone(),if is_oob{String::new()}else{c.key.clone()})){return Err("Invalid or duplicate reference edit".into());}
   if is_oob{
    let(a,b)=country_scalar_span(&next,&c.kind)?.ok_or("Existing unique direct OOB required")?;
    let v=&next[a..b];let quoted=v.starts_with('"');let old=if quoted{v.strip_prefix('"').and_then(|s|s.strip_suffix('"')).ok_or("Unsupported OOB reference")?}else{v};
@@ -1720,7 +1726,7 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
   if c.kind=="recruit_character"{
    let nodes=direct_recruits(&next)?;
    if c.enabled{
-    if nodes.keys().any(|key|key.eq_ignore_ascii_case(&c.key)){return Err("Character already recruited".into());}
+    if nodes.keys().any(|key|key.to_lowercase()==c.key.to_lowercase()){return Err("Character already recruited".into());}
     let nl=if next.contains("\r\n"){"\r\n"}else{"\n"};let at=recruitment_insert_at(&next)?;next.insert_str(at,&format!("{nl}recruit_character = {}{nl}",c.key));
    }else{
     let &(a,b)=nodes.get(&c.key).ok_or("Missing direct recruitment")?;if next[a..b].contains('#'){return Err("Recruit has embedded comment".into());}next.replace_range(a..b,"");
@@ -2503,6 +2509,17 @@ mod tests{
   assert_eq!(patch_country_references(raw,&changes).unwrap(),expected);
   assert!(patch_country_references("set_politics=no",&changes).is_err());
   assert!(patch_country_references("set_politics={} set_politics={}",&changes).is_err());
+ }
+ #[test]fn unicode_recruitment_source_is_preserved_and_collisions_rejected(){
+  let raw="\u{feff}recruit_character = SYN_élise # keep\r\nset_politics = {}\r\n";
+  let edits=vec![CountryReferenceChange{kind:"recruit_character".into(),key:"SYN_new".into(),enabled:true}];
+  let expected=raw.replace("set_politics","\r\nrecruit_character = SYN_new\r\nset_politics");
+  assert_eq!(patch_country_references(raw,&edits).unwrap(),expected);
+  assert!(direct_recruits(raw).unwrap().contains_key("SYN_élise"));
+  assert!(direct_recruits("recruit_character = SYN_élise recruit_character = SYN_ÉLISE").is_err());
+  assert!(patch_country_references(raw,&[CountryReferenceChange{kind:"recruit_character".into(),key:"SYN_élise".into(),enabled:false}]).is_err());
+  assert!(patch_country_references("recruit_character = SYN_K",&[CountryReferenceChange{kind:"recruit_character".into(),key:"SYN_K".into(),enabled:true}]).is_err());
+  let root="SYN_élise = {} SYN_old = {}";assert_eq!(reference_children_matching(root,character_source_symbol).unwrap().len(),2);
  }
  #[test]fn initial_reference_spans_preserve_other_history(){
   let raw="\u{feff}capital=1\r\nset_technology={ old=1 # keep\r\n unknown=1 }\r\nadd_ideas={ law spirit }\r\nif={limit={always=yes} set_technology={ conditional=1 }}\r\n";
