@@ -1,3 +1,4 @@
+import {ENV_LAYERS,MAX_ENV_PIXELS,validateEnvironmentDraft,type EnvironmentLayer,type EnvironmentBase,type EnvironmentDraft,type EnvironmentChange} from './environment-edit.ts';
 import {TRANSPORT_PATHS,type TransportPath} from './transport-edit.ts';
 import {PLACEMENT_PATHS,type PlacementPath} from './placement-edit.ts';
 import {weatherSlots,patchWeather} from './region-weather-edit.ts';
@@ -94,16 +95,41 @@ function properties(v:unknown):ProvinceProperties{const o=object(v);exact(o,['te
 export function mapRestorePayload(raw:string){
  checkpointSummary(raw);
  const value=object(JSON.parse(raw));
- for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&key!=='transportChanges'&&key!=='placementChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
- const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[],transport=value.transportChanges as unknown[],placement=value.placementChanges as unknown[];
- if(states.length>5000||definitions.length>50000||regions.length>5000||transport.length>TRANSPORT_PATHS.length||placement.length>PLACEMENT_PATHS.length||!states.length&&!definitions.length&&!regions.length&&!transport.length&&!placement.length)throw Error('No supported changes or too many records');
- return {states,definitions,regions,transport,placement};
+ for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&key!=='transportChanges'&&key!=='placementChanges'&&key!=='environmentChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
+ const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[],transport=value.transportChanges as unknown[],placement=value.placementChanges as unknown[],environment=value.environmentChanges as unknown[];
+ if(states.length>5000||definitions.length>50000||regions.length>5000||transport.length>TRANSPORT_PATHS.length||placement.length>PLACEMENT_PATHS.length||environment.length>ENV_LAYERS.length||!states.length&&!definitions.length&&!regions.length&&!transport.length&&!placement.length&&!environment.length)throw Error('No supported changes or too many records');
+ return {states,definitions,regions,transport,placement,environment};
 }
 // Structural preflight only. Native preparation must succeed on the same immutable checkpoint before publication.
 export function planFileRestore<P extends string>(records:readonly unknown[],paths:readonly P[],originals:ReadonlyMap<P,string>,allowUnloaded=false):EditReplacement<string>[] {
  const seen=new Set<number>();return records.map(item=>{const row=object(item);exact(row,['path','original','modified']);const id=paths.indexOf(row.path as P)+1;if(id<=0||seen.has(id)||typeof row.original!=='string'||typeof row.modified!=='string'||row.original===row.modified||row.modified.length>16*1024*1024||row.original.length>16*1024*1024||row.modified.includes('\0'))throw Error('Invalid map file checkpoint');const old=originals.get(paths[id-1]);if(old===undefined?!allowUnloaded:old!==row.original)throw Error('Stale or unavailable map file baseline: '+paths[id-1]);seen.add(id);return {id,before:row.original,after:row.modified};});
 }
-export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:ProvinceLookup;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;vpNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean;transportOriginals?:ReadonlyMap<TransportPath,string>;placementOriginals?:ReadonlyMap<PlacementPath,string>}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[];transport:EditReplacement<string>[];placement:EditReplacement<string>[]}{
+// Validate the checkpoint schema before loading any bitmap. Native validation is still required.
+export function environmentRestoreRecords(records:readonly unknown[]):EnvironmentChange[]{
+ const layers=new Set<EnvironmentLayer>();
+ return records.map(item=>{
+  const row=object(item);exact(row,['layer','pixels']);const layer=row.layer as EnvironmentLayer;
+  if(!ENV_LAYERS.includes(layer)||layers.has(layer)||!Array.isArray(row.pixels)||!row.pixels.length||row.pixels.length>MAX_ENV_PIXELS)throw Error('Invalid environment checkpoint layer');
+  layers.add(layer);const seen=new Set<number>();
+  const pixels=row.pixels.map(item=>{const p=object(item);exact(p,['index','original','modified']);
+   const index=p.index,original=p.original,modified=p.modified;
+   if(typeof index!=='number'||!Number.isSafeInteger(index)||index<0||seen.has(index)||typeof original!=='number'||!Number.isInteger(original)||original<0||original>255||typeof modified!=='number'||!Number.isInteger(modified)||modified<0||modified>255||original===modified)throw Error('Invalid environment checkpoint pixel');
+   seen.add(index);return {index,original,modified};
+  });
+  return {layer,pixels};
+ });
+}
+export function planEnvironmentRestore(records:readonly EnvironmentChange[],bases:ReadonlyMap<EnvironmentLayer,EnvironmentBase>,drafts:ReadonlyMap<EnvironmentLayer,EnvironmentDraft>):EditReplacement<EnvironmentDraft>[]{
+ return records.map(record=>{
+  const base=bases.get(record.layer),before=drafts.get(record.layer);
+  if(!base||!before||before.size)throw Error('Environment source unavailable or session dirty');
+  const after=new Map<number,number>();
+  for(const p of record.pixels){if(base.map.pixels[p.index]!==p.original||after.has(p.index))throw Error('Stale or duplicate environment pixel');after.set(p.index,p.modified);}
+  validateEnvironmentDraft(base,record.layer,after);
+  return {id:ENV_LAYERS.indexOf(record.layer)+1,before,after};
+ });
+}
+export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:ProvinceLookup;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;vpNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean;transportOriginals?:ReadonlyMap<TransportPath,string>;placementOriginals?:ReadonlyMap<PlacementPath,string>}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[];transport:EditReplacement<string>[];placement:EditReplacement<string>[];environment:EnvironmentChange[]}{
  const payload=mapRestorePayload(raw),states:EditReplacement<T>[]=[],definitions:EditReplacement<ProvinceProperties>[]=[],stateIds=new Set<number>(),provinceIds=new Set<number>(),regions:EditReplacement<U>[]=[],regionIds=new Set<number>();
  for(const item of payload.states){
   const row=object(item);exact(row,['source','original','modified','new_file','deleted','state_id','names']);
@@ -183,5 +209,5 @@ export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>
  }
  const transport=planFileRestore(payload.transport,TRANSPORT_PATHS,options.transportOriginals??new Map());
  const placement=planFileRestore(payload.placement,PLACEMENT_PATHS,options.placementOriginals??new Map(),true);
- return {states,definitions,regions,transport,placement};
+ return {states,definitions,regions,transport,placement,environment:environmentRestoreRecords(payload.environment)};
 }

@@ -77,3 +77,18 @@ test('restore existing weather slots without accepting unsupported region text',
  data.regionChanges[0].modified=modified.replace('temperature = { -2 12 }','temperature = { -2 300 }');
  assert.throws(()=>planMapRestore(JSON.stringify(data),o));
 });
+
+test('environment restoration validates exact pixels, palette and protected river indices',async()=>{
+ const {environmentRestoreRecords,planEnvironmentRestore}=await import('../src/checkpoint-restore.ts');
+ const base={map:{width:3,height:1,pixels:Uint8Array.from([0,254,255]),palette:[]},allowed:new Set([0,1,255])};
+ const before=new Map(),bases=new Map([['rivers',base]]),drafts=new Map([['rivers',before]]);
+ const row={layer:'rivers',pixels:[{index:0,original:0,modified:1}]};
+ const records=environmentRestoreRecords([row]);const plan=planEnvironmentRestore(records,bases,drafts);
+ assert.equal(plan[0].id,3);assert.equal(plan[0].before,before);assert.deepEqual([...plan[0].after],[[0,1]]);assert.equal(before.size,0);
+ assert.throws(()=>environmentRestoreRecords([row,row]));
+ assert.throws(()=>environmentRestoreRecords([{...row,pixels:[row.pixels[0],row.pixels[0]]}]));
+ assert.throws(()=>planEnvironmentRestore(environmentRestoreRecords([{...row,pixels:[{index:1,original:254,modified:1}]}]),bases,drafts));
+ assert.throws(()=>planEnvironmentRestore(environmentRestoreRecords([{...row,pixels:[{index:0,original:1,modified:255}]}]),bases,drafts));
+ assert.throws(()=>planEnvironmentRestore(environmentRestoreRecords([{...row,pixels:[{index:0,original:0,modified:2}]}]),bases,drafts));
+ const data=payload();data.environmentChanges=[row];assert.deepEqual(planMapRestore(JSON.stringify(data),options).environment,[row]);
+});
