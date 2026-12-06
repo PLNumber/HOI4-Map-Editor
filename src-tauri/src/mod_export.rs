@@ -1614,7 +1614,7 @@ fn patch_country_politics(raw:&str,changes:&[CountryPoliticsChange],ideologies:&
  }
  Ok(next)
 }
-fn merge_country_politics(source:&Path,drafts:&[CountryPoliticsDraft],ideology_drafts:&[IdeologyDraft],countries:&mut BTreeMap<String,String>)->Result<(),String>{
+pub(crate) fn merge_country_politics(source:&Path,drafts:&[CountryPoliticsDraft],ideology_drafts:&[IdeologyDraft],countries:&mut BTreeMap<String,String>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}
  if drafts.len()>1000{return Err("Too many politics drafts".into());}
  let histories=flat_country_texts(source,"history/countries")?;
@@ -1754,7 +1754,7 @@ fn patch_country_references(raw:&str,changes:&[CountryReferenceChange])->Result<
  }
  Ok(next)
 }
-fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countries:&mut BTreeMap<String,String>,characters:&[CharacterDraft],generated:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
+pub(crate) fn merge_country_references(source:&Path,drafts:&[CountryReferenceDraft],countries:&mut BTreeMap<String,String>,characters:&[CharacterDraft],generated:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if drafts.is_empty(){return Ok(());}
  if drafts.len()>1000{return Err("Too many reference drafts".into());}
  let histories=flat_country_texts(source,"history/countries")?;let tags=flat_country_texts(source,"common/country_tags")?;

@@ -2108,8 +2108,8 @@ function mount(b:Bundle,local:boolean){
   return plan;
  }
  function restoreCountryCheckpoint(plan:CountryRestorePlan){
-  const before={capitals:plan.capitals.map(d=>({id:capitals.findIndex(c=>c.tag===d.tag&&c.source===d.path)+1,value:countryDrafts.get(d.path)})),color:countryColorDraft,names:countryNameEdits,cultures:countryCultureDrafts,flags:countryFlagDrafts};
-  const after={capitals:plan.capitals.map((d,i)=>({id:before.capitals[i].id,value:d as CountryCapitalChange|undefined})),color:plan.color,names:plan.names,cultures:plan.cultures,flags:plan.flags};
+  const before={capitals:plan.capitals.map(d=>({id:capitals.findIndex(c=>c.tag===d.tag&&c.source===d.path)+1,value:countryDrafts.get(d.path)})),color:countryColorDraft,names:countryNameEdits,cultures:countryCultureDrafts,flags:countryFlagDrafts,politics:countryPoliticsDrafts,references:countryReferenceDrafts};
+  const after={capitals:plan.capitals.map((d,i)=>({id:before.capitals[i].id,value:d as CountryCapitalChange|undefined})),color:plan.color,names:plan.names,cultures:plan.cultures,flags:plan.flags,politics:plan.politics,references:plan.references};
   let current:typeof before=before;
   const apply=(batch:readonly EditReplacement<typeof before>[])=>{
    const [next]=prepareReplacements(batch,id=>id===1?current:undefined,e=>e.after);if(batch.length!==1)throw Error('Invalid country restore transaction');
@@ -2117,7 +2117,7 @@ function mount(b:Bundle,local:boolean){
    function step<T>(a:T,b:T,adapter:(entries:readonly EditReplacement<T>[])=>void){if(a===b)return;adapter([{id:1,before:a,after:b}]);undo.push(()=>adapter([{id:1,before:b,after:a}]));}
    try{
     if(next.capitals.length){const entries=next.capitals.map((d,i)=>({id:d.id,before:current.capitals[i].value,after:d.value}));applyCountryCapital(entries);undo.push(()=>applyCountryCapital(entries.map(e=>({id:e.id,before:e.after,after:e.before}))));}
-    step(current.color,next.color,applyCountryColor);step(current.names,next.names,applyCountryNames);step(current.cultures,next.cultures,applyCountryCultures);step(current.flags,next.flags,applyCountryFlags);
+    step(current.color,next.color,applyCountryColor);step(current.names,next.names,applyCountryNames);step(current.cultures,next.cultures,applyCountryCultures);step(current.flags,next.flags,applyCountryFlags);step(current.politics,next.politics,applyCountryPolitics);step(current.references,next.references,applyCountryReferences);
    }catch(error){for(const rollback of undo.reverse())rollback();throw error;}current=next;
   };
   if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}

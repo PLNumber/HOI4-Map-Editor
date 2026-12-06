@@ -87,18 +87,22 @@ pub async fn read_project_checkpoint(id:String)->Result<String,String>{
 // raster topology and baseline placement files. Never exports or writes a mod.
 fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let v:Value=serde_json::from_str(payload).map_err(err)?;
- let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags"];
+ let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences"];
  let active=|value:&Value|!value.is_null()&&!value.as_array().is_some_and(|a|a.is_empty());
  if country_keys.iter().any(|key|active(&v[*key])){
   let fields=v.as_object().ok_or("Invalid country checkpoint")?;
   if fields.iter().any(|(key,value)|!country_keys.contains(&key.as_str())&&active(value)){return Err("Restore country properties separately from other domains".into());}
-  use crate::mod_export::{CountryCapitalChange,CountryColorDraft,CountryNameEdit,CountryCultureDraft,country_capital_files,country_color_file,add_country_names,country_culture_files};
+  use crate::mod_export::{CountryCapitalChange,CountryColorDraft,CountryNameEdit,CountryCultureDraft,country_capital_files,country_color_file,add_country_names,country_culture_files,CountryPoliticsDraft,CountryReferenceDraft,merge_country_politics,merge_country_references};
   let capitals:Vec<CountryCapitalChange>=serde_json::from_value(v["countryChanges"].clone()).map_err(err)?;
   let color:Option<CountryColorDraft>=serde_json::from_value(v["countryColor"].clone()).map_err(err)?;
   let names:Vec<CountryNameEdit>=serde_json::from_value(v["countryNames"].clone()).map_err(err)?;
   let cultures:Vec<CountryCultureDraft>=serde_json::from_value(v["countryCultures"].clone()).map_err(err)?;
   let flags:Vec<crate::country_flags::FlagSet>=serde_json::from_value(v["countryFlags"].clone()).map_err(err)?;
-  country_capital_files(source,&[],&capitals)?;
+  let politics:Vec<CountryPoliticsDraft>=serde_json::from_value(v["countryPolitics"].clone()).map_err(err)?;
+  let references:Vec<CountryReferenceDraft>=serde_json::from_value(v["countryReferences"].clone()).map_err(err)?;
+  let mut histories=country_capital_files(source,&[],&capitals)?;
+  merge_country_politics(source,&politics,&[],&mut histories)?;
+  merge_country_references(source,&references,&mut histories,&[],&mut std::collections::BTreeMap::new())?;
   if let Some(draft)=color.as_ref(){country_color_file(source,draft)?;}
   add_country_names(source,&names,&mut std::collections::BTreeMap::new())?;
   country_culture_files(source,&cultures)?;

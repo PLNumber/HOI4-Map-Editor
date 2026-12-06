@@ -1,3 +1,5 @@
+import {POLITICS_FIELDS,politicsDraft,politicsValue,politicsIdeologyReferences,patchPolitics,type PoliticsDraft,type PoliticsChange} from './country-politics.ts';
+import {OOB_FIELDS,referenceDraft,patchInitialReferences,type RefDraft,type RefChange,type RefKind} from './country-initial-refs.ts';
 import {checkpointSummary} from './checkpoint-preview.ts';
 import {capitalDraft,type CountryCapitalChange} from './country-capital-draft.ts';
 import {colorDraft,type ColorDraft,type ColorEdit} from './country-color-edit.ts';
@@ -5,7 +7,7 @@ import {countryNameDraft,type CountryNameEdit} from './country-name-edit.ts';
 import {cultureDraft,CULTURE_FIELDS,type CultureDraft,type CultureChange} from './country-culture-edit.ts';
 import {flagDraft,type FlagSet} from './country-flags.ts';
 import type {CountryEntry} from './country-catalog.ts';
-const keys=['countryChanges','countryColor','countryNames','countryCultures','countryFlags'] as const;
+const keys=['countryChanges','countryColor','countryNames','countryCultures','countryFlags','countryPolitics','countryReferences'] as const;
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid country checkpoint record');return v as Record<string,unknown>;}
 function exact(v:Record<string,unknown>,keys:readonly string[]){if(Object.keys(v).length!==keys.length||keys.some(k=>!Object.prototype.hasOwnProperty.call(v,k)))throw Error('Unexpected country checkpoint fields');}
 function str(v:unknown):string{if(typeof v!=='string'||v.length>16*1024*1024)throw Error('Invalid country checkpoint text');return v;}
@@ -13,7 +15,7 @@ function array(v:unknown,max:number):unknown[]{if(!Array.isArray(v)||v.length>ma
 function tag(v:unknown,tags:ReadonlySet<string>){const s=str(v);if(!/^[A-Z0-9]{3}$/.test(s)||!tags.has(s))throw Error('Unresolved country tag');return s;}
 function entry(tag:string,path:string,field:'history'|'definition'):CountryEntry{return {tag,registration:'normal' as CountryEntry['registration'],tagPath:'',definition:field==='definition'?path:null,history:field==='history'?path:null,sharedWith:[],issues:[]};}
 function bytes(v:unknown):number[][]{const rows=array(v,3);if(rows.length!==3)throw Error('Invalid flag set');return rows.map(r=>array(r,32*1024*1024).map(n=>{if(typeof n!=='number'||!Number.isInteger(n)||n<0||n>255)throw Error('Invalid flag byte');return n;}));}
-export type CountryRestorePlan={capitals:CountryCapitalChange[];color:ColorDraft|undefined;names:CountryNameEdit[];cultures:CultureDraft[];flags:FlagSet[]};
+export type CountryRestorePlan={capitals:CountryCapitalChange[];color:ColorDraft|undefined;names:CountryNameEdit[];cultures:CultureDraft[];flags:FlagSet[];politics:PoliticsDraft[];references:RefDraft[]};
 // Structural preview only. The native restore command independently checks source files,
 // unique tags, histories, localisation, observed culture values and original flag bytes.
 export function planCountryCheckpoint(raw:string,tags:ReadonlySet<string>,states:ReadonlySet<number>):CountryRestorePlan|undefined{
@@ -56,5 +58,43 @@ export function planCountryCheckpoint(raw:string,tags:ReadonlySet<string>,states
   if(seen.has('flag:'+stem.toLowerCase()))throw Error('Duplicate flag checkpoint');seen.add('flag:'+stem.toLowerCase());
   const draft=flagDraft(t,stem,original,original,undefined,modified);if(!draft)throw Error('Unchanged flag checkpoint');flags.push(draft);
  }
- return {capitals,color,names,cultures,flags};
+ const politics:PoliticsDraft[]=[],references:RefDraft[]=[],politicsCatalogs=new Map<string,Set<string>>();
+ for(const item of array(value.countryPolitics,1000)){
+  const row=object(item);exact(row,['tag','path','original','modified','changes']);
+  const t=tag(row.tag,tags),path=str(row.path),original=str(row.original),modified=str(row.modified);
+  if(seen.has('politics:'+t))throw Error('Duplicate country politics draft');seen.add('politics:'+t);
+  const changes:PoliticsChange[]=array(row.changes,2000).map(item=>{
+   const e=object(item);const dated=Object.prototype.hasOwnProperty.call(e,'date');exact(e,dated?['field','value','date']:['field','value']);
+   const field=str(e.field) as PoliticsChange['field'];if(!POLITICS_FIELDS.includes(field))throw Error('Unknown political field');
+   return {field,value:str(e.value),...(dated?{date:str(e.date)}:{})};
+  });
+  // A temporary replay catalog is not authority: the native validator checks
+  // the real ideology catalog before any restored draft can be published.
+  const old=changes.flatMap(e=>{const v=politicsValue(original,e.field,e.date);return v===null?[]:[{...e,value:v}];});
+  const known=new Set(politicsIdeologyReferences([...changes,...old]));
+  let draft:PoliticsDraft|undefined;
+  for(const change of changes){const next=politicsDraft(t,path,original,draft?.modified??original,draft,change,known);if(!next||next.changes.length!==(draft?.changes.length??0)+1)throw Error('Duplicate or unchanged political field');draft=next;}
+  if(!draft||draft.modified!==modified)throw Error('Political script differs from replay');
+  politics.push(draft);politicsCatalogs.set(path,known);
+ }
+ const kinds:readonly RefKind[]=['set_technology','add_ideas','recruit_character',...OOB_FIELDS];
+ for(const item of array(value.countryReferences,1000)){
+  const row=object(item);exact(row,['tag','path','original','modified','changes']);
+  const t=tag(row.tag,tags),path=str(row.path),original=str(row.original),modified=str(row.modified);
+  if(seen.has('references:'+t))throw Error('Duplicate country reference draft');seen.add('references:'+t);
+  const changes:RefChange[]=array(row.changes,2000).map(item=>{const e=object(item);exact(e,['kind','key','enabled']);const kind=str(e.kind) as RefKind;if(!kinds.includes(kind)||typeof e.enabled!=='boolean')throw Error('Invalid reference change');return {kind,key:str(e.key),enabled:e.enabled};});
+  let draft:RefDraft|undefined;
+  for(const change of changes){const next=referenceDraft(t,path,original,draft?.modified??original,draft,change,new Map([[change.key,'preview']]));if(!next||next.changes.length!==(draft?.changes.length??0)+1)throw Error('Duplicate or unchanged reference');draft=next;}
+  if(!draft||draft.modified!==modified)throw Error('Reference script differs from replay');references.push(draft);
+ }
+ // Reproduce the same composition order used by export and the live history view.
+ const history=new Map<string,{original:string;modified:string}>();
+ const add=(d:{path:string;original:string;modified:string},apply:(s:string)=>string)=>{
+  const old=history.get(d.path);if(old&&old.original!==d.original)throw Error('Conflicting country history baselines');
+  history.set(d.path,{original:d.original,modified:old?apply(old.modified):d.modified});
+ };
+ for(const d of capitals)add(d,()=>d.modified);
+ for(const d of politics)add(d,s=>patchPolitics(s,d.changes,politicsCatalogs.get(d.path)!));
+ for(const d of references)add(d,s=>patchInitialReferences(s,d.changes));
+ return {capitals,color,names,cultures,flags,politics,references};
 }
