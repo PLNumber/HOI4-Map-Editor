@@ -6,7 +6,7 @@ import {validateProvinceProperties,type ProvinceProperties,type DefinitionProvin
 import type {EditReplacement} from './edit-transaction.ts';
 type StateBaseline={id:number;source:string;raw:string;name:string|null;lossy_utf8:boolean;manpower:string|null;local_supplies:string|null;nameOverrides?:NameOverrides;vpNameOverrides?:Record<string,NameOverrides>};
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid checkpoint record');return v as Record<string,unknown>;}
-function exact(v:Record<string,unknown>,keys:readonly string[]){if(Object.keys(v).length!==keys.length||keys.some(k=>!Object.hasOwn(v,k)))throw Error('Unexpected checkpoint record fields');}
+function exact(v:Record<string,unknown>,keys:readonly string[]){if(Object.keys(v).length!==keys.length||keys.some(k=>!Object.prototype.hasOwnProperty.call(v,k)))throw Error('Unexpected checkpoint record fields');}
 function idOf(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)throw Error('Invalid checkpoint ID');return v;}
 function properties(v:unknown):ProvinceProperties{const o=object(v);exact(o,['terrain','continent']);if(typeof o.terrain!=='string'||typeof o.continent!=='string')throw Error('Invalid province properties');return {terrain:o.terrain,continent:o.continent};}
 export function mapRestorePayload(raw:string){
@@ -35,7 +35,7 @@ export function planMapRestore<T extends StateBaseline>(raw:string,options:{stat
   if(row.names.length){
    if(!stateNameKey(id,before.name)||[...options.states.values()].some(s=>s.id!==id&&s.name===before.name))throw Error('Noncanonical state name: '+id);
    const draft:NameOverrides={};
-   for(const item of row.names){const n=object(item);exact(n,['language','value']);const lang=n.language as GameLanguage;if(!GAME_LANGUAGES.includes(lang)||typeof n.value!=='string'||Object.hasOwn(draft,lang))throw Error('Unsupported state name or victory point name: '+id);draft[lang]=n.value;}
+   for(const item of row.names){const n=object(item);exact(n,['language','value']);const lang=n.language as GameLanguage;if(!GAME_LANGUAGES.includes(lang)||typeof n.value!=='string'||Object.prototype.hasOwnProperty.call(draft,lang))throw Error('Unsupported state name or victory point name: '+id);draft[lang]=n.value;}
    Object.assign(nameOverrides,updateNames({},draft,options.nameCatalogs,id));
    if(Object.keys(nameOverrides).length!==row.names.length)throw Error('Unchanged or invalid state name: '+id);
   }
