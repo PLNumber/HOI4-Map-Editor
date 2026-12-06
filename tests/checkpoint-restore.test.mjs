@@ -36,3 +36,22 @@ test('region restoration permits canonical names and naval terrain, not topology
  const result=planMapRestore(JSON.stringify(data),o);assert.equal(result.regions[0].after.raw,modified);assert.equal(result.regions[0].after.nameOverrides.english,'New Sea');
  data.regionChanges[0].modified=modified.replace('provinces = { 2 }','provinces = { 3 }');assert.throws(()=>planMapRestore(JSON.stringify(data),o));
 });
+
+test('restore province facilities, victory points, VP names and dated history',async()=>{
+ const {patchProvinceBuildings}=await import('../src/province-building-edit.ts');
+ const {patchVictoryPoint}=await import('../src/victory-point-edit.ts');
+ const {patchStateHistory}=await import('../src/state-history-edit.ts');
+ const province={...props,id:1,kind:'land',coastal:'yes',state:1};
+ const buildings=[{key:'naval_base',path:'common/buildings/synthetic.txt',raw:'naval_base = { type = province level_cap = { province_max = 10 state_max = 10 } only_coastal = yes }'}];
+ const stateCatalogs={categories:[],resources:[],buildings,tags:['SYN']};
+ let modified=patchProvinceBuildings(raw,1,province,buildings,[{key:'naval_base',value:'3'}]);
+ modified=patchVictoryPoint(modified,1,province,'5');
+ modified=patchStateHistory(modified,1,[{date:'1939.1.1',value:'{ owner = SYN }'}]);
+ const data=payload();data.changes=[{source:state.source,original:raw,modified,new_file:false,deleted:false,state_id:1,names:[{language:'english',province_id:1,value:'Harbor'}]}];
+ const o={...options,stateCatalogs,province:id=>id===1?province:undefined,vpNameCatalogs:new Map([['english',new Map([[1,'Old Harbor']])]])};
+ const result=planMapRestore(JSON.stringify(data),o);
+ assert.equal(result.states[0].after.raw,modified);assert.deepEqual(result.states[0].after.vpNameOverrides,{'1':{english:'Harbor'}});
+ assert.throws(()=>planMapRestore(JSON.stringify(data),{...o,province:id=>id===1?{...province,coastal:'no'}:undefined}));
+ data.changes[0].names[0].province_id=2;assert.throws(()=>planMapRestore(JSON.stringify(data),o));
+ data.changes[0].names[0].province_id=1;data.changes[0].modified=modified.replace('naval_base = 3','naval_base = 99');assert.throws(()=>planMapRestore(JSON.stringify(data),o));
+});
