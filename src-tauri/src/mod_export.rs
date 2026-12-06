@@ -707,13 +707,22 @@ fn safe_original_icon_texture(source:&Path,path:&str)->bool{
  if !path.starts_with("gfx/")||path.split('/').any(|p|p.is_empty()||p=="."||p==".."||!p.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b' '|b'-')))||!path.rsplit('.').next().is_some_and(|e|matches!(e.to_ascii_lowercase().as_str(),"dds"|"png"|"tga")){return false;}
  let p=source.join(path);fs::symlink_metadata(&p).is_ok_and(|m|m.is_file()&&!m.file_type().is_symlink())&&fs::canonicalize(p).is_ok_and(|p|p.starts_with(source))
 }
-fn original_icon_slots(source:&Path)->Result<(BTreeMap<String,String>,BTreeMap<String,OriginalIconSlot>),String>{
+fn original_icon_slots(source:&Path)->Result<(BTreeMap<String,String>,BTreeMap<String,OriginalIconSlot>,Vec<String>),String>{
  let names=original_icon_names(source)?;let folder=source.join("interface");let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;if !canonical.starts_with(source)||fs::symlink_metadata(&folder).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Invalid interface source".into());}
  let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
- let mut occurrences:BTreeMap<String,usize>=BTreeMap::new();let mut slots=BTreeMap::new();
+ let mut occurrences:BTreeMap<String,usize>=BTreeMap::new();let mut slots=BTreeMap::new();let mut diagnostics=Vec::new();
  for (path,raw) in &raws{
-  let ts=crate::province_create::spans(raw)?;let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0usize;let mut root=false;let mut digest=None;
-  for(i,&(a,b))in ts.iter().enumerate(){let value=&raw[a..b];let key=value.trim_matches('"').to_ascii_lowercase();if names.contains_key(&key){*occurrences.entry(key.clone()).or_default()+=1;}
+  // Count candidate names even in brace-malformed files. A malformed duplicate
+  // must never make a valid file appear to contain a uniquely editable sprite.
+  // If tokenization itself fails, we cannot establish uniqueness: fail closed.
+  let ts=crate::province_create::spans(raw).map_err(|e|format!("{path}: {e}"))?;
+  let mut balance=0i64;let mut bad=false;
+  for &(a,b) in &ts{let value=&raw[a..b];let key=value.trim_matches('"').to_ascii_lowercase();if names.contains_key(&key){*occurrences.entry(key).or_default()+=1;}
+   match value{"{"=>balance+=1,"}"=>{balance-=1;if balance<0{bad=true;}},_=>{}}
+  }
+  if bad||balance!=0{diagnostics.push(format!("{path}: Unbalanced GFX script"));continue;}
+  let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0usize;let mut root=false;let mut digest=None;
+  for(i,&(a,b))in ts.iter().enumerate(){let value=&raw[a..b];
    match value{"{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},"}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX script")?;if depth==0{root=false;}},
     "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")&&tok(i+9)==Some("}")&&tok(i+4)==Some("=")&&tok(i+7)==Some("=")=>{
      let (name_index,texture_index)=match(tok(i+3),tok(i+6)){(Some("name"),Some(t)) if t.eq_ignore_ascii_case("texturefile")=>(i+5,i+8),(Some(t),Some("name")) if t.eq_ignore_ascii_case("texturefile")=>(i+8,i+5),_=>continue};
@@ -726,15 +735,17 @@ fn original_icon_slots(source:&Path)->Result<(BTreeMap<String,String>,BTreeMap<S
    }
   }if depth!=0{return Err("Unbalanced GFX script".into());}
  }
- slots.retain(|key,_|occurrences.get(key)==Some(&1));Ok((raws,slots))
+ slots.retain(|key,_|occurrences.get(key)==Some(&1));Ok((raws,slots,diagnostics))
 }
+#[derive(serde::Serialize)]
+pub struct OriginalIconScan{targets:Vec<OriginalIconTarget>,diagnostics:Vec<String>}
 #[tauri::command]
-pub async fn list_original_ideology_icons()->Result<Vec<OriginalIconTarget>,String>{
- tauri::async_runtime::spawn_blocking(||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(|e|e.to_string())?;Ok(original_icon_slots(&source)?.1.into_values().map(|s|s.target).collect())}).await.map_err(|e|e.to_string())?
+pub async fn list_original_ideology_icons()->Result<OriginalIconScan,String>{
+ tauri::async_runtime::spawn_blocking(||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(|e|e.to_string())?;let (_,slots,diagnostics)=original_icon_slots(&source)?;Ok(OriginalIconScan{targets:slots.into_values().map(|s|s.target).collect(),diagnostics})}).await.map_err(|e|e.to_string())?
 }
 fn prepare_original_icon_edits(source:&Path,icons:&[IdeologyIconDraft],files:&mut BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if !icons.iter().any(|e|e.binding.is_some()){return Ok(());}
- let (raws,slots)=original_icon_slots(source)?;let mut patches:BTreeMap<String,Vec<(usize,usize,String)>>=BTreeMap::new();let mut output=BTreeMap::new();let mut seen=HashSet::new();
+ let (raws,slots,_diagnostics)=original_icon_slots(source)?;let mut patches:BTreeMap<String,Vec<(usize,usize,String)>>=BTreeMap::new();let mut output=BTreeMap::new();let mut seen=HashSet::new();
  for e in icons.iter().filter(|e|e.binding.is_some()){
   let sprite=ideology_icon_sprite(e)?;if !seen.insert(sprite.to_ascii_lowercase())||!crate::country_flags::native_tga(&e.bytes,64,64){return Err("Invalid or duplicate original icon".into());}
   let slot=slots.get(&sprite.to_ascii_lowercase()).ok_or("Original ideology sprite missing or ambiguous")?;
@@ -2545,11 +2556,20 @@ mod tests{
   let texture="gfx/interface/ideologies/shared.dds";fs::write(root.join(texture),b"synthetic texture").unwrap();
   let raw=format!("\u{feff}spriteTypes = {{\r\n spriteType = {{ name = \"GFX_ideology_custom_group\" # keep\r\n texturefile = \"{texture}\" }}\r\n spriteType = {{ name = \"GFX_ideology_other\" texturefile = \"{texture}\" }}\r\n}}");
   fs::write(root.join("interface/base.gfx"),&raw).unwrap();let root=fs::canonicalize(root).unwrap();
-  let (_,slots)=original_icon_slots(&root).unwrap();assert_eq!(slots.len(),2);let binding=slots["gfx_ideology_custom_group"].target.binding.clone();
+  let (_,slots,diagnostics)=original_icon_slots(&root).unwrap();assert_eq!(slots.len(),2);assert!(diagnostics.is_empty());let binding=slots["gfx_ideology_custom_group"].target.binding.clone();
   let mut bytes=vec![0;18+64*64*4];bytes[2]=2;bytes[12]=64;bytes[14]=64;bytes[16]=32;bytes[17]=8;
   let icon=IdeologyIconDraft{domain:"ideology".into(),id:"custom".into(),bytes,binding:Some(binding),tag:None};
   let mut files=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&[],&mut files).unwrap();assert_eq!(files.len(),2);
   assert_eq!(String::from_utf8_lossy(&files["interface/base.gfx"]),raw.replacen(texture,"gfx/interface/ideologies/editor_custom_group.tga",1));assert_eq!(fs::read_to_string(root.join("interface/base.gfx")).unwrap(),raw);
+  // An unrelated brace-malformed GFX must not block a unique valid slot.
+  let broken=root.join("interface/broken.gfx");fs::write(&broken,"spriteTypes = { spriteType = { name = \"GFX_unrelated\" }").unwrap();
+  let (_,slots,diagnostics)=original_icon_slots(&root).unwrap();assert_eq!(slots.len(),2);assert_eq!(diagnostics.len(),1);assert!(diagnostics[0].contains("broken.gfx"));
+  let mut out=BTreeMap::new();prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&[],&mut out).unwrap();assert!(!out.contains_key("interface/broken.gfx"));
+  // A candidate mentioned in a malformed file still blocks an ambiguous edit.
+  fs::write(&broken,"spriteTypes = { spriteType = { name = \"GFX_ideology_custom_group\" }").unwrap();
+  let (_,slots,_)=original_icon_slots(&root).unwrap();assert!(!slots.contains_key("gfx_ideology_custom_group"));assert!(slots.contains_key("gfx_ideology_other"));
+  assert!(prepare_ideology_icons(&root,std::slice::from_ref(&icon),&[],&[],&[],&mut BTreeMap::new()).is_err());
+  fs::write(&broken,"spriteTypes = { name = \"unterminated").unwrap();assert!(original_icon_slots(&root).is_err());fs::remove_file(broken).unwrap();
   fs::write(root.join("interface/base.gfx"),format!("{raw}\r\n# changed")).unwrap();assert!(prepare_ideology_icons(&root,&[icon],&[],&[],&[],&mut BTreeMap::new()).is_err());fs::remove_dir_all(root).unwrap();
  }
  #[test]fn ideology_icons_validate_target_texture_and_sprite_collision(){
