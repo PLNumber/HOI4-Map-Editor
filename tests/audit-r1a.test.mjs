@@ -9,7 +9,8 @@ test('audit: unquoted dynamic values preserve complete spans and comparison oper
  assert.equal(nodes.length,2);
  assert.equal(raw.slice(nodes[0].valueStart,nodes[0].valueEnd),'[?synthetic_var|0]');
  assert.equal(nodes[1].operator,'?=');
- assert.equal(editDirect(raw,['other'],null),'value = [?synthetic_var|0] # retain\n\n');
+ assert.throws(()=>editDirect(raw,['other'],null));
+ assert.equal(editDirect(raw,['value'],'[?next]'),'value = [?next] # retain\nother ?= 2\n');
  assert.throws(()=>parseScript('value = [?]'));
  assert.throws(()=>parseScript('value = [?missing'));
  assert.throws(()=>parseScript('root = { value = [?synthetic_var]'));
