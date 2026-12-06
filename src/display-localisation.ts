@@ -32,3 +32,29 @@ export function countryVariants(tag:string,language:DisplayLanguage,english:Read
   return found?[{key,...found}]:[];
  });
 }
+
+// Domain display catalogs are deliberately separate from editable localisation slots.
+export type EntityDisplayDomain='characters'|'ideologies';
+export type EntityDisplayCatalog={english:Map<string,string>;korean:Map<string,string>};
+export const emptyEntityDisplayCatalog=():EntityDisplayCatalog=>({english:new Map(),korean:new Map()});
+export function entityDisplayFile(path:string,domain:EntityDisplayDomain):DisplayLanguage|undefined{
+ const match=path.match(/^localisation\/(english|korean)\/(?:[^/]+\/)*([^/]+)_l_(english|korean)\.yml$/);
+ if(!match||match[1]!==match[3])return undefined;
+ const stem=match[2];
+ const suffixes=domain==='characters'?['characters','character_names','names']:['ideologies'];
+ return suffixes.some(s=>stem===s||stem.endsWith('_'+s))?match[1] as DisplayLanguage:undefined;
+}
+export function resolveEntityDisplayName(key:string,language:DisplayLanguage,catalog:EntityDisplayCatalog,overrides:readonly {key:string;language:string;value:string}[]=[]):string|undefined{
+ const find=(lang:DisplayLanguage)=>overrides.find(e=>e.language===lang&&e.key===key)?.value??catalog[lang].get(key);
+ return (language==='korean'?find('korean'):undefined)??find('english');
+}
+export function characterDisplayName(id:string,name:string|null,language:DisplayLanguage,catalog:EntityDisplayCatalog,sessionName?:string):string{
+ if(sessionName)return sessionName;
+ if(!name)return id;
+ // Quoted plain names can be literals or quoted localisation keys. Prefer exact lookup.
+ const quoted=/^"([^"\\\r\n]*)"$/.exec(name);
+ const key=quoted?quoted[1]:name;
+ const resolved=resolveEntityDisplayName(key,language,catalog);
+ if(resolved)return resolved;
+ return quoted&&plainCountryName(key)?key:id;
+}
