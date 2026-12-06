@@ -1,3 +1,9 @@
+import {propertySlots,patchStateProperties,type CategoryDefinition} from './state-category-edit.ts';
+import {resourceSlots,patchStateResources,type ResourceDefinition} from './state-resource-edit.ts';
+import {stateBuildingSlots,patchStateBuildings,type BuildingDefinition} from './state-building-edit.ts';
+import {politicalSlots,patchStatePolitics} from './state-politics-edit.ts';
+import {regionNavalTerrain,patchRegionTerrain,regionNameKey} from './region-edit.ts';
+import {regionFields,readRegion,patchSeaFields} from './region-topology.ts';
 import {checkpointSummary} from './checkpoint-preview.ts';
 import {baseSlots,patchBaseStateBatch,type BaseChange} from './state-base-edit.ts';
 import {directFields} from './state-edit.ts';
@@ -5,6 +11,30 @@ import {GAME_LANGUAGES,updateNames,stateNameKey,type NameOverrides,type NameCata
 import {validateProvinceProperties,type ProvinceProperties,type DefinitionProvince,type provincePropertyCatalog} from './province-definition-edit.ts';
 import type {EditReplacement} from './edit-transaction.ts';
 type StateBaseline={id:number;source:string;raw:string;name:string|null;lossy_utf8:boolean;manpower:string|null;local_supplies:string|null;nameOverrides?:NameOverrides;vpNameOverrides?:Record<string,NameOverrides>};
+type StateCatalogs={categories:readonly CategoryDefinition[];resources:readonly ResourceDefinition[];buildings:readonly BuildingDefinition[];tags:readonly string[]};
+type RegionBaseline={id:number;source:string;raw:string;name:string|null;lossy_utf8:boolean;members:number[];nameOverrides?:NameOverrides};
+type Slot<K extends string>={key:K;value:string|null;issue:string|null};
+function differences<K extends string>(old:readonly Slot<K>[],next:readonly Slot<K>[]){
+ return old.flatMap(s=>{const target=next.find(n=>n.key===s.key);if(!target)throw Error('Missing restore slot');if(s.issue||target.issue){if(s.issue!==target.issue||s.value!==target.value)throw Error('Unsupported field: '+s.key);return [];}return s.value===target.value?[]:[{key:s.key,value:target.value}];});
+}
+function reconstructState(raw:string,target:string,id:number,catalogs?:StateCatalogs){
+ const operations:((raw:string,reverse:boolean)=>string)[]=[];
+ const base=differences(baseSlots(raw,id),baseSlots(target,id));
+ operations.push((s,r)=>patchBaseStateBatch(s,id,r?base.slice().reverse():base));
+ if(catalogs){
+  const props=differences(propertySlots(raw,id),propertySlots(target,id));
+  operations.push((s,r)=>patchStateProperties(s,id,catalogs.categories,r?props.slice().reverse():props));
+  // Unsupported unchanged blocks are preserved; final byte equality detects any unhandled edit.
+  try{const changes=differences(resourceSlots(raw,id,catalogs.resources),resourceSlots(target,id,catalogs.resources));operations.push((s,r)=>patchStateResources(s,id,catalogs.resources,r?changes.slice().reverse():changes));}catch{/* fail closed by equality below */}
+  try{const changes=differences(stateBuildingSlots(raw,id,catalogs.buildings),stateBuildingSlots(target,id,catalogs.buildings));operations.push((s,r)=>patchStateBuildings(s,id,catalogs.buildings,r?changes.slice().reverse():changes));}catch{/* fail closed by equality below */}
+  try{const next=politicalSlots(target,id);const changes=politicalSlots(raw,id).flatMap(s=>{const t=next.find(n=>n.key===s.key)!;if(s.issue||t.issue){if(s.issue!==t.issue)throw Error('Unsupported politics');return [];}return JSON.stringify(s.values)===JSON.stringify(t.values)?[]:[{key:s.key,values:t.values}];});operations.push((s,r)=>patchStatePolitics(s,id,catalogs.tags,r?changes.slice().reverse():changes));}catch{/* fail closed by equality below */}
+ }
+ // Bounded replay: normal and reverse domain/slot orders, not arbitrary script injection.
+ for(const reverseGroups of [false,true])for(const reverseFields of [false,true]){
+  try{let candidate=raw;for(const apply of reverseGroups?operations.slice().reverse():operations)candidate=apply(candidate,reverseFields);if(candidate===target)return;}catch{/* alternate order */}
+ }
+ throw Error('State contains unsupported or non-reproducible changes: '+id);
+}
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid checkpoint record');return v as Record<string,unknown>;}
 function exact(v:Record<string,unknown>,keys:readonly string[]){if(Object.keys(v).length!==keys.length||keys.some(k=>!Object.prototype.hasOwnProperty.call(v,k)))throw Error('Unexpected checkpoint record fields');}
 function idOf(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)throw Error('Invalid checkpoint ID');return v;}
@@ -12,25 +42,19 @@ function properties(v:unknown):ProvinceProperties{const o=object(v);exact(o,['te
 export function mapRestorePayload(raw:string){
  checkpointSummary(raw);
  const value=object(JSON.parse(raw));
- for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
- const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[];
- if(states.length>5000||definitions.length>50000||!states.length&&!definitions.length)throw Error('No supported changes or too many records');
- return {states,definitions};
+ for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
+ const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[];
+ if(states.length>5000||definitions.length>50000||regions.length>5000||!states.length&&!definitions.length&&!regions.length)throw Error('No supported changes or too many records');
+ return {states,definitions,regions};
 }
-export function planMapRestore<T extends StateBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:(id:number)=>DefinitionProvince|undefined;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[]}{
- const payload=mapRestorePayload(raw),states:EditReplacement<T>[]=[],definitions:EditReplacement<ProvinceProperties>[]=[],stateIds=new Set<number>(),provinceIds=new Set<number>();
+export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:(id:number)=>DefinitionProvince|undefined;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[]}{
+ const payload=mapRestorePayload(raw),states:EditReplacement<T>[]=[],definitions:EditReplacement<ProvinceProperties>[]=[],stateIds=new Set<number>(),provinceIds=new Set<number>(),regions:EditReplacement<U>[]=[],regionIds=new Set<number>();
  for(const item of payload.states){
   const row=object(item);exact(row,['source','original','modified','new_file','deleted','state_id','names']);
   const id=idOf(row.state_id),before=options.states.get(id);
   if(stateIds.has(id)||!before||before.lossy_utf8||row.source!==before.source||row.original!==before.raw||row.new_file!==false||row.deleted!==false||typeof row.modified!=='string'||!Array.isArray(row.names))throw Error('Unsupported or stale state checkpoint: '+id);
   stateIds.add(id);
-  const old=baseSlots(before.raw,id),next=baseSlots(row.modified,id),changes:BaseChange[]=[];
-  for(const s of old){const target=next.find(n=>n.key===s.key)!;if(s.issue||target.issue){if(s.issue!==target.issue||s.value!==target.value)throw Error('Unsupported numeric field: '+id+' '+s.key);continue;}if(s.value!==target.value)changes.push({key:s.key,value:target.value});}
-  // Reconstruct with the existing lossless editor, including both possible insertion orders.
-  // If historical edit sequences left different whitespace, fail closed instead of copying raw text.
-  const candidates=[changes,changes.slice().reverse()];let matched=false;
-  for(const sequence of candidates){try{if(patchBaseStateBatch(before.raw,id,sequence)===row.modified){matched=true;break;}}catch{/* another candidate may still match */}}
-  if(!matched)throw Error('State contains changes outside supported restore fields: '+id);
+  reconstructState(before.raw,row.modified,id,options.stateCatalogs);
   const nameOverrides:NameOverrides={};
   if(row.names.length){
    if(!stateNameKey(id,before.name)||[...options.states.values()].some(s=>s.id!==id&&s.name===before.name))throw Error('Noncanonical state name: '+id);
@@ -42,6 +66,14 @@ export function planMapRestore<T extends StateBaseline>(raw:string,options:{stat
   if(row.modified===before.raw&&!Object.keys(nameOverrides).length)throw Error('Unchanged state checkpoint: '+id);
   const parsed=directFields(row.modified,id);
   const after={...before,...parsed,raw:row.modified,nameOverrides,vpNameOverrides:{},manpower:parsed.fields.find(f=>f.key==='manpower')?.value??null,local_supplies:parsed.fields.find(f=>f.key==='local_supplies')?.value??null};
+  // Match the live editor's projections only for changed direct fields.
+  if(options.stateCatalogs){
+   const old=propertySlots(before.raw,id),next=propertySlots(row.modified,id);
+   const changed=(key:string)=>old.find(s=>s.key===key)?.value!==next.find(s=>s.key===key)?.value;
+   if(changed('state_category'))Object.assign(after,{category:parsed.fields.find(f=>f.key==='state_category')?.value??null});
+   if(changed('impassable'))Object.assign(after,{impassable:parsed.fields.find(f=>f.key==='impassable')?.value??null});
+   try{const oldOwner=politicalSlots(before.raw,id).find(s=>s.key==='owner'),newOwner=politicalSlots(row.modified,id).find(s=>s.key==='owner');if(JSON.stringify(oldOwner?.values)!==JSON.stringify(newOwner?.values))Object.assign(after,{base_owner:parsed.history.find(f=>f.key==='owner')?.value??null});}catch{/* unchanged unsupported history */}
+  }
   states.push({id,before,after});
  }
  for(const item of payload.definitions){
@@ -49,5 +81,28 @@ export function planMapRestore<T extends StateBaseline>(raw:string,options:{stat
   if(provinceIds.has(id)||!before||!p||p.terrain!==before.terrain||p.continent!==before.continent||original.terrain!==before.terrain||original.continent!==before.continent||modified.terrain===before.terrain&&modified.continent===before.continent)throw Error('Stale or duplicate province checkpoint: '+id);
   provinceIds.add(id);definitions.push({id,before,after:validateProvinceProperties(p,modified,options.catalog)});
  }
- return {states,definitions};
+ for(const item of payload.regions){
+  const row=object(item);exact(row,['source','original','modified','new_file','deleted','region_id','names']);
+  const id=idOf(row.region_id),before=options.regions?.get(id);
+  if(regionIds.has(id)||!before||before.lossy_utf8||row.source!==before.source||row.original!==before.raw||row.new_file!==false||row.deleted!==false||typeof row.modified!=='string'||!Array.isArray(row.names))throw Error('Unsupported or stale region checkpoint: '+id);
+  regionIds.add(id);const members=readRegion(row.modified,id);
+  if(JSON.stringify(members)!==JSON.stringify(before.members))throw Error('Region topology restoration unsupported: '+id);
+  if(row.modified!==before.raw){
+   const old=regionNavalTerrain(before.raw),next=regionNavalTerrain(row.modified);
+   if(old.issue||next.issue||!options.navalCatalog)throw Error('Unsupported naval terrain: '+id);
+   const candidate=options.isSeaRegion?.(before)?patchSeaFields(before.raw,next.value,options.navalCatalog,undefined):next.value!==null?patchRegionTerrain(before.raw,id,next.value,options.navalCatalog):before.raw;
+   if(candidate!==row.modified)throw Error('Unsupported region script change: '+id);
+  }
+  const names:NameOverrides={};
+  if(row.names.length){
+   if(!options.regionNameCatalogs||!regionNameKey(id,before.name)||[...options.regions!.values()].some(r=>r.id!==id&&r.name===before.name))throw Error('Noncanonical region name: '+id);
+   const draft:NameOverrides={};
+   for(const item of row.names){const n=object(item);exact(n,['language','value']);const lang=n.language as GameLanguage;if(!GAME_LANGUAGES.includes(lang)||typeof n.value!=='string'||Object.prototype.hasOwnProperty.call(draft,lang))throw Error('Invalid region name');draft[lang]=n.value;}
+   Object.assign(names,updateNames({},draft,options.regionNameCatalogs,id));
+   if(Object.keys(names).length!==row.names.length)throw Error('Unchanged or invalid region name: '+id);
+  }
+  if(row.modified===before.raw&&!Object.keys(names).length)throw Error('Unchanged region checkpoint: '+id);
+  regions.push({id,before,after:{...before,raw:row.modified,nameOverrides:names,...(row.modified===before.raw?{}:{fields:regionFields(row.modified)})}});
+ }
+ return {states,definitions,regions};
 }

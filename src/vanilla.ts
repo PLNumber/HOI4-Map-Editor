@@ -2086,24 +2086,25 @@ function mount(b:Bundle,local:boolean){
   finally{projectSaving=false;projectSave.disabled=false;}
  });
  function canRestoreCheckpoint(){return canEdit&&inventory!==null&&!projectSaving&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!edits.canUndo&&!edits.canRedo;}
- function checkpointMapPlan(raw:string){return planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs});}
- type RestoredMap={states:{id:number;value:Entity}[];definitions:{id:number;value:ProvinceProperties}[]};
+ function checkpointMapPlan(raw:string){return planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs,stateCatalogs:{categories:categoryDefinitions(),resources:resourceDefinitions(),buildings:buildingDefinitions(),tags:effectiveCountryTags()},regions:originalRegions,regionNameCatalogs,navalCatalog,isSeaRegion:e=>e.members.length>0&&e.members.every(id=>{const p=byId.get(id);return !!p&&p.kind!=='land';})});}
+ type RestoredMap={states:{id:number;value:Entity}[];regions:{id:number;value:Entity}[];definitions:{id:number;value:ProvinceProperties}[]};
  let checkpointMap:RestoredMap|undefined;
  function restoreCheckpoint(raw:string){
   if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
   const plan=checkpointMapPlan(raw);
-  const before:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
-  const after:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
+  const before:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.before})),regions:plan.regions.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
+  const after:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.after})),regions:plan.regions.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
   checkpointMap=before;
   const apply=(batch:readonly EditReplacement<RestoredMap>[])=>{
    const [next]=prepareReplacements(batch,id=>id===1?checkpointMap:undefined,e=>e.after);
    if(batch.length!==1||!checkpointMap)throw Error('Invalid checkpoint transaction');
    const previous=checkpointMap;
    const states=next.states.map((e,i)=>({id:e.id,before:previous.states[i].value,after:e.value}));
+   const regions=next.regions.map((e,i)=>({id:e.id,before:previous.regions[i].value,after:e.value}));
    const defs=next.definitions.map((e,i)=>({id:e.id,before:previous.definitions[i].value,after:e.value}));
-   // Both adapters preflight before publishing. Revert definition changes if state preflight fails.
-   if(defs.length)applyDefinitionReplacements(defs);
-   try{if(states.length)applyReplacements(states);}catch(error){if(defs.length)applyDefinitionReplacements(defs.map(e=>({id:e.id,before:e.after,after:e.before})));throw error;}
+   // Each adapter preflights; reverse previously applied domains if a later one rejects.
+   const rollback:(()=>void)[]=[];const reverse=<T,>(entries:EditReplacement<T>[])=>entries.map(e=>({id:e.id,before:e.after,after:e.before}));
+   try{if(defs.length){applyDefinitionReplacements(defs);rollback.push(()=>applyDefinitionReplacements(reverse(defs)));}if(states.length){applyReplacements(states);rollback.push(()=>applyReplacements(reverse(states)));}if(regions.length){applyRegionReplacement(regions);rollback.push(()=>applyRegionReplacement(reverse(regions)));}}catch(error){for(const undo of rollback.reverse())undo();throw error;}
    checkpointMap=next;
   };
   if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}

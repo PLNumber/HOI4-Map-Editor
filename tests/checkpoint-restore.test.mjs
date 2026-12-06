@@ -10,3 +10,29 @@ const options={states:new Map([[1,state]]),definitions:new Map([[1,props]]),prov
 function fixture(){const data=payload();data.changes=[{source:state.source,original:raw,modified:patchBaseStateBatch(raw,1,[{key:'manpower',value:'40'},{key:'local_supplies',value:'2'}]),new_file:false,deleted:false,state_id:1,names:[{language:'english',value:'New'}]}];data.definitionChanges=[{id:1,original:props,modified:{terrain:'forest',continent:'1'}}];return data;}
 test('map restoration reconstructs supported state and province changes without mutating baseline',()=>{const result=planMapRestore(JSON.stringify(fixture()),options);assert.equal(result.states[0].after.manpower,'40');assert.equal(result.states[0].after.local_supplies,'2');assert.deepEqual(result.states[0].after.nameOverrides,{english:'New'});assert.equal(result.definitions[0].after.terrain,'forest');assert.equal(state.raw,raw);assert.equal(props.terrain,'plains');});
 test('map restoration rejects unsupported, stale and duplicate data before publication',()=>{for(const mutate of [d=>d.characterDrafts.push({}),d=>d.changes[0].modified=d.changes[0].modified.replace('owner = SYN','owner = OTHER'),d=>d.changes[0].original+=' ',d=>d.changes[0].deleted=true,d=>d.changes[0].names[0].province_id=1,d=>d.definitionChanges.push(d.definitionChanges[0]),d=>d.definitionChanges[0].modified.terrain='unknown']){const data=fixture();mutate(data);assert.throws(()=>planMapRestore(JSON.stringify(data),options));}assert.equal(state.raw,raw);assert.equal(props.terrain,'plains');});
+
+test('restore state category, resources, state buildings and politics through original editors',async()=>{
+ const {patchStateProperties}=await import('../src/state-category-edit.ts');
+ const {patchStateResources}=await import('../src/state-resource-edit.ts');
+ const {patchStateBuildings}=await import('../src/state-building-edit.ts');
+ const {patchStatePolitics}=await import('../src/state-politics-edit.ts');
+ const catalogs={categories:[{key:'urban',path:'common/state_category/synthetic.txt',raw:'urban = { local_building_slots = 6 }'}],resources:[{key:'steel',path:'common/resources/synthetic.txt'}],buildings:[{key:'factory',path:'common/buildings/synthetic.txt',raw:'factory = { level_cap = { state_max = 5 } }'}],tags:['SYN','NEW']};
+ let modified=patchStateProperties(raw,1,catalogs.categories,[{key:'state_category',value:'urban'},{key:'impassable',value:'yes'}]);
+ modified=patchStateResources(modified,1,catalogs.resources,[{key:'steel',value:'10'}]);
+ modified=patchStateBuildings(modified,1,catalogs.buildings,[{key:'factory',value:'3'}]);
+ modified=patchStatePolitics(modified,1,catalogs.tags,[{key:'owner',values:['NEW']}]);
+ const data=payload();data.changes=[{source:state.source,original:raw,modified,new_file:false,deleted:false,state_id:1,names:[]}];
+ const o={...options,stateCatalogs:catalogs};const result=planMapRestore(JSON.stringify(data),o);
+ assert.equal(result.states[0].after.raw,modified);assert.equal(result.states[0].after.category,'urban');assert.equal(result.states[0].after.impassable,'yes');assert.equal(result.states[0].after.base_owner,'NEW');
+ data.changes[0].modified=modified.replace('factory = 3','factory = 9');assert.throws(()=>planMapRestore(JSON.stringify(data),o));
+});
+test('region restoration permits canonical names and naval terrain, not topology or weather',async()=>{
+ const {patchSeaFields}=await import('../src/region-topology.ts');
+ const raw='strategic_region = { id = 1 name = "STRATEGICREGION_1" provinces = { 2 } naval_terrain = ocean }';
+ const region={id:1,source:'map/strategicregions/1-Synthetic.txt',raw,name:'STRATEGICREGION_1',lossy_utf8:false,members:[2]};
+ const data=payload();const modified=patchSeaFields(raw,'deep_ocean',['ocean','deep_ocean'],undefined);
+ data.regionChanges=[{source:region.source,original:raw,modified,new_file:false,deleted:false,region_id:1,names:[{language:'english',value:'New Sea'}]}];
+ const o={...options,regions:new Map([[1,region]]),regionNameCatalogs:new Map([['english',new Map([[1,'Old Sea']])]]),navalCatalog:['ocean','deep_ocean'],isSeaRegion:()=>true};
+ const result=planMapRestore(JSON.stringify(data),o);assert.equal(result.regions[0].after.raw,modified);assert.equal(result.regions[0].after.nameOverrides.english,'New Sea');
+ data.regionChanges[0].modified=modified.replace('provinces = { 2 }','provinces = { 3 }');assert.throws(()=>planMapRestore(JSON.stringify(data),o));
+});
