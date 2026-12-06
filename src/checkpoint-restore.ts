@@ -1,3 +1,5 @@
+import {MAX_PIXEL_EDITS,validateRasterDraft,type PixelChange,type RasterDraft} from './province-raster-edit.ts';
+import type {Grid} from './spatial-audit.ts';
 import {ENV_LAYERS,MAX_ENV_PIXELS,validateEnvironmentDraft,type EnvironmentLayer,type EnvironmentBase,type EnvironmentDraft,type EnvironmentChange} from './environment-edit.ts';
 import {TRANSPORT_PATHS,type TransportPath} from './transport-edit.ts';
 import {PLACEMENT_PATHS,type PlacementPath} from './placement-edit.ts';
@@ -95,16 +97,35 @@ function properties(v:unknown):ProvinceProperties{const o=object(v);exact(o,['te
 export function mapRestorePayload(raw:string){
  checkpointSummary(raw);
  const value=object(JSON.parse(raw));
- for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&key!=='transportChanges'&&key!=='placementChanges'&&key!=='environmentChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
- const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[],transport=value.transportChanges as unknown[],placement=value.placementChanges as unknown[],environment=value.environmentChanges as unknown[];
- if(states.length>5000||definitions.length>50000||regions.length>5000||transport.length>TRANSPORT_PATHS.length||placement.length>PLACEMENT_PATHS.length||environment.length>ENV_LAYERS.length||!states.length&&!definitions.length&&!regions.length&&!transport.length&&!placement.length&&!environment.length)throw Error('No supported changes or too many records');
- return {states,definitions,regions,transport,placement,environment};
+ for(const [key,v] of Object.entries(value))if(key!=='changes'&&key!=='definitionChanges'&&key!=='regionChanges'&&key!=='transportChanges'&&key!=='placementChanges'&&key!=='environmentChanges'&&key!=='pixelChanges'&&(Array.isArray(v)?v.length>0:v!==null))throw Error('Unsupported checkpoint domain: '+key);
+ const states=value.changes as unknown[],definitions=value.definitionChanges as unknown[],regions=value.regionChanges as unknown[],transport=value.transportChanges as unknown[],placement=value.placementChanges as unknown[],environment=value.environmentChanges as unknown[],pixels=value.pixelChanges as unknown[];
+ if(states.length>5000||definitions.length>50000||regions.length>5000||transport.length>TRANSPORT_PATHS.length||placement.length>PLACEMENT_PATHS.length||environment.length>ENV_LAYERS.length||pixels.length>MAX_PIXEL_EDITS||!states.length&&!definitions.length&&!regions.length&&!transport.length&&!placement.length&&!environment.length&&!pixels.length)throw Error('No supported changes or too many records');
+ if(pixels.length&&(transport.length||placement.length))throw Error('Raster restoration cannot coexist with transport or placement changes');
+ return {states,definitions,regions,transport,placement,environment,pixels};
 }
 // Structural preflight only. Native preparation must succeed on the same immutable checkpoint before publication.
 export function planFileRestore<P extends string>(records:readonly unknown[],paths:readonly P[],originals:ReadonlyMap<P,string>,allowUnloaded=false):EditReplacement<string>[] {
  const seen=new Set<number>();return records.map(item=>{const row=object(item);exact(row,['path','original','modified']);const id=paths.indexOf(row.path as P)+1;if(id<=0||seen.has(id)||typeof row.original!=='string'||typeof row.modified!=='string'||row.original===row.modified||row.modified.length>16*1024*1024||row.original.length>16*1024*1024||row.modified.includes('\0'))throw Error('Invalid map file checkpoint');const old=originals.get(paths[id-1]);if(old===undefined?!allowUnloaded:old!==row.original)throw Error('Stale or unavailable map file baseline: '+paths[id-1]);seen.add(id);return {id,before:row.original,after:row.modified};});
 }
 // Validate the checkpoint schema before loading any bitmap. Native validation is still required.
+export function rasterRestoreRecords(records:readonly unknown[]):PixelChange[]{
+ if(records.length>MAX_PIXEL_EDITS)throw Error('Too many raster pixels');
+ const seen=new Set<number>();
+ return records.map(item=>{
+  const row=object(item);exact(row,['index','original','modified']);
+  const index=row.index,original=idOf(row.original),modified=idOf(row.modified);
+  if(typeof index!=='number'||!Number.isSafeInteger(index)||index<0||seen.has(index)||original>0xffffffff||modified>0xffffffff||original===modified)throw Error('Invalid raster checkpoint pixel');
+  seen.add(index);return {index,original,modified};
+ });
+}
+export function planRasterRestore(records:readonly PixelChange[],grid:Grid|null,before:RasterDraft,land:ReadonlySet<number>,areas:ReadonlyMap<number,number>):EditReplacement<RasterDraft>[]{
+ if(!records.length)return [];
+ if(!grid||before.size)throw Error('Raster baseline unavailable or session dirty');
+ const after=new Map<number,number>();
+ for(const p of records){if(after.has(p.index)||grid.ids[p.index]!==p.original)throw Error('Stale or duplicate raster pixel');after.set(p.index,p.modified);}
+ validateRasterDraft(grid,after,land,areas);
+ return [{id:1,before,after}];
+}
 export function environmentRestoreRecords(records:readonly unknown[]):EnvironmentChange[]{
  const layers=new Set<EnvironmentLayer>();
  return records.map(item=>{
@@ -129,7 +150,7 @@ export function planEnvironmentRestore(records:readonly EnvironmentChange[],base
   return {id:ENV_LAYERS.indexOf(record.layer)+1,before,after};
  });
 }
-export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:ProvinceLookup;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;vpNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean;transportOriginals?:ReadonlyMap<TransportPath,string>;placementOriginals?:ReadonlyMap<PlacementPath,string>}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[];transport:EditReplacement<string>[];placement:EditReplacement<string>[];environment:EnvironmentChange[]}{
+export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>(raw:string,options:{states:ReadonlyMap<number,T>;definitions:ReadonlyMap<number,ProvinceProperties>;province:ProvinceLookup;catalog:ReturnType<typeof provincePropertyCatalog>;nameCatalogs:ReadonlyMap<GameLanguage,NameCatalog>;vpNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;stateCatalogs?:StateCatalogs;regions?:ReadonlyMap<number,U>;regionNameCatalogs?:ReadonlyMap<GameLanguage,NameCatalog>;navalCatalog?:readonly string[];isSeaRegion?:(region:U)=>boolean;transportOriginals?:ReadonlyMap<TransportPath,string>;placementOriginals?:ReadonlyMap<PlacementPath,string>}):{states:EditReplacement<T>[];definitions:EditReplacement<ProvinceProperties>[];regions:EditReplacement<U>[];transport:EditReplacement<string>[];placement:EditReplacement<string>[];environment:EnvironmentChange[];pixels:PixelChange[]}{
  const payload=mapRestorePayload(raw),states:EditReplacement<T>[]=[],definitions:EditReplacement<ProvinceProperties>[]=[],stateIds=new Set<number>(),provinceIds=new Set<number>(),regions:EditReplacement<U>[]=[],regionIds=new Set<number>();
  for(const item of payload.states){
   const row=object(item);exact(row,['source','original','modified','new_file','deleted','state_id','names']);
@@ -209,5 +230,5 @@ export function planMapRestore<T extends StateBaseline,U extends RegionBaseline>
  }
  const transport=planFileRestore(payload.transport,TRANSPORT_PATHS,options.transportOriginals??new Map());
  const placement=planFileRestore(payload.placement,PLACEMENT_PATHS,options.placementOriginals??new Map(),true);
- return {states,definitions,regions,transport,placement,environment:environmentRestoreRecords(payload.environment)};
+ return {states,definitions,regions,transport,placement,environment:environmentRestoreRecords(payload.environment),pixels:rasterRestoreRecords(payload.pixels)};
 }

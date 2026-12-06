@@ -90,8 +90,10 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let transport:Vec<crate::transport_edit::TransportChange>=serde_json::from_value(v["transportChanges"].clone()).map_err(err)?;
  let placement:Vec<crate::placement_edit::PlacementChange>=serde_json::from_value(v["placementChanges"].clone()).map_err(err)?;
  let environment:Vec<crate::environment::EnvironmentChange>=serde_json::from_value(v["environmentChanges"].clone()).map_err(err)?;
- // Geometry/membership replay is not yet implemented; keep these combinations blocked.
- if !v["pixelChanges"].as_array().is_some_and(|a|a.is_empty())||!v["newProvince"].is_null()||!v["mergedProvince"].is_null(){return Err("Geometry restoration not supported".into());}
+ let pixels:Vec<crate::province_raster::PixelChange>=serde_json::from_value(v["pixelChanges"].clone()).map_err(err)?;
+ if !v["newProvince"].is_null()||!v["mergedProvince"].is_null(){return Err("Province identity restoration not supported".into());}
+ if !pixels.is_empty()&&(!transport.is_empty()||!placement.is_empty()){return Err("Raster restore cannot coexist with transport or placement".into());}
+ crate::province_raster::export_bytes(source,&pixels)?;
  crate::transport_edit::prepare(source,&transport)?;
  crate::placement_edit::prepare(source,&placement)?;
  crate::environment::prepare_edits(source,&environment)?;

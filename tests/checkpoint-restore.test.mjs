@@ -92,3 +92,18 @@ test('environment restoration validates exact pixels, palette and protected rive
  assert.throws(()=>planEnvironmentRestore(environmentRestoreRecords([{...row,pixels:[{index:0,original:0,modified:2}]}]),bases,drafts));
  const data=payload();data.environmentChanges=[row];assert.deepEqual(planMapRestore(JSON.stringify(data),options).environment,[row]);
 });
+
+test('inland raster restore validates original pixels, preserved province IDs and prohibited combinations',async()=>{
+ const {rasterRestoreRecords,planRasterRestore}=await import('../src/checkpoint-restore.ts');
+ const grid={width:5,height:4,ids:Uint32Array.from(Array.from({length:20},(_,i)=>i%5<2?1:2))};
+ const land=new Set([1,2]),areas=new Map([[1,8],[2,12]]),before=new Map();
+ const row={index:7,original:2,modified:1},records=rasterRestoreRecords([row]);
+ assert.deepEqual([...planRasterRestore(records,grid,before,land,areas)[0].after],[[7,1]]);
+ assert.equal(before.size,0);
+ assert.throws(()=>rasterRestoreRecords([row,row]));
+ assert.throws(()=>planRasterRestore([{...row,original:1}],grid,before,land,areas));
+ assert.throws(()=>planRasterRestore([{...row,index:2}],grid,before,land,areas));
+ assert.throws(()=>planRasterRestore([{...row,modified:3}],grid,before,land,areas));
+ const data=payload();data.pixelChanges=[row];assert.deepEqual(planMapRestore(JSON.stringify(data),options).pixels,[row]);
+ data.transportChanges=[{path:'map/railways.txt',original:'a',modified:'b'}];assert.throws(()=>planMapRestore(JSON.stringify(data),options));
+});
