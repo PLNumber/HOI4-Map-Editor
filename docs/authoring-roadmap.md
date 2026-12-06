@@ -358,3 +358,6 @@ Scoped local image and GFX discovery/read, conservative source/draft sprite reso
 
 ## R7c–d — integrated country and character image views
 Persistent country flag context, native generated/cloned flag preview parity, current portrait slot viewer and original/draft comparison in character editing. Existing edit transactions retained. Next ideology/trait image integration and shared replacement lifecycle. Actual installed-game verification pending.
+
+## R7e–f — icon integration and common import
+Ideology group/type and unit trait original/draft previews, evidence-backed country trait draft sprite frame preview, shared validated local image import into domain-native TGA candidates. Preserve existing transaction, checkpoint and export contracts. Next R7g regression and UI review, unresolved format/catalog issues. No full arbitrary image editing claim.

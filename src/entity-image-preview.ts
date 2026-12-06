@@ -1,7 +1,7 @@
 import {AssetCatalog,spriteBindings,validImagePath,type AssetInventory,type SpriteBinding} from './asset-catalog.ts';
 import {drawAssetPreview} from './asset-preview.ts';
-export type ImageReference={label:string;reference:string;bytes?:number[];original?:string};
-export type PreviewAsset={path:string;bytes:Uint8Array;origin:'source'|'draft';warning?:string};
+export type ImageReference={label:string;reference:string;bytes?:number[];original?:string;frame?:number;expectedFrames?:number};
+export type PreviewAsset={path:string;bytes:Uint8Array;origin:'source'|'draft';warning?:string;frames?:number|null};
 type Loader={images:()=>Promise<AssetInventory>;sprites:()=>Promise<AssetInventory>;readSprite:(path:string)=>Promise<string>;readImage:(path:string)=>Promise<ArrayBuffer|number[]>};
 export function entityAssetLoader(o:Loader){
  let images:Promise<AssetInventory>|undefined,sprites:Promise<{bindings:SpriteBinding[];partial:boolean}>|undefined;
@@ -18,7 +18,7 @@ export function entityAssetLoader(o:Loader){
   const hit=new AssetCatalog(data.files,resolved.bindings).resolve(reference);
   if(hit.state!=='resolved')throw Error(hit.state+': '+reference);
   const raw=await o.readImage(hit.path);
-  return {path:hit.path,bytes:new Uint8Array(raw),origin:'source',warning:resolved.partial||data.warnings.length?'Incomplete source inventory':hit.binding&&hit.binding.frames!==1?'Texture sheet (not a cropped sprite)':undefined};
+  return {path:hit.path,bytes:new Uint8Array(raw),origin:'source',frames:hit.binding?.frames,warning:resolved.partial||data.warnings.length?'Incomplete source inventory':hit.binding&&hit.binding.frames!==1?'Texture sheet (not a cropped sprite)':undefined};
  };
 }
 export function portraitReferences(rows:readonly string[]):ImageReference[]{
@@ -36,8 +36,9 @@ export function entityImagePreview(label:(s:string)=>string,load:(reference:stri
   const render=async(reference:string,bytes?:number[])=>{
    const image=bytes?{path:validImagePath(reference)?reference:'gfx/editor_preview.tga',bytes:Uint8Array.from(bytes),origin:'draft' as const}:await load(reference);
    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-   await drawAssetPreview(canvas,image.path,image.bytes);
-   const card=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label(image.origin==='draft'?'Session draft':'Original image');card.title=image.path;card.append(canvas,caption);return {card,warning:'warning' in image?image.warning:undefined};
+   const frame=item.frame===undefined?undefined:{frames:'frames' in image&&typeof image.frames==='number'&&image.frames===item.expectedFrames?image.frames:0,index:item.frame};
+   await drawAssetPreview(canvas,image.path,image.bytes,frame);
+   const card=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label(image.origin==='draft'?'Session draft':'Original image');card.title=image.path;card.append(canvas,caption);return {card,warning:'warning' in image&&(!frame||image.warning!=='Texture sheet (not a cropped sprite)')?image.warning:undefined};
   };
   note.textContent=label('Loading image…');
   const results=await Promise.allSettled([...(item.original?[render(item.original)]:[]),render(item.reference,item.bytes)]);
