@@ -91,6 +91,7 @@ import { GpuMap } from './gpu-map';
 import { segments } from './vector-mesh';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import {mountCheckpointBrowser} from './checkpoint-browser';
+import {planMapRestore} from './checkpoint-restore';
 import { classifyBorder } from './boundaries';
 import { ORDER, bit, activeLayer, bounds, intersects, tileBounds, splitSegments, visibleBox, paddedTiles, projection, zoomView, stitchSegments, type Box, type Layer } from './render-geometry';
 // Single-bundle vanilla atlas with non-destructive state drafts. The legacy SVG viewer is retained.
@@ -2084,7 +2085,30 @@ function mount(b:Bundle,local:boolean){
   }catch(err){status.textContent=t('Checkpoint save failed')+': '+String(err);}
   finally{projectSaving=false;projectSave.disabled=false;}
  });
- const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id})});
+ function canRestoreCheckpoint(){return canEdit&&inventory!==null&&!projectSaving&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges()&&!edits.canUndo&&!edits.canRedo;}
+ function checkpointMapPlan(raw:string){return planMapRestore(raw,{states:originalStates,definitions:originalDefinitions,province:id=>byId.get(id),catalog:definitionCatalog,nameCatalogs:stateNameCatalogs});}
+ type RestoredMap={states:{id:number;value:Entity}[];definitions:{id:number;value:ProvinceProperties}[]};
+ let checkpointMap:RestoredMap|undefined;
+ function restoreCheckpoint(raw:string){
+  if(!canRestoreCheckpoint())throw Error('Start a clean session before restoring');
+  const plan=checkpointMapPlan(raw);
+  const before:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.before})),definitions:plan.definitions.map(e=>({id:e.id,value:e.before}))};
+  const after:RestoredMap={states:plan.states.map(e=>({id:e.id,value:e.after})),definitions:plan.definitions.map(e=>({id:e.id,value:e.after}))};
+  checkpointMap=before;
+  const apply=(batch:readonly EditReplacement<RestoredMap>[])=>{
+   const [next]=prepareReplacements(batch,id=>id===1?checkpointMap:undefined,e=>e.after);
+   if(batch.length!==1||!checkpointMap)throw Error('Invalid checkpoint transaction');
+   const previous=checkpointMap;
+   const states=next.states.map((e,i)=>({id:e.id,before:previous.states[i].value,after:e.value}));
+   const defs=next.definitions.map((e,i)=>({id:e.id,before:previous.definitions[i].value,after:e.value}));
+   // Both adapters preflight before publishing. Revert definition changes if state preflight fails.
+   if(defs.length)applyDefinitionReplacements(defs);
+   try{if(states.length)applyReplacements(states);}catch(error){if(defs.length)applyDefinitionReplacements(defs.map(e=>({id:e.id,before:e.after,after:e.before})));throw error;}
+   checkpointMap=next;
+  };
+  if(edits.commit([{id:1,before,after}],apply)){try{refreshAfterTransaction(true);status.textContent=t('Checkpoint restored');}catch(error){status.textContent=t('Checkpoint restored')+' · '+String(error);}}
+ }
+ const projectOpen=el<HTMLButtonElement>('v-open-project');projectOpen.hidden=!canEdit;mountCheckpointBrowser(projectOpen,{label:t,list:()=>invoke('list_project_checkpoints'),read:id=>invoke('read_project_checkpoint',{id}),canRestore:canRestoreCheckpoint,checkRestore:raw=>{checkpointMapPlan(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
