@@ -1,4 +1,5 @@
 import type { StateData } from './state-data';
+import {parseScript,type ScriptNode} from './script-document.ts';
 import type { Point, Marker, Link } from './transport-model';
 export type Label={id:string;point:Point;text:string;priority:number};
 export type Capital={tag:string;state:number|null;source:string;issue?:string};
@@ -17,11 +18,17 @@ export function railwayLabels(links:Link[]):Label[]{
 }
 export function capitalDefinition(raw:string,source:string,states:ReadonlySet<number>):Capital{
  const tag=source.split('/').pop()?.match(/^([A-Z0-9]{3})(?:\s|-|\.txt$)/i)?.[1]?.toUpperCase()||'';
- const t=[...raw.matchAll(/#[^\r\n]*|"(?:\\.|[^"\\])*"|[{}=]|[^\s#{}="]+/g)].map(m=>m[0]).filter(x=>!x.startsWith('#'));
- let depth=0;const values:string[]=[];
- for(let i=0;i<t.length;i++){if(t[i]==='{')depth++;else if(t[i]==='}')depth--;else if(depth===0&&t[i]==='capital'&&t[i+1]==='=')values.push(t[i+2]||'');if(depth<0)return {tag,state:null,source,issue:'Unbalanced country history'};}
- if(!tag||depth!==0||values.length!==1||!/^\d+$/.test(values[0])||!states.has(Number(values[0])))return {tag,state:null,source,issue:'Missing, ambiguous or invalid direct capital'};
- return {tag,state:Number(values[0]),source};
+ if(!tag)return {tag,state:null,source,issue:'Invalid country history identity'};
+ let nodes:ScriptNode[];try{nodes=parseScript(raw);}catch(error){
+  return {tag,state:null,source,issue:/Unclosed script block|Unexpected closing brace/.test(String(error))?'Unbalanced country history':'Unsupported country history syntax'};
+ }
+ const values=nodes.filter(n=>n.key==='capital');
+ function scripted(rows:ScriptNode[],nested=false):boolean{return rows.some(n=>n.key==='set_capital'||nested&&n.key==='capital'||!!n.children&&scripted(n.children,true));}
+ if(!values.length)return {tag,state:null,source,issue:scripted(nodes)?'Scripted or conditional capital; no direct assignment':'No direct capital assignment'};
+ if(values.length!==1)return {tag,state:null,source,issue:'Ambiguous direct capital'};
+ const n=values[0],value=raw.slice(n.valueStart,n.valueEnd);
+ if(n.operator!=='='||n.children||!/^\d+$/.test(value)||!states.has(Number(value)))return {tag,state:null,source,issue:'Invalid direct capital state'};
+ return {tag,state:Number(value),source};
 }
 export function countryNames(raw:string):Map<string,string>{
  const out=new Map<string,string>();
