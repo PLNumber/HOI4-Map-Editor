@@ -361,3 +361,6 @@ Persistent country flag context, native generated/cloned flag preview parity, cu
 
 ## R7e–f — icon integration and common import
 Ideology group/type and unit trait original/draft previews, evidence-backed country trait draft sprite frame preview, shared validated local image import into domain-native TGA candidates. Preserve existing transaction, checkpoint and export contracts. Next R7g regression and UI review, unresolved format/catalog issues. No full arbitrary image editing claim.
+
+## R7g / R8a — image regression and shared decoder
+Original country trait frame metadata, JPEG preview, cached source indexes, shared decode lifetime and Chromium pixel/selection regression. Bounded R7 implementation closure subject to CI and real GUI acceptance. R8 begins with decoder consolidation; next R8b–c audit workspace/session decomposition and resource ownership. R11 remaining authoring domains still required.

@@ -20,7 +20,7 @@ export function spriteBindings(raw:string,source:string):{bindings:SpriteBinding
    const name=scalar(n.children,'name',raw),texture=scalar(n.children,'texturefile',raw);
    if(!name||!/^GFX_[A-Za-z0-9_.:-]+$/i.test(name)||!texture||!validImagePath(texture)){issues.push(source+': unsupported sprite '+(name??'?'));continue;}
    const frame=scalar(n.children,'noOfFrames',raw);
-   const frames=frame===undefined?1:/^[1-9]\d*$/.test(frame)&&Number.isSafeInteger(Number(frame))?Number(frame):null;
+   const frames=frame===undefined?(n.children.some(c=>c.key==='noOfFrames')?null:1):/^[1-9]\d*$/.test(frame)&&Number.isSafeInteger(Number(frame))?Number(frame):null;
    bindings.push({name,texture,source,frames});
   }
  }

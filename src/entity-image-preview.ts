@@ -5,6 +5,7 @@ export type PreviewAsset={path:string;bytes:Uint8Array;origin:'source'|'draft';w
 type Loader={images:()=>Promise<AssetInventory>;sprites:()=>Promise<AssetInventory>;readSprite:(path:string)=>Promise<string>;readImage:(path:string)=>Promise<ArrayBuffer|number[]>};
 export function entityAssetLoader(o:Loader){
  let images:Promise<AssetInventory>|undefined,sprites:Promise<{bindings:SpriteBinding[];partial:boolean}>|undefined;
+ let directCatalog:AssetCatalog|undefined,spriteCatalog:AssetCatalog|undefined;
  function imageInventory(){if(!images)images=o.images().catch(e=>{images=undefined;throw e;});return images;}
  function spriteInventory(){
   if(!sprites)sprites=(async()=>{
@@ -15,8 +16,9 @@ export function entityAssetLoader(o:Loader){
  return async (reference:string):Promise<PreviewAsset>=>{
   const data=await imageInventory(),usesSprite=/^"?GFX_/i.test(reference.trim());
   const resolved=usesSprite?await spriteInventory():{bindings:[],partial:false};
-  const hit=new AssetCatalog(data.files,resolved.bindings).resolve(reference);
-  if(hit.state!=='resolved')throw Error(hit.state+': '+reference);
+  const catalog=usesSprite?(spriteCatalog??=new AssetCatalog(data.files,resolved.bindings)):(directCatalog??=new AssetCatalog(data.files));
+  const hit=catalog.resolve(reference);
+  if(hit.state!=='resolved')throw Error(hit.state+': '+reference+(resolved.partial?' (incomplete sprite inventory)':''));
   const raw=await o.readImage(hit.path);
   return {path:hit.path,bytes:new Uint8Array(raw),origin:'source',frames:hit.binding?.frames,warning:resolved.partial||data.warnings.length?'Incomplete source inventory':hit.binding&&hit.binding.frames!==1?'Texture sheet (not a cropped sprite)':undefined};
  };
@@ -47,7 +49,7 @@ export function entityImagePreview(label:(s:string)=>string,load:(reference:stri
   note.textContent=[...new Set(messages)].join(' · ');note.title=note.textContent;
  }
  function set(items:readonly ImageReference[],preferred?:string){
-  reset();refs=items.slice(0,24).map(x=>({...x}));if(!refs.length)return;root.hidden=false;
+  reset();refs=items.map(x=>({...x}));if(!refs.length)return;root.hidden=false;
   refs.forEach((r,i)=>{const opt=new Option(label(r.label),String(i));select.append(opt);});
   const i=refs.findIndex(r=>r.label===preferred);select.selectedIndex=i>=0?i:0;select.hidden=refs.length===1;void show();
  }
