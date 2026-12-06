@@ -1,0 +1,54 @@
+import {AssetCatalog,spriteBindings,validImagePath,type AssetInventory,type SpriteBinding} from './asset-catalog.ts';
+import {drawAssetPreview} from './asset-preview.ts';
+export type ImageReference={label:string;reference:string;bytes?:number[];original?:string};
+export type PreviewAsset={path:string;bytes:Uint8Array;origin:'source'|'draft';warning?:string};
+type Loader={images:()=>Promise<AssetInventory>;sprites:()=>Promise<AssetInventory>;readSprite:(path:string)=>Promise<string>;readImage:(path:string)=>Promise<ArrayBuffer|number[]>};
+export function entityAssetLoader(o:Loader){
+ let images:Promise<AssetInventory>|undefined,sprites:Promise<{bindings:SpriteBinding[];partial:boolean}>|undefined;
+ function imageInventory(){if(!images)images=o.images().catch(e=>{images=undefined;throw e;});return images;}
+ function spriteInventory(){
+  if(!sprites)sprites=(async()=>{
+   const data=await o.sprites(),bindings:SpriteBinding[]=[];let partial=!!data.warnings.length,total=0;const files=data.files.filter(f=>{total+=f.bytes;if(total>64*1024*1024){partial=true;return false;}return true;}).slice(0,2000);partial||=files.length!==data.files.length;
+   let cursor=0;await Promise.all(Array.from({length:4},async()=>{while(cursor<files.length){const file=files[cursor++];try{const result=spriteBindings(await o.readSprite(file.path),file.path);bindings.push(...result.bindings);partial||=result.issues.length>0;}catch{partial=true;}}}));return {bindings,partial};
+  })().catch(e=>{sprites=undefined;throw e;});return sprites;
+ }
+ return async (reference:string):Promise<PreviewAsset>=>{
+  const data=await imageInventory(),usesSprite=/^"?GFX_/i.test(reference.trim());
+  const resolved=usesSprite?await spriteInventory():{bindings:[],partial:false};
+  const hit=new AssetCatalog(data.files,resolved.bindings).resolve(reference);
+  if(hit.state!=='resolved')throw Error(hit.state+': '+reference);
+  const raw=await o.readImage(hit.path);
+  return {path:hit.path,bytes:new Uint8Array(raw),origin:'source',warning:resolved.partial||data.warnings.length?'Incomplete source inventory':hit.binding&&hit.binding.frames!==1?'Texture sheet (not a cropped sprite)':undefined};
+ };
+}
+export function portraitReferences(rows:readonly string[]):ImageReference[]{
+ return rows.flatMap(row=>{const index=row.indexOf(' = ');return index>0?[{label:row.slice(0,index),reference:row.slice(index+3)}]:[];});
+}
+export function entityImagePreview(label:(s:string)=>string,load:(reference:string)=>Promise<PreviewAsset>,width=156,height=210){
+ const root=document.createElement('div');root.className='entity-image-preview';root.hidden=true;
+ const select=document.createElement('select');select.setAttribute('aria-label',label('Image reference'));
+ const pictures=document.createElement('div');pictures.className='entity-image-pictures';
+ const note=document.createElement('small');note.setAttribute('role','status');root.append(select,pictures,note);
+ let refs:ImageReference[]=[],ticket=0;
+ function reset(){ticket++;refs=[];select.replaceChildren();pictures.replaceChildren();note.textContent='';root.hidden=true;}
+ async function show(){
+  const id=++ticket,item=refs[Number(select.value)];pictures.replaceChildren();note.textContent='';if(!item)return;
+  const render=async(reference:string,bytes?:number[])=>{
+   const image=bytes?{path:validImagePath(reference)?reference:'gfx/editor_preview.tga',bytes:Uint8Array.from(bytes),origin:'draft' as const}:await load(reference);
+   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+   await drawAssetPreview(canvas,image.path,image.bytes);
+   const card=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label(image.origin==='draft'?'Session draft':'Original image');card.title=image.path;card.append(canvas,caption);return {card,warning:'warning' in image?image.warning:undefined};
+  };
+  note.textContent=label('Loading image…');
+  const results=await Promise.allSettled([...(item.original?[render(item.original)]:[]),render(item.reference,item.bytes)]);
+  if(id!==ticket)return;const messages:string[]=[];
+  for(const result of results){if(result.status==='fulfilled'){pictures.append(result.value.card);if(result.value.warning)messages.push(label(result.value.warning));}else messages.push(label('Image preview unavailable')+': '+String(result.reason));}
+  note.textContent=[...new Set(messages)].join(' · ');note.title=note.textContent;
+ }
+ function set(items:readonly ImageReference[],preferred?:string){
+  reset();refs=items.slice(0,24).map(x=>({...x}));if(!refs.length)return;root.hidden=false;
+  refs.forEach((r,i)=>{const opt=new Option(label(r.label),String(i));select.append(opt);});
+  const i=refs.findIndex(r=>r.label===preferred);select.selectedIndex=i>=0?i:0;select.hidden=refs.length===1;void show();
+ }
+ select.addEventListener('change',()=>void show());return {root,set,reset};
+}

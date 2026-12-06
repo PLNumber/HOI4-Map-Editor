@@ -355,3 +355,6 @@ Read-only package browser and manifest revalidation, concise export summary and 
 
 ## R7a–b — shared asset foundation
 Scoped local image and GFX discovery/read, conservative source/draft sprite resolver, lazy bounded PNG/TGA/BC1–3 preview browser. Next R7c–d integrate actual entity flags and portraits with fields, then ideology/traits and transactional replacement. No unsupported sprite fallback or engine-compatibility claim.
+
+## R7c–d — integrated country and character image views
+Persistent country flag context, native generated/cloned flag preview parity, current portrait slot viewer and original/draft comparison in character editing. Existing edit transactions retained. Next ideology/trait image integration and shared replacement lifecycle. Actual installed-game verification pending.
