@@ -2145,6 +2145,16 @@ fn integrated_country_files(source:&Path,plans:&[NewCountryPlan],ideology_drafts
  }
  Ok(result)
 }
+// Restore preflight: validate the same native plans and exact composed state output as export.
+pub(crate) fn validate_checkpoint_new_countries(source:&Path,plans:&[NewCountryPlan],changes:&[StateChange])->Result<(),String>{
+ if plans.is_empty(){return Err("Missing new country plans".into());}
+ let groups=country_state_groups(plans)?;
+ if changes.len()!=groups.len()||changes.iter().any(|c|c.new_file||c.deleted||!c.names.is_empty()||!groups.contains_key(&c.state_id)){
+  return Err("Unexpected independent state changes in new country checkpoint".into());
+ }
+ integrated_country_files(source,plans,&[],changes,&[])?;
+ Ok(())
+}
 #[tauri::command]
 pub async fn export_new_country(request:NewCountryRequest)->Result<String,String>{
  tauri::async_runtime::spawn_blocking(move||{
