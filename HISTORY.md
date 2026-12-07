@@ -836,3 +836,7 @@
 ## Country filter and flag workspace integration (2026-12-07)
 - Country filter PR #2 merged into develop at 7f6773f after exact-head CI and synthetic Linux GUI browsing checks. Flag PR #3 exact head 52bf342 passed frontend/native/Windows packaging/Linux AppImage CI and synthetic Linux GUI flag matrix, import, three-size apply/restore and export checks. These are not full vanilla or engine acceptance.
 - Resolve divergent branches on feature/flag-editor: retain both workspace registrations, translations, mount calls and documentation; preserve country-filter changes and original flag implementation. Integrated exact-head CI and GUI regression still required before merging PR #3; main untouched.
+
+## National focus visual layout (2026-12-07)
+- Read-only first slice: literal x/y and relative_position_id offsets, unique local prerequisite and mutual-exclusion links, bounded scrollable schematic, selection-linked raw focus, cost, conditions, rewards and existing icon preview. Dynamic icons/coordinates, ambiguous IDs, cycles, overlaps and external references remain explicit source evidence; no simulated availability or inferred coordinates. No focus mutations or export claimed.
+- Added synthetic graph model tests. Exact-head CI and Linux GUI acceptance pending. No game assets committed.
