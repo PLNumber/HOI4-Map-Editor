@@ -836,3 +836,7 @@
 ## Country filter and flag workspace integration (2026-12-07)
 - Country filter PR #2 merged into develop at 7f6773f after exact-head CI and synthetic Linux GUI browsing checks. Flag PR #3 exact head 52bf342 passed frontend/native/Windows packaging/Linux AppImage CI and synthetic Linux GUI flag matrix, import, three-size apply/restore and export checks. These are not full vanilla or engine acceptance.
 - Resolve divergent branches on feature/flag-editor: retain both workspace registrations, translations, mount calls and documentation; preserve country-filter changes and original flag implementation. Integrated exact-head CI and GUI regression still required before merging PR #3; main untouched.
+
+## Character portrait workspace matrix (2026-12-07)
+- Feature-first character browser: display the six exact civilian/army/navy large/small portrait slots together, distinguish missing and ambiguous references, retain other literal references, jump from a uniquely editable original slot to the existing validated portrait editor. Preserve the active country/role/search filters after original portrait apply/restore and queued apply. Existing native journal/export and validation gates unchanged.
+- Added synthetic slot model regression. Exact-head CI and GUI acceptance pending; no vanilla files or assets committed.
