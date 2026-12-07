@@ -490,6 +490,7 @@ const K:Record<string,string>={
  "Apply queued portraits or clear queue first":"대기 초상화를 일괄 적용하거나 대기열을 비우세요.",
  "GFX creation preview":"GFX 생성 미리보기",
  "GFX edit preview":"GFX 편집 미리보기",
+ "Unparsed unrelated GFX sources — shared references may be incomplete":"구문 오류가 있는 별도 GFX 파일 · 공유 참조 정보가 불완전할 수 있음",
  "Graphics":"그래픽",
  "Stage GFX in project":"프로젝트에 GFX 등록",
  "Project GFX edits":"프로젝트 GFX 변경",

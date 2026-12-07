@@ -853,6 +853,9 @@ fn prepare_generic_replacement(source:&Path,name:&str,texture:&str,path:&str,ori
  let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
  let mut paths=HashSet::new();let mut occurrences=0usize;
  for (p,raw) in &raws{if !paths.insert(p.to_ascii_lowercase()){return Err("Ambiguous GFX file path".into());}
+  // An unrelated malformed file cannot prove a collision or be edited. Skip it
+  // only when the requested name is absent even as a raw case-folded substring.
+  if !raw.to_ascii_lowercase().contains(&name.to_ascii_lowercase()){continue;}
   for(a,b) in crate::province_create::spans(raw)?{if raw[a..b].trim_matches('"').eq_ignore_ascii_case(name){occurrences+=1;}}
  }
  if occurrences!=1{return Err("Missing or ambiguous GFX name".into());}
@@ -3281,4 +3284,9 @@ mod integrated_gfx_tests{use super::*;
 #[cfg(test)]
 mod multi_gfx_tests{use super::*;
  #[test]fn multiple_replacements_merge_disjoint_original_spans_and_new_sprites(){let root=std::env::temp_dir().join(format!("hoi4-multi-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();for p in ["a","b","c"]{fs::write(root.join(format!("gfx/{p}.dds")),p.as_bytes()).unwrap();}let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={ # preserve\r\n spriteType={name=GFX_A texturefile=\"gfx/a.dds\"} spriteType={name=GFX_B texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let make=|name:&str,texture:&str,replace:bool|{let replacement=replace.then(||GenericGfxReplacement{path:path.into(),original:raw.into()});let(expected,digest)=if replace{prepare_generic_replacement(&root,name,texture,path,raw).unwrap()}else{prepare_generic_gfx(&root,name,texture).unwrap()};GenericGfxDraft{name:name.into(),texture:texture.into(),expected,replacement,digest}};let drafts=vec![make("GFX_B","gfx/c.dds",true),make("GFX_A","gfx/b.dds",true),make("GFX_new2","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)];let files=integrated_gfx_files(&root,&drafts).unwrap();assert_eq!(files.len(),2);assert_eq!(String::from_utf8_lossy(&files[0].1),raw.replacen("gfx/a.dds","gfx/b.dds",1).rsplit_once("gfx/a.dds").map(|(a,b)|format!("{a}gfx/c.dds{b}")).unwrap());let generated=String::from_utf8_lossy(&files[1].1);assert!(generated.find("GFX_new1").unwrap()<generated.find("GFX_new2").unwrap());assert!(integrated_gfx_files(&root,&[make("GFX_new1","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)]).is_err());fs::write(root.join("gfx/c.dds"),b"changed").unwrap();assert!(integrated_gfx_files(&root,&drafts).is_err());assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);fs::remove_dir_all(root).unwrap();}
+}
+
+#[cfg(test)]
+mod malformed_generic_gfx_tests{use super::*;
+ #[test]fn unrelated_malformed_gfx_does_not_prevent_exact_replacement(){let root=std::env::temp_dir().join(format!("hoi4-malformed-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("gfx/b.dds"),b"b").unwrap();let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={spriteType={name=GFX_A texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let malformed=root.join("interface/malformed.gfx");fs::write(&malformed,"spriteTypes={spriteType={name=GFX_other texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_ok());fs::write(&malformed,"spriteTypes={spriteType={name=GFX_A texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_err());fs::remove_dir_all(root).unwrap();}
 }

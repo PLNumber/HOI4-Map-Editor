@@ -403,3 +403,6 @@ One optional generic GFX edit integrated into journal, legacy-compatible checkpo
 
 ## R8c-E3c3 / F3c — multiple GFX drafts
 Up to 16 generic draft records, 24 MiB scripts, exact identity upsert/removal, full batch native validation, source-span merge within generic GFX domain and deterministic generated file. Existing legacy checkpoint compatibility. Cross-domain merging and actual GUI/engine remain unverified; PR must pass CI before develop merge.
+
+## R8c-G1a/G2a — vanilla source audit
+162 supplied GFX files audited; one unclosed root blocked global planning. Skip unrelated malformed files only if target name absent, report partial shared-reference evidence, reject malformed target candidates. Native and frontend synthetic fixtures added; latest actual GUI still pending.
