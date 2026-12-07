@@ -391,3 +391,6 @@ Existing ideology icon UI now awaits read-only native output preparation before 
 
 ## R8c-E3a / F2a — bounded batch and GFX preview
 Read-only generic creation preview against existing textures; ideology icon batch staging through one existing native preflight/journal entry. Fix signed-zero crop CI failure. Generic GFX writes and cross-domain batches remain deferred; next verify latest CI and GUI queue behavior before broader writes.
+
+## R8c-E3b / F2b — bounded standalone GFX publication and portrait queue
+Existing-texture new sprite standalone mod export with native revalidation; existing character portrait slot batches use existing journal and checkpoint format. Generic replacement, mixed-session GFX drafts and cross-entity batches remain deferred. Next F3/G CI and real GUI round-trip, then extend only validated boundaries.

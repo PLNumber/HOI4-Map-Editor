@@ -66,3 +66,6 @@ test('original political role lifecycle preserves other fields',()=>{
  assert.throws(()=>patchOriginalCharacter('characters={AAA_old={country_leader={ideology=test visible={always=yes}}}}',[{...leader,value:'remove'}]));
  assert.throws(()=>patchOriginalCharacter(source,[{...advisor,value:'add political_advisor none Bad "Name"'}]));
 });
+
+import {stageOriginalPortraitBatch} from '../src/character-original-edit.ts';
+test('original portrait batch is atomic and preserves existing shared source references',()=>{const source='characters={AAA_old={portraits={army={small=GFX_shared large=GFX_big}}} BBB_old={portraits={army={small=GFX_shared}}}}';const changes=[[65,67,'small'],[156,210,'large']].map(([width,height,size])=>({id:'AAA_old',field:'portraits.army.'+size,value:'',bytes:Array.from(encodeFlagTga({width,height,rgba:new Uint8Array(width*height*4)}))}));const before=[];const next=stageOriginalPortraitBatch(before,path,source,'AAA_old',changes);assert.equal(next[0].changes.length,2);assert.match(next[0].modified,/BBB_old=\{portraits=\{army=\{small=GFX_shared/);assert.throws(()=>stageOriginalPortraitBatch(before,path,source,'AAA_old',[changes[0],changes[0]]));assert.throws(()=>stageOriginalPortraitBatch(before,path,source,'AAA_old',[changes[0],{...changes[1],bytes:[1]}]));assert.deepEqual(before,[]);});

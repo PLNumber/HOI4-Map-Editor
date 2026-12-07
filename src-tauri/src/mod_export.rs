@@ -785,6 +785,44 @@ pub async fn preflight_ideology_icons(icons:Vec<IdeologyIconDraft>,drafts:Vec<Id
   Ok(files.into_keys().collect())
  }).await.map_err(|e|e.to_string())?
 }
+const GENERATED_GFX_PATH:&str="interface/hoi4_editor_generated.gfx";
+// Standalone new sprite package: rederive output in Rust, never accept arbitrary script bytes.
+fn prepare_generic_gfx(source:&Path,name:&str,texture:&str)->Result<(String,String),String>{
+ let suffix=name.strip_prefix("GFX_").ok_or("Invalid GFX name")?;
+ if suffix.is_empty()||suffix.len()>120||!suffix.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid GFX name".into());}
+ if !safe_original_icon_texture(source,texture)||texture.split('/').any(|p|p.ends_with(['.',' '])){return Err("Invalid texture path".into());}
+ let bytes=crate::asset_sources::exact_gfx_texture(source,texture)?;
+ let folder=source.join("interface");let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;
+ if canonical!=folder{return Err("Redirected interface source".into());}
+ let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
+ if raws.keys().any(|p|p.eq_ignore_ascii_case(GENERATED_GFX_PATH)){return Err("Generated GFX path collision".into());}
+ let mut paths=HashSet::new();
+ for (path,raw) in &raws{
+  if !paths.insert(path.to_ascii_lowercase()){return Err("Ambiguous GFX file path".into());}
+  // Conservative collision check also catches names in unsupported sprite types and malformed scripts.
+  if raw.split(|c:char|!c.is_ascii_alphanumeric()&&c!='_').any(|t|t.eq_ignore_ascii_case(name)){return Err("Existing GFX name collision".into());}
+ }
+ let text=format!("spriteTypes = {{\n\tspriteType = {{\n\t\tname = \"{name}\"\n\t\ttexturefile = \"{texture}\"\n\t}}\n}}\n");
+ use sha2::{Digest,Sha256};let digest=Sha256::digest(&bytes).iter().map(|b|format!("{b:02x}")).collect::<String>();
+ Ok((text,digest))
+}
+#[tauri::command]
+pub async fn export_generic_gfx(name:String,texture:String,expected:String)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let(data,source)=crate::vanilla_loader::export_roots()?;
+  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
+  let (text,digest)=prepare_generic_gfx(&source,&name,&texture)?;
+  if expected!=text{return Err("GFX preview changed".into());}
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
+  let slug=format!("hoi4_gfx_{}_{stamp}",std::process::id());
+  let output=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
+  let descriptor=format!("name=\"HOI4 Sprite {stamp}\"\ntags={{\n \"Graphics\"\n}}\n");
+  crate::export_package::publish(&output,&slug,&descriptor,vec![(GENERATED_GFX_PATH.into(),text.clone().into_bytes())],||{
+   crate::vanilla_loader::verify_export_roots(&root,&source)?;
+   if prepare_generic_gfx(&source,&name,&texture)?!=(text,digest){return Err("GFX source changed during export".into());}Ok(())
+  })
+ }).await.map_err(|e|e.to_string())?
+}
 #[derive(Deserialize)]
 pub struct FactionNameDraft{group:String,path:Option<String>,original:Option<String>,names:Vec<String>}
 fn faction_key(group:&str,index:usize)->String{format!("EDITOR_DYNAMIC_FACTION_{group}_{}",index+1)}
@@ -3107,5 +3145,18 @@ mod tests{
   assert!(export(&data,&game,false,||Ok(()),vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,false,||Ok(()),vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
+ }
+}
+
+#[cfg(test)]
+mod generic_gfx_tests{
+ use super::*;
+ #[test]fn standalone_sprite_requires_exact_existing_texture_and_unique_name(){
+  let root=std::env::temp_dir().join(format!("hoi4-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"fixture").unwrap();
+  let root=fs::canonicalize(root).unwrap();let (text,digest)=prepare_generic_gfx(&root,"GFX_new","gfx/a.dds").unwrap();assert!(text.contains("texturefile = \"gfx/a.dds\""));assert_eq!(digest.len(),64);
+  assert!(prepare_generic_gfx(&root,"GFX_new","gfx/A.dds").is_err());assert!(prepare_generic_gfx(&root,"GFX_bad name","gfx/a.dds").is_err());assert!(prepare_generic_gfx(&root,"GFX_new","gfx/missing.dds").is_err());
+  fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=GFX_NEW}}").unwrap();assert!(prepare_generic_gfx(&root,"GFX_new","gfx/a.dds").is_err());
+  fs::remove_file(root.join("interface/base.gfx")).unwrap();fs::write(root.join(GENERATED_GFX_PATH),"spriteTypes={}").unwrap();assert!(prepare_generic_gfx(&root,"GFX_new","gfx/a.dds").is_err());fs::remove_dir_all(root).unwrap();
  }
 }

@@ -147,3 +147,10 @@ export function stageOriginalCharacter(before:readonly OriginalCharacterDraft[],
 export function validateOriginalCharacterDrafts(drafts:readonly OriginalCharacterDraft[]):void{
  const paths=new Set<string>();let bytes=0,portraitBytes=0;for(const d of drafts){bytes+=d.original.length*2+d.modified.length*2;if(!safePath(d.path)||paths.has(d.path.toLowerCase())||!d.changes.length||d.changes.length>2000||bytes>40*1024*1024||patchOriginalCharacter(d.original,d.changes)!==d.modified||d.original===d.modified)throw Error('Invalid original character draft');paths.add(d.path.toLowerCase());portraitBytes+=d.changes.reduce((n,c)=>n+(c.bytes?.length??0),0);if(portraitBytes>16*1024*1024)throw Error('Portrait payload exceeds 16 MiB');}
 }
+
+export function stageOriginalPortraitBatch(before:readonly OriginalCharacterDraft[],path:string,original:string,id:string,changes:readonly OriginalCharacterChange[]):OriginalCharacterDraft[]{
+ if(!changes.length||changes.length>6)throw Error('Invalid original portrait batch');
+ const seen=new Set<string>();let next=[...before];
+ for(const change of changes){if(change.id!==id||!originalPortraitSlot(change.field)||!change.bytes||seen.has(change.field))throw Error('Invalid or duplicate original portrait slot');seen.add(change.field);next=stageOriginalCharacter(next,path,original,change,id,change.field);}
+ validateOriginalCharacterDrafts(next);return next;
+}

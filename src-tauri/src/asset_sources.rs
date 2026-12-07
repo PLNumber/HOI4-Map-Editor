@@ -42,6 +42,14 @@ fn inventory(root:&Path,folder:&str,extensions:&[&str])->Result<AssetInventory,S
  if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected asset root".into());}
  let mut visited=0;walk(&root,&dir,folder,extensions,&mut out,&mut visited,0)?;out.files.sort_by(|a,b|a.path.cmp(&b.path));Ok(out)
 }
+// Require a unique exact path, including on case-insensitive filesystems.
+pub(crate) fn exact_gfx_texture(root:&Path,path:&str)->Result<Vec<u8>,String>{
+ let found=inventory(root,"gfx",&["dds","tga","png"])?;
+ if !found.warnings.is_empty(){return Err("Incomplete image inventory".into());}
+ let matches:Vec<_>=found.files.iter().filter(|f|f.path.eq_ignore_ascii_case(path)).collect();
+ if matches.len()!=1||matches[0].path!=path{return Err("Missing or ambiguous texture path".into());}
+ read(root,path,"gfx",&["dds","tga","png"],MAX_IMAGE)
+}
 #[tauri::command]
 pub async fn list_image_sources()->Result<AssetInventory,String>{
  tauri::async_runtime::spawn_blocking(||inventory(&crate::vanilla_loader::source_root()?,"gfx",&["dds","tga","png","jpg","jpeg"])).await.map_err(err)?
