@@ -388,3 +388,6 @@ Independent portrait size policies, individual crop controls and failed-pair gua
 
 ## R8c-E2 / F1 — domain-limited native icon preflight
 Existing ideology icon UI now awaits read-only native output preparation before journaling; existing checkpoint/export checks retained, image binding/byte integrity tests added. No generic GFX write permission or checkpoint schema expansion. Next E3/F2 broaden validated asset operations and add real UI/round-trip tests before enabling arbitrary sprite edits. CI pending.
+
+## R8c-E3a / F2a — bounded batch and GFX preview
+Read-only generic creation preview against existing textures; ideology icon batch staging through one existing native preflight/journal entry. Fix signed-zero crop CI failure. Generic GFX writes and cross-domain batches remain deferred; next verify latest CI and GUI queue behavior before broader writes.

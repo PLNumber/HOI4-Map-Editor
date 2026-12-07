@@ -22,3 +22,6 @@ test('other sprite kinds cannot be silently overwritten',()=>{
  assert.throws(()=>planGfxEdit(other,{mode:'create',name:'GFX_A',texture:'gfx/new.tga'},true));
  assert.throws(()=>planGfxEdit(other,{mode:'replace',name:'GFX_A',texture:'gfx/new.tga',expected:{path,texture:'gfx/a.dds'}},true));
 });
+
+import {planGfxForExistingTexture} from '../src/gfx-edit-plan.ts';
+test('existing texture planning requires exact unique path and complete inventory',()=>{const req={mode:'create',name:'GFX_New',texture:'gfx/new.tga'};assert.equal(planGfxForExistingTexture(sources,[{path:req.texture}],req,true).texture,req.texture);assert.throws(()=>planGfxForExistingTexture(sources,[],req,true));assert.throws(()=>planGfxForExistingTexture(sources,[{path:req.texture},{path:'gfx/NEW.tga'}],req,true));assert.throws(()=>planGfxForExistingTexture(sources,[{path:req.texture}],req,false));});

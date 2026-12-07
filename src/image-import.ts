@@ -11,7 +11,7 @@ export function imagePlacement(width:number,height:number,target:ImageTarget){
  const ax=target.anchorX??0.5,ay=target.anchorY??0.5;
  if(!Number.isFinite(ax)||!Number.isFinite(ay)||ax<0||ax>1||ay<0||ay>1)throw Error('Invalid image anchor');
  const scale=(target.fit==='cover'?Math.max:Math.min)(target.width/width,target.height/height),w=width*scale,h=height*scale;
- return {x:(target.width-w)*ax,y:(target.height-h)*ay,width:w,height:h};
+ return {x:(target.width-w)*ax||0,y:(target.height-h)*ay||0,width:w,height:h};
 }
 export async function prepareImageImport(file:File,targets:readonly ImageTarget[]):Promise<number[][]>{
  if(file.size>16*1024*1024||!targets.length||targets.length>6)throw Error('Invalid image import size or targets');

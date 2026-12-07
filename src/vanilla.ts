@@ -14,7 +14,7 @@ import {stageIdeologyLoc,type IdeologyLocEdit} from './ideology-localisation';
 import {stageIdeologyColor,type IdeologyColorEdit} from './ideology-color';
 import {stageIdeologyRule,type IdeologyRuleEdit} from './ideology-rules';
 import {stageIdeologyModifier,type IdeologyModifierEdit} from './ideology-modifiers';
-import {stageIdeologyIcon,validateIdeologyIcons,type IdeologyIconDraft,type IdeologyIconTarget} from './ideology-icons';
+import {stageIdeologyIconBatch,validateIdeologyIcons,type IdeologyIconDraft,type IdeologyIconTarget,type IdeologyIconChange} from './ideology-icons';
 import {stageIdeologyAttribute,type IdeologyAttributeEdit} from './ideology-attributes';
 import {stageFactionNames,validateFactionNames,type FactionNameDraft} from './ideology-factions';
 import {characterDraftSource,validateCharacterDrafts,cloneCharacterDraft,type CharacterDraft} from './character-create';
@@ -319,13 +319,13 @@ function mount(b:Bundle,local:boolean){
  let ideologyDrafts:IdeologyDraft[]=[];let ideologySource:ReturnType<typeof sourceIdeologyIds>|undefined;
  let ideologyIcons:IdeologyIconDraft[]=[];
  function applyIdeologyIcons(entries:readonly EditReplacement<IdeologyIconDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyIcons:undefined,e=>e.after);if(ready.length!==1||!ideologySource)throw Error('Invalid ideology icon transaction');validateIdeologyIcons(validateIdeologyDrafts(ideologySource,ideologyDrafts,ideologyTypeExtensions),ready[0],effectiveCountryTags());ideologyIcons=ready[0];}
- async function editIdeologyIcon(source:ReturnType<typeof sourceIdeologyIds>,target:IdeologyIconTarget,bytes:number[]|null):Promise<string[]>{
+ async function editIdeologyIcon(source:ReturnType<typeof sourceIdeologyIds>,changes:readonly IdeologyIconChange[]):Promise<string[]>{
   if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Ideology editing unavailable');
-  const after=stageIdeologyIcon(validateIdeologyDrafts(source,ideologyDrafts,ideologyTypeExtensions),ideologyIcons,target,bytes,effectiveCountryTags());
+  const after=stageIdeologyIconBatch(validateIdeologyDrafts(source,ideologyDrafts,ideologyTypeExtensions),ideologyIcons,changes,effectiveCountryTags());
   if(JSON.stringify(after)===JSON.stringify(ideologyIcons))return [];
   const before=JSON.stringify(projectPayload());
   // Removing a draft must remain possible even if the original source has since changed.
-  const paths=bytes===null?[]:await invoke<string[]>('preflight_ideology_icons',{icons:after,drafts:ideologyDrafts,extensions:ideologyTypeExtensions,countries:countryDraftsList().map(d=>d.plan)});
+  const paths=changes.every(x=>x.bytes===null)?[]:await invoke<string[]>('preflight_ideology_icons',{icons:after,drafts:ideologyDrafts,extensions:ideologyTypeExtensions,countries:countryDraftsList().map(d=>d.plan)});
   if(!canEdit||exporting||envBusy||rasterBusy||before!==JSON.stringify(projectPayload()))throw Error('Draft changed during image validation');
   ideologySource=source;
   if(edits.commit([{id:1,before:ideologyIcons,after}],applyIdeologyIcons))refreshAfterTransaction();
@@ -482,7 +482,7 @@ function mount(b:Bundle,local:boolean){
  const exportPackages=el<HTMLButtonElement>('v-export-packages'),exportResult=el<HTMLButtonElement>('v-export-result'),exportDetails=el<HTMLDetailsElement>('v-export-details'),exportSummary=el('v-export-summary');
  exportPackages.hidden=!local||!isTauri();
  const assetButton=el<HTMLButtonElement>('v-assets');assetButton.hidden=!local||!isTauri();
- mountAssetBrowser(assetButton,{label:t,list:()=>invoke('list_image_sources'),read:path=>invoke('read_image_source',{path})});
+ mountAssetBrowser(assetButton,{label:t,list:()=>invoke('list_image_sources'),read:path=>invoke('read_image_source',{path}),sprites:()=>invoke('list_sprite_sources'),readSprite:path=>invoke('read_sprite_source',{path})});
  const packageBrowser=mountExportBrowser(exportPackages,{label:t,list:()=>invoke('list_export_packages'),verify:id=>invoke('verify_export_package',{id})});
  let lastExportId:string|undefined,exportReviewRaw:string|undefined;
  exportResult.addEventListener('click',()=>{if(!lastExportId||exporting)return;exportDialog.close();packageBrowser.open(lastExportId);});

@@ -55,3 +55,10 @@ export function planGfxEdit(sources:readonly GfxSource[],request:GfxEditRequest,
  const before=hit.source.raw,after=before.slice(0,hit.node.valueStart)+'"'+request.texture+'"'+before.slice(hit.node.valueEnd);
  parseScript(after);return {path:hit.source.path,before,after,name:request.name,texture:request.texture,sharedTextureNames};
 }
+
+export function planGfxForExistingTexture(sources:readonly GfxSource[],images:readonly {path:string}[],request:GfxEditRequest,complete:boolean):GfxEditPlan{
+ if(!complete)throw Error('Incomplete source inventory');
+ const matches=images.filter(x=>key(x.path)===key(request.texture));
+ if(matches.length!==1||matches[0].path!==request.texture)throw Error('Missing or ambiguous exact texture path');
+ return planGfxEdit(sources,request,true);
+}

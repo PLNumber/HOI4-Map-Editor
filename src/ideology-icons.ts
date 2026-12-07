@@ -18,3 +18,16 @@ export function validateIdeologyIcons(registry:ContentRegistry,icons:readonly Id
 export function stageIdeologyIcon(registry:ContentRegistry,before:readonly IdeologyIconDraft[],target:IdeologyIconTarget,bytes:number[]|null,countries:readonly string[]=[]):IdeologyIconDraft[]{
  ideologySpriteName(target);const next=before.filter(e=>e.id!==target.id||e.domain!==target.domain||e.tag!==target.tag);if(bytes!==null){const previous=before.find(e=>e.id===target.id&&e.domain===target.domain&&e.tag===target.tag);if(previous&&JSON.stringify(previous.binding)!==JSON.stringify(target.binding))throw Error('Stale ideology sprite source');next.push({...target,binding:target.binding?{...target.binding}:undefined,bytes:bytes.slice()});}validateIdeologyIcons(registry,next,countries);return next;
 }
+
+export type IdeologyIconChange={target:IdeologyIconTarget;bytes:number[]|null};
+// Compose a batch in memory, then validate the final result before any journal mutation.
+export function stageIdeologyIconBatch(registry:ContentRegistry,before:readonly IdeologyIconDraft[],changes:readonly IdeologyIconChange[],countries:readonly string[]=[]):IdeologyIconDraft[]{
+ if(!changes.length||changes.length>50)throw Error('Invalid icon batch size');
+ const seen=new Set<string>();let next=[...before];
+ for(const {target,bytes} of changes){
+  const name=ideologySpriteName(target).toLowerCase();
+  if(seen.has(name))throw Error('Duplicate icon batch target: '+name);seen.add(name);
+  next=stageIdeologyIcon(registry,next,target,bytes,countries);
+ }
+ return next;
+}
