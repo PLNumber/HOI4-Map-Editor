@@ -20,3 +20,11 @@ export function characterListMatches(r:CharacterRecord,query:string,role:string,
  if(role&&(role==='none'?CHARACTER_ROLES.some(k=>r.roles[k]>0):!CHARACTER_ROLES.some(k=>k===role&&r.roles[k]>0)))return false;
  return matchesStudioSearch(query,r.id,r.name??'',r.path,draftName);
 }
+
+// Include registered countries even without direct recruits; retain unresolved
+// history tags as evidence, not guessed affiliations from character IDs.
+export function recruitmentCountryOptions(registered:readonly string[],refs:readonly CharacterRecruitment[],name:(tag:string)=>string){
+ const counts=new Map<string,number>();for(const ref of refs){const tag=recruitmentCountry(ref.path);if(tag)counts.set(tag,(counts.get(tag)??0)+1);}
+ const known=new Set(registered.filter(t=>/^[A-Z0-9]{3}$/.test(t)));
+ return [...new Set([...known,...counts.keys()])].sort().map(tag=>({tag,name:name(tag)||tag,count:counts.get(tag)??0,registered:known.has(tag)}));
+}

@@ -407,6 +407,13 @@ Up to 16 generic draft records, 24 MiB scripts, exact identity upsert/removal, f
 ## R8c-G1a/G2a — vanilla source audit
 162 supplied GFX files audited; one unclosed root blocked global planning. Skip unrelated malformed files only if target name absent, report partial shared-reference evidence, reject malformed target candidates. Native and frontend synthetic fixtures added; latest actual GUI still pending.
 
+## Feature-first country filtering
+User-approved feature -> country -> records pattern. Start with character direct-recruitment selector and localized tag search; extend to each supported feature with real reference semantics. Shared/global data remains accessible. Country-first workspace is not the target.
+
+National focus workspace initial read-only country filter based on explicit positive tag selection evidence. Shared/joint/complex roots retained. Full trigger semantics, graphical layout, localisation/assets and authoring remain follow-ups.
+
+Vanilla audit identified under-attribution when positive selection modifiers include DLC requirements. Include explicit same-scope positive tag/original_tag evidence while preserving unresolved/complex status. No trigger evaluation.
+
 ## Flag matrix initial slice
 Country selection -> Flags view -> registered ideology and exact variant rows, all three size columns. Bounded lazy preview and existing validated edit controls. Dedicated top-level flag workspace, explicit cosmetic reference mapping and missing-file creation remain follow-ups.
 
