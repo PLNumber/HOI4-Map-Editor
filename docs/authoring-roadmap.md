@@ -370,3 +370,6 @@ Desktop remains priority; web deferred. R8b adds independent experimental Linux 
 
 ## R8c-A1 — DDS preview compatibility
 Bounded legacy RGB and selected DX10 decoding, top-mip support, existing BC1/2/3 and synthetic regression tests. CI/vanilla replay pending. Next R8c-A2: audit local actual DDS masks, pitch and dimensions, validate previews against independent decoder and fix evidenced exceptions. Then R8c-B/C variant discovery and entity reference graph, D/E explicit crop/resize and safe GFX binding, F/G transactional round-trip and GUI regression. No name-suffix-only grouping, DDS encoder or mip generation claimed.
+
+## R8c-A2 — actual local image audit
+A1 CI and Linux build passed. Local replay of exact decoder: 18,220/18,229 DDS decoded across supplied interface/leader directories; all 1,142 leader DDS decoded. Nine intentional limits/unsupported cases remain (eight oversized, one RXGB). Representative pixel comparisons recorded in HISTORY. New native GUI/Windows/game verification and missing DLC/other assets not covered. Read-only local regression command added; next R8c-B variant metadata discovery, with no filename-only identity inference. Large sprite sheets require bounded frame-specific decoding, not an unbounded global limit increase.
