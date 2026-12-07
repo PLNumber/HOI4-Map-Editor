@@ -367,3 +367,6 @@ Original country trait frame metadata, JPEG preview, cached source indexes, shar
 
 ## R8b–c — Linux runtime verification prerequisite
 Desktop remains priority; web deferred. R8b adds independent experimental Linux AppImage build and artifact. R8c is actual runtime verification using the downloaded package and permitted local fixture data. Existing workspace/session refactor moves to R8d–e; R9–R12 remain planned. Linux build success is not GUI/game acceptance.
+
+## R8c-A1 — DDS preview compatibility
+Bounded legacy RGB and selected DX10 decoding, top-mip support, existing BC1/2/3 and synthetic regression tests. CI/vanilla replay pending. Next R8c-A2: audit local actual DDS masks, pitch and dimensions, validate previews against independent decoder and fix evidenced exceptions. Then R8c-B/C variant discovery and entity reference graph, D/E explicit crop/resize and safe GFX binding, F/G transactional round-trip and GUI regression. No name-suffix-only grouping, DDS encoder or mip generation claimed.

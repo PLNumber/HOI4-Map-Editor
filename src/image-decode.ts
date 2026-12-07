@@ -32,7 +32,7 @@ export async function decodeLocalImage(path:string,bytes:Uint8Array):Promise<Dec
   return {source:canvas,width,height,release:()=>{canvas.width=canvas.height=0;}};
  }
  const png=/\.png$/i.test(path),jpeg=/\.jpe?g$/i.test(path);
- if(!png&&!jpeg)throw Error('Choose PNG, JPEG, TGA or DDS (DXT1/3/5)');
+ if(!png&&!jpeg)throw Error('Choose PNG, JPEG, TGA or supported DDS');
  if(png)pngDimensions(bytes);else jpegDimensions(bytes);
  const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:png?'image/png':'image/jpeg'}));
  try{checkImageDimensions(bitmap.width,bitmap.height);return {source:bitmap,width:bitmap.width,height:bitmap.height,release:()=>bitmap.close()};}

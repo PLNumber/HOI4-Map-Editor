@@ -749,3 +749,7 @@
 
 ## R8b — Linux verification build (2026-12-07)
 - Added independent Ubuntu 22.04 x86-64 AppImage CI, Tauri system dependencies, stable Rust, lock checks, SHA-256 and downloadable 14-day artifact. Build only; actual launch pending. Windows remains primary. Web version deferred per user direction.
+
+## R8c-A1 — bounded DDS preview expansion (2026-12-07)
+- Add legacy RGB 16/24/32-bit mask decoding, tight/DWORD row pitch, DX10 single 2D RGBA8/BGRA8 (UNORM and sRGB), and top-mip preview while preserving BC1/2/3. Reject ambiguous masks/pitch, unsupported alpha modes, arrays, cube/volume textures and other compression. Existing byte/pixel limits remain unchanged. No DDS encoder or mip chain generation; image import still uses existing TGA preparation.
+- Add synthetic pixel/alpha/padding/mipmap/invalid-layout regression tests. CI and actual vanilla image replay are pending. No game resources added to Git; do not claim full vanilla coverage until measured.
