@@ -1,3 +1,4 @@
+import {gfxDraftFromPayload} from './gfx-draft.ts';
 // Preview only; do not treat summary validation as authoring validation.
 const domains={
  Map:['changes','definitionChanges','pixelChanges','newProvince','mergedProvince','regionChanges','transportChanges','environmentChanges','placementChanges'],
@@ -12,11 +13,13 @@ export function checkpointSummary(raw:string):{domain:string;count:number}[]{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid checkpoint preview');
  const payload=value as Record<string,unknown>;
  const keys=Object.values(domains).flat();
- if(Object.keys(payload).length!==keys.length)throw Error('Invalid checkpoint preview fields');
- return Object.entries(domains).map(([domain,fields])=>({domain,count:fields.reduce<number>((n,key)=>{
+ const gfx=gfxDraftFromPayload(raw);
+ if(Object.keys(payload).length!==keys.length+(gfx?1:0))throw Error('Invalid checkpoint preview fields');
+ const rows=Object.entries(domains).map(([domain,fields])=>({domain,count:fields.reduce<number>((n,key)=>{
   const v=payload[key];
   if(nullable.has(key)){if(v===null)return n;if(v&&typeof v==='object'&&!Array.isArray(v))return n+1;}
   else if(Array.isArray(v))return n+v.length;
   throw Error('Invalid checkpoint preview field: '+key);
  },0)}));
+ return gfx?[...rows,{domain:'Graphics',count:1}]:rows;
 }

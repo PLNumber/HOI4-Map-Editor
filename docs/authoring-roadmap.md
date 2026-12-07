@@ -397,3 +397,6 @@ Existing-texture new sprite standalone mod export with native revalidation; exis
 
 ## R8c-E3c1 / F3a — standalone GFX reference replacement and image fixtures
 Bounded replacement mode with independent native rederivation, stale source checks and manifest publication. Add portrait checkpoint and image package integrity regression tests. Mixed-session GFX schema/export remains deferred; next verify latest CI, complete integrated persistence design and actual GUI replay.
+
+## R8c-E3c2 / F3b — project GFX integration (bounded)
+One optional generic GFX edit integrated into journal, legacy-compatible checkpoint and combined native export, with exact source/texture revalidation and collision rejection. New tests pending CI; next verify native composite and real GUI save/restore/export. Multiple generic edits and same-file merging remain deferred.
