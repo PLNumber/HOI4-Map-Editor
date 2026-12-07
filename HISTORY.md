@@ -818,3 +818,7 @@
 
 ## Standalone flag workspace (2026-12-07)
 - Add Flags to studio navigation as a feature-first country selector. Reuse the same matrix and validated three-size flag journal callbacks, source country registration catalog, localized search, and workspace mutation/stale guards. Missing/ambiguous sources remain read-only. The matrix defaults open here; fix initial render after option population. No new-country flag editing or missing variant creation. Previous branch frontend CI passed; current exact head pending.
+
+## Flag matrix Linux GUI audit (2026-12-07)
+- Exact previous head 1509db4: frontend/native/Linux build PASS, Windows packaging pending at inspection. Downloaded AppImage checksum matched, extracted and launched at 1280x720 on virtual X11 with software rendering. Supplied vanilla archive/source linked: independent Flags workspace listed 439 registered countries; GER search/selection, all three sizes, four ideology rows, missing base slots and literal variants rendered correctly. Selected GER_fascism row correctly loaded the existing editor. No edit/save/export exercised in this GUI session.
+- Observed long variant labels widening the first column and the editor below a long scroll. Bound matrix scroll height, fixed column proportions, wrap literal stems, retain sticky headers and jump to selected editor with keyboard focus. Add standard ideology display labels, leave custom IDs literal. Updated head still requires CI and GUI retest before merge. No vanilla files changed or committed.
