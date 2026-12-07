@@ -479,6 +479,8 @@ const K:Record<string,string>={
  "Refine search to show more images":"검색어를 좁혀 더 보기",
  "Country flags":"국기",
  "Flag variant":"국기 유형",
+ "Flag matrix":"이념별 · 크기별 국기",
+ "Base flag":"기본 국기",
  "No flag variants":"국기 없음",
  "Incomplete or invalid flag set — read only":"불완전한 국기 세트 · 조회 전용",
  "Unexpected image dimensions":"규격 불일치",

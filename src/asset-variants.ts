@@ -72,3 +72,15 @@ export function flagVariantStatus(set:FlagVariantSet):('present'|'missing'|'ambi
 export function slotDiagnosticCounts(links:readonly SlotLink[]){
  return {resolved:links.filter(x=>x.state==='resolved').length,draft:links.filter(x=>x.state==='draft').length,missing:links.filter(x=>x.state==='missing').length,ambiguous:links.filter(x=>x.state==='ambiguous').length,unsupported:links.filter(x=>x.state==='unsupported').length,shared:links.filter(x=>x.sharedSlots.length>0).length};
 }
+
+export type FlagMatrixRow={stem:string;kind:'base'|'ideology'|'variant';ideology?:string;set?:FlagVariantSet};
+// Classify only exact country+registered ideology group identities. Unknown suffixes
+// remain literal variants, not inferred cosmetic tags or ideology subtypes.
+export function flagMatrixRows(tag:string,sets:readonly FlagVariantSet[],groups:readonly string[]):FlagMatrixRow[]{
+ const source=new Map(sets.filter(s=>flagStem(tag,s.stem)).map(s=>[s.stem,s]));
+ const expected=[...new Set(groups.filter(g=>/^[A-Za-z0-9_]+$/.test(g)&&flagStem(tag,tag+'_'+g)))].sort();
+ const rows:FlagMatrixRow[]=[{stem:tag,kind:'base',set:source.get(tag)}];source.delete(tag);
+ for(const ideology of expected){const stem=tag+'_'+ideology;rows.push({stem,kind:'ideology',ideology,set:source.get(stem)});source.delete(stem);}
+ for(const [stem,set] of [...source].sort(([a],[b])=>a.localeCompare(b)))rows.push({stem,kind:'variant',set});
+ return rows;
+}
