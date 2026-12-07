@@ -411,3 +411,5 @@ Up to 16 generic draft records, 24 MiB scripts, exact identity upsert/removal, f
 User-approved feature -> country -> records pattern. Start with character direct-recruitment selector and localized tag search; extend to each supported feature with real reference semantics. Shared/global data remains accessible. Country-first workspace is not the target.
 
 National focus workspace initial read-only country filter based on explicit positive tag selection evidence. Shared/joint/complex roots retained. Full trigger semantics, graphical layout, localisation/assets and authoring remain follow-ups.
+
+Vanilla audit identified under-attribution when positive selection modifiers include DLC requirements. Include explicit same-scope positive tag/original_tag evidence while preserving unresolved/complex status. No trigger evaluation.

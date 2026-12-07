@@ -819,3 +819,6 @@
 
 ## Feature-first national focus browse (2026-12-07)
 - Add read-only National focuses workspace with country selector, source tree/root records, focus ID lists and original script. Classify only literal direct positive add/tag modifiers in the country block; preserve shared/joint and unknown/complex conditions as separate filters. Do not infer nationality from filename or ID. No evaluated availability, graphical tree editor, icon editor or focus mutations yet. Source partial diagnostics retained; synthetic tests added, CI/GUI pending.
+
+## Country focus evidence audit (2026-12-07)
+- Local supplied vanilla common archive: 82 national-focus TXT files; an independent port of the source-span parser accepted 81, with one unexpected closing token in TSR_lingguang_incident_joint_branch.txt. Accepted roots: 68 trees, 335 shared and 273 joint. Previous strict direct-positive-two-field rule linked only 9 trees; 47 unlinked modifier patterns contained add/tag/has_dlc. Broaden evidence to direct tag/original_tag and same-scope AND/OR under positive add, retaining complex diagnostics and excluding negation/scoped triggers. This is not an availability evaluator. Synthetic regression added. Exact updated head CI and GUI remain pending.

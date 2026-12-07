@@ -120,7 +120,7 @@ const K:Record<string,string>={
  "Focus trees":"국가중점 트리",
  "Shared / joint focuses":"공용 / 공동 중점",
  "Unresolved / complex conditions":"미확인 / 복합 조건",
- "Direct positive tag conditions only — not evaluated game availability":"명시적인 양수 태그 조건만 표시 · 실제 게임 적용 여부 미판정",
+ "Positive tag evidence only — conditions not evaluated":"양수 국가 태그 근거만 표시 · 조건 충족 여부 미판정",
  "No explicit country evidence":"명시적 국가 근거 없음",
  "Complex country conditions":"복합 국가 조건",
 
