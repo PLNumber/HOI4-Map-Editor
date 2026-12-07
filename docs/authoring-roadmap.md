@@ -382,3 +382,6 @@ Country flags show known three-size variants, including incomplete sets as read-
 
 ## R8c-D1/D2 — explicit crop and resize preparation
 Shared contain/cover/stretch and alignment policy, combined pixel limit, selected-role portrait pair generation, and flag triple fit selection. Existing independent slots, apply/journal/export validators remain authoritative; no DDS encoder or generic image editing. New CI and actual GUI acceptance pending. Next D3 review/fix interactive preparation and per-size crop flexibility, then R8c-E safe GFX reference management.
+
+## R8c-D3 / E1 — per-size crop and GFX planning foundation
+Independent portrait size policies, individual crop controls and failed-pair guard. Pure bounded literal GFX planner with collision and stale checks; no new export path yet. Next E2 integrate explicit source evidence and native validation with UI/transaction before enabling writes, then F persistence/export and G GUI. CI pending.

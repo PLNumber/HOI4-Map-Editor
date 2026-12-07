@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planGfxEdit} from '../src/gfx-edit-plan.ts';
+const path='interface/test.gfx',raw='spriteTypes = {\n # retain this\n spriteType = { name = "GFX_A" texturefile = "gfx/a.dds" noOfFrames = 1 }\n spriteType = { name = "GFX_B" texturefile = "gfx/b.tga" }\n}\n',sources=[{path,raw}];
+test('new literal sprite plan detects case insensitive name and output collisions',()=>{
+ const request={mode:'create',name:'GFX_New',texture:'gfx/new.tga'};
+ const plan=planGfxEdit(sources,request,true);assert.equal(plan.before,null);assert.match(plan.after,/GFX_New/);
+ assert.throws(()=>planGfxEdit(sources,{...request,name:'gfx_a'},true));
+ assert.throws(()=>planGfxEdit(sources,request,false));
+ assert.throws(()=>planGfxEdit(sources,request,true,path));
+ assert.throws(()=>planGfxEdit(sources,{...request,texture:'gfx/../x.tga'},true));
+});
+test('unique replacement preserves all unrelated bytes and reports shared target texture',()=>{
+ const request={mode:'replace',name:'GFX_A',texture:'gfx/b.tga',expected:{path,texture:'gfx/a.dds'}};
+ const plan=planGfxEdit(sources,request,true);assert.equal(plan.before,raw);assert.equal(plan.after,raw.replace('"gfx/a.dds"','"gfx/b.tga"'));assert.deepEqual(plan.sharedTextureNames,['GFX_B']);
+ assert.throws(()=>planGfxEdit(sources,{...request,expected:{path,texture:'gfx/stale.dds'}},true));
+ assert.throws(()=>planGfxEdit([{path,raw:raw.replace('noOfFrames = 1','noOfFrames = 2')}],request,true));
+ assert.throws(()=>planGfxEdit([...sources,{path:'interface/other.gfx',raw}],request,true));
+});
+test('other sprite kinds cannot be silently overwritten',()=>{
+ const other=[{path,raw:'spriteTypes={ corneredTileSpriteType={name=GFX_A texturefile="gfx/a.dds"} }'}];
+ assert.throws(()=>planGfxEdit(other,{mode:'create',name:'GFX_A',texture:'gfx/new.tga'},true));
+ assert.throws(()=>planGfxEdit(other,{mode:'replace',name:'GFX_A',texture:'gfx/new.tga',expected:{path,texture:'gfx/a.dds'}},true));
+});

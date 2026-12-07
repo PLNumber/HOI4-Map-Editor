@@ -81,6 +81,7 @@ const K:Record<string,string>={
  "Prepare both sizes":"대형·소형 생성",
  "Both sizes prepared — apply character to stage":"두 규격 준비 완료 · 인물 적용 필요",
  "Image fit":"이미지 맞춤",
+ "Crop settings":"크롭 설정",
  "Fit with padding":"비율 유지 · 여백",
  "Crop to fill":"비율 유지 · 크롭",
  "Stretch to fit":"규격에 맞춰 늘리기",
