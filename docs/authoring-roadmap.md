@@ -413,3 +413,10 @@ User-approved feature -> country -> records pattern. Start with character direct
 National focus workspace initial read-only country filter based on explicit positive tag selection evidence. Shared/joint/complex roots retained. Full trigger semantics, graphical layout, localisation/assets and authoring remain follow-ups.
 
 Vanilla audit identified under-attribution when positive selection modifiers include DLC requirements. Include explicit same-scope positive tag/original_tag evidence while preserving unresolved/complex status. No trigger evaluation.
+
+## Flag matrix initial slice
+Country selection -> Flags view -> registered ideology and exact variant rows, all three size columns. Bounded lazy preview and existing validated edit controls. Dedicated top-level flag workspace, explicit cosmetic reference mapping and missing-file creation remain follow-ups.
+
+Standalone Flags workspace now shares the country flag panel and session drafts; country search precedes variant matrix. New-country flags and missing-file creation remain separate work. GUI and CI acceptance pending.
+
+Linux GUI audit confirmed standalone flag matrix and GER row selection. Compact scrollable matrix and direct editor focus added after observation; exact updated build needs retest. Missing slots remain explicitly missing.

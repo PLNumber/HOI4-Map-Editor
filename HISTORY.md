@@ -822,3 +822,17 @@
 
 ## Country focus evidence audit (2026-12-07)
 - Local supplied vanilla common archive: 82 national-focus TXT files; an independent port of the source-span parser accepted 81, with one unexpected closing token in TSR_lingguang_incident_joint_branch.txt. Accepted roots: 68 trees, 335 shared and 273 joint. Previous strict direct-positive-two-field rule linked only 9 trees; 47 unlinked modifier patterns contained add/tag/has_dlc. Broaden evidence to direct tag/original_tag and same-scope AND/OR under positive add, retaining complex diagnostics and excluding negation/scoped triggers. This is not an availability evaluator. Synthetic regression added. Exact updated head CI and GUI remain pending.
+
+## Country flag matrix (2026-12-07)
+- Feature-first flags view: in the existing country Flags tab, provide collapsible paginated ideology/stem × three-size matrix with actual per-slot images, registered ideology rows even when absent, and unresolved literal variants separate from confirmed ideology groups. Four concurrent reads, 16 rows/page, stale async cancellation. Click row to use the existing complete-set editor. Draft previews and missing/ambiguous indicators retained. No automatic creation of missing files, no cosmetic affiliation guessing or edit/export schema change. CI and actual GUI pending.
+
+## Standalone flag workspace (2026-12-07)
+- Add Flags to studio navigation as a feature-first country selector. Reuse the same matrix and validated three-size flag journal callbacks, source country registration catalog, localized search, and workspace mutation/stale guards. Missing/ambiguous sources remain read-only. The matrix defaults open here; fix initial render after option population. No new-country flag editing or missing variant creation. Previous branch frontend CI passed; current exact head pending.
+
+## Flag matrix Linux GUI audit (2026-12-07)
+- Exact previous head 1509db4: frontend/native/Linux build PASS, Windows packaging pending at inspection. Downloaded AppImage checksum matched, extracted and launched at 1280x720 on virtual X11 with software rendering. Supplied vanilla archive/source linked: independent Flags workspace listed 439 registered countries; GER search/selection, all three sizes, four ideology rows, missing base slots and literal variants rendered correctly. Selected GER_fascism row correctly loaded the existing editor. No edit/save/export exercised in this GUI session.
+- Observed long variant labels widening the first column and the editor below a long scroll. Bound matrix scroll height, fixed column proportions, wrap literal stems, retain sticky headers and jump to selected editor with keyboard focus. Add standard ideology display labels, leave custom IDs literal. Updated head still requires CI and GUI retest before merge. No vanilla files changed or committed.
+
+## Country filter and flag workspace integration (2026-12-07)
+- Country filter PR #2 merged into develop at 7f6773f after exact-head CI and synthetic Linux GUI browsing checks. Flag PR #3 exact head 52bf342 passed frontend/native/Windows packaging/Linux AppImage CI and synthetic Linux GUI flag matrix, import, three-size apply/restore and export checks. These are not full vanilla or engine acceptance.
+- Resolve divergent branches on feature/flag-editor: retain both workspace registrations, translations, mount calls and documentation; preserve country-filter changes and original flag implementation. Integrated exact-head CI and GUI regression still required before merging PR #3; main untouched.
