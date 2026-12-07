@@ -373,3 +373,6 @@ Bounded legacy RGB and selected DX10 decoding, top-mip support, existing BC1/2/3
 
 ## R8c-A2 — actual local image audit
 A1 CI and Linux build passed. Local replay of exact decoder: 18,220/18,229 DDS decoded across supplied interface/leader directories; all 1,142 leader DDS decoded. Nine intentional limits/unsupported cases remain (eight oversized, one RXGB). Representative pixel comparisons recorded in HISTORY. New native GUI/Windows/game verification and missing DLC/other assets not covered. Read-only local regression command added; next R8c-B variant metadata discovery, with no filename-only identity inference. Large sprite sheets require bounded frame-specific decoding, not an unbounded global limit increase.
+
+## R8c-B1 / C1 — explicit variant foundation
+Add header metadata, exact flag directory/stem sets, and selected-entity explicit role/slot reference graph; shared-source indicator and actual dimensions in existing image previews. Bounded read-only model, not a global dependency graph or write API. Next B2/C2: wire flag groups to country UI and broaden reference evidence/diagnostics across supported domains; then crop/resize and coordinated GFX/asset changes. CI and actual GUI verification required.
