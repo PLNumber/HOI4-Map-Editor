@@ -385,3 +385,6 @@ Shared contain/cover/stretch and alignment policy, combined pixel limit, selecte
 
 ## R8c-D3 / E1 — per-size crop and GFX planning foundation
 Independent portrait size policies, individual crop controls and failed-pair guard. Pure bounded literal GFX planner with collision and stale checks; no new export path yet. Next E2 integrate explicit source evidence and native validation with UI/transaction before enabling writes, then F persistence/export and G GUI. CI pending.
+
+## R8c-E2 / F1 — domain-limited native icon preflight
+Existing ideology icon UI now awaits read-only native output preparation before journaling; existing checkpoint/export checks retained, image binding/byte integrity tests added. No generic GFX write permission or checkpoint schema expansion. Next E3/F2 broaden validated asset operations and add real UI/round-trip tests before enabling arbitrary sprite edits. CI pending.

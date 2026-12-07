@@ -319,7 +319,18 @@ function mount(b:Bundle,local:boolean){
  let ideologyDrafts:IdeologyDraft[]=[];let ideologySource:ReturnType<typeof sourceIdeologyIds>|undefined;
  let ideologyIcons:IdeologyIconDraft[]=[];
  function applyIdeologyIcons(entries:readonly EditReplacement<IdeologyIconDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyIcons:undefined,e=>e.after);if(ready.length!==1||!ideologySource)throw Error('Invalid ideology icon transaction');validateIdeologyIcons(validateIdeologyDrafts(ideologySource,ideologyDrafts,ideologyTypeExtensions),ready[0],effectiveCountryTags());ideologyIcons=ready[0];}
- function editIdeologyIcon(source:ReturnType<typeof sourceIdeologyIds>,target:IdeologyIconTarget,bytes:number[]|null){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Ideology editing unavailable');ideologySource=source;const after=stageIdeologyIcon(validateIdeologyDrafts(source,ideologyDrafts,ideologyTypeExtensions),ideologyIcons,target,bytes,effectiveCountryTags());if(JSON.stringify(after)===JSON.stringify(ideologyIcons))return;if(edits.commit([{id:1,before:ideologyIcons,after}],applyIdeologyIcons))refreshAfterTransaction();}
+ async function editIdeologyIcon(source:ReturnType<typeof sourceIdeologyIds>,target:IdeologyIconTarget,bytes:number[]|null):Promise<string[]>{
+  if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Ideology editing unavailable');
+  const after=stageIdeologyIcon(validateIdeologyDrafts(source,ideologyDrafts,ideologyTypeExtensions),ideologyIcons,target,bytes,effectiveCountryTags());
+  if(JSON.stringify(after)===JSON.stringify(ideologyIcons))return [];
+  const before=JSON.stringify(projectPayload());
+  // Removing a draft must remain possible even if the original source has since changed.
+  const paths=bytes===null?[]:await invoke<string[]>('preflight_ideology_icons',{icons:after,drafts:ideologyDrafts,extensions:ideologyTypeExtensions,countries:countryDraftsList().map(d=>d.plan)});
+  if(!canEdit||exporting||envBusy||rasterBusy||before!==JSON.stringify(projectPayload()))throw Error('Draft changed during image validation');
+  ideologySource=source;
+  if(edits.commit([{id:1,before:ideologyIcons,after}],applyIdeologyIcons))refreshAfterTransaction();
+  return paths;
+ }
  let ideologyTypeExtensions:IdeologyTypeExtension[]=[];
  function applyIdeologyExtensions(entries:readonly EditReplacement<IdeologyTypeExtension[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyTypeExtensions:undefined,e=>e.after);if(ready.length!==1||!ideologySource)throw Error('Invalid ideology type transaction');validateIdeologyIcons(validateIdeologyDrafts(ideologySource,ideologyDrafts,ready[0]),ideologyIcons,effectiveCountryTags());validateCharacterDrafts(effectiveCharacterSourceIds(),characterDrafts,effectiveLeaderTypes(ideologyDrafts,ready[0]),effectiveAdvisorTraits(),effectiveUnitCatalog());ideologyTypeExtensions=ready[0];}
  function stageIdeologyExtensions(source:ReturnType<typeof sourceIdeologyIds>,extensions:IdeologyTypeExtension[]){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Ideology editing unavailable');ideologySource=source;validateIdeologyDrafts(source,ideologyDrafts,extensions);if(edits.commit([{id:1,before:ideologyTypeExtensions,after:extensions.map(e=>({...e,type:{...e.type}}))}],applyIdeologyExtensions))refreshAfterTransaction();}

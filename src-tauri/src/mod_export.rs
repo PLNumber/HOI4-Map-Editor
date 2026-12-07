@@ -774,6 +774,17 @@ fn prepare_ideology_icons(source:&Path,icons:&[IdeologyIconDraft],drafts:&[Ideol
  gfx.push_str("}\n");let path="interface/zz_editor_ideology_icons.gfx".to_owned();if fs::symlink_metadata(source.join(&path)).is_ok()||files.contains_key(&path){return Err("Ideology sprite file collision".into());}
  output.insert(path,gfx.into_bytes());files.extend(output);prepare_original_icon_edits(source,icons,files)
 }
+// Read-only preparation uses the same authority as actual mod export. No game or mod files are written.
+#[tauri::command]
+pub async fn preflight_ideology_icons(icons:Vec<IdeologyIconDraft>,drafts:Vec<IdeologyDraft>,extensions:Vec<IdeologyTypeExtension>,countries:Vec<NewCountryPlan>)->Result<Vec<String>,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let(data,source)=crate::vanilla_loader::export_roots()?;
+  let mut files=BTreeMap::new();
+  prepare_ideology_icons(&source,&icons,&drafts,&extensions,&countries,&mut files)?;
+  crate::vanilla_loader::verify_export_roots(&data,&source)?;
+  Ok(files.into_keys().collect())
+ }).await.map_err(|e|e.to_string())?
+}
 #[derive(Deserialize)]
 pub struct FactionNameDraft{group:String,path:Option<String>,original:Option<String>,names:Vec<String>}
 fn faction_key(group:&str,index:usize)->String{format!("EDITOR_DYNAMIC_FACTION_{group}_{}",index+1)}
