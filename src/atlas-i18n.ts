@@ -116,6 +116,7 @@ const K:Record<string,string>={
  "Remove this ideology draft?":"이 이념 초안을 삭제할까요?",
  "Country type":"국가 유형",
  "All countries":"모든 국가",
+ "Find country name or tag":"국가명 또는 태그 검색",
  "Review":"검토",
  "Review country configuration":"국가 설정 검토",
  "Review is a local preview, not native export validation.":"현재 입력값의 미리보기입니다. 네이티브 내보내기 검증과는 별개입니다.",
