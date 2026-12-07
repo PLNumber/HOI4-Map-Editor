@@ -799,3 +799,7 @@
 ## R8c-E3c2 / F3b — bounded project GFX integration (2026-12-07)
 - Add optional single generic GFX draft to project payload, journal, summary, restore slices and native integrated export. Legacy payloads remain unchanged when no GFX draft exists. Existing texture digest pinned at native preflight; exact source and output script rederived at export and restore. Reserve ideology/trait sprite namespaces; final package path collision validator rejects overlaps rather than merging arbitrary GFX scripts. Existing standalone export remains available in clean sessions.
 - Add old/new checkpoint partition and digest integrity fixtures. Generic GFX still limited to one draft, existing textures and conservative single-frame declarations; no arbitrary imported texture writes or same-file multi-editor merges. CI and actual GUI verification pending.
+
+## Branch strategy migration (2026-12-07)
+- User approved per-feature branches, automatic verified PR integration into develop, and explicit approval gate for main. Preserve feature/state-editor-base at 75d0bb0 as historical migration baseline. main at 7d678d2 has diverged (370 ahead / 1 behind from main to old feature branch); release reconciliation remains required. Migration itself is not a validation result.
+- Expand integration and Linux workflow push triggers to main/develop/feature/**/fix/**. CI results required for exact feature head before merging. No existing history rewritten or main changes.

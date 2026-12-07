@@ -1,7 +1,7 @@
 name: Linux AppImage verification build
 on:
   push:
-    branches: [feature/state-editor-base]
+    branches: [main, develop, 'feature/**', 'fix/**']
     paths:
       - 'src/**'
       - 'src-tauri/**'

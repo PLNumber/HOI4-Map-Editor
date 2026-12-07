@@ -1,7 +1,7 @@
 name: Authoring integration checks
 on:
   push:
-    branches: [feature/state-editor-base]
+    branches: [main, develop, 'feature/**', 'fix/**']
   workflow_dispatch:
 permissions:
   contents: read
