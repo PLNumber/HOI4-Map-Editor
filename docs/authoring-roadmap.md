@@ -379,3 +379,6 @@ Add header metadata, exact flag directory/stem sets, and selected-entity explici
 
 ## R8c-B2 / C2 — bounded variant browser and slot diagnostics
 Country flags show known three-size variants, including incomplete sets as read-only; native complete set checks gate mutation. Entity preview shows compact reference diagnostics and partial inventory status. Existing draft TGA display corrected. B1/C1 CI passed; new CI and actual GUI acceptance pending. Next R8c-D crop/resize tools; full cross-entity dependency tracking and new asset creation remain separate.
+
+## R8c-D1/D2 — explicit crop and resize preparation
+Shared contain/cover/stretch and alignment policy, combined pixel limit, selected-role portrait pair generation, and flag triple fit selection. Existing independent slots, apply/journal/export validators remain authoritative; no DDS encoder or generic image editing. New CI and actual GUI acceptance pending. Next D3 review/fix interactive preparation and per-size crop flexibility, then R8c-E safe GFX reference management.
