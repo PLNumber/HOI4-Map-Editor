@@ -409,3 +409,5 @@ Up to 16 generic draft records, 24 MiB scripts, exact identity upsert/removal, f
 
 ## Flag matrix initial slice
 Country selection -> Flags view -> registered ideology and exact variant rows, all three size columns. Bounded lazy preview and existing validated edit controls. Dedicated top-level flag workspace, explicit cosmetic reference mapping and missing-file creation remain follow-ups.
+
+Standalone Flags workspace now shares the country flag panel and session drafts; country search precedes variant matrix. New-country flags and missing-file creation remain separate work. GUI and CI acceptance pending.

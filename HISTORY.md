@@ -815,3 +815,6 @@
 
 ## Country flag matrix (2026-12-07)
 - Feature-first flags view: in the existing country Flags tab, provide collapsible paginated ideology/stem × three-size matrix with actual per-slot images, registered ideology rows even when absent, and unresolved literal variants separate from confirmed ideology groups. Four concurrent reads, 16 rows/page, stale async cancellation. Click row to use the existing complete-set editor. Draft previews and missing/ambiguous indicators retained. No automatic creation of missing files, no cosmetic affiliation guessing or edit/export schema change. CI and actual GUI pending.
+
+## Standalone flag workspace (2026-12-07)
+- Add Flags to studio navigation as a feature-first country selector. Reuse the same matrix and validated three-size flag journal callbacks, source country registration catalog, localized search, and workspace mutation/stale guards. Missing/ambiguous sources remain read-only. The matrix defaults open here; fix initial render after option population. No new-country flag editing or missing variant creation. Previous branch frontend CI passed; current exact head pending.
