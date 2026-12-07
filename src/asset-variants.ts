@@ -1,4 +1,4 @@
-import {FLAG_SIZES} from './country-flags.ts';
+import {FLAG_SIZES,flagStem} from './country-flags.ts';
 import {literalReference,type AssetSource,type AssetResolution} from './asset-catalog.ts';
 import {pngDimensions,jpegDimensions} from './image-decode.ts';
 
@@ -60,4 +60,15 @@ export function entityAssetLinks(slots:readonly AssetSlot[],resolve:(reference:s
  for(const link of links)if(link.path){const k=link.path.toLowerCase();const list=paths.get(k)??[];list.push(link.index);paths.set(k,list);}
  for(const link of links)if(link.path)link.sharedSlots=(paths.get(link.path.toLowerCase())??[]).filter(i=>i!==link.index);
  return links;
+}
+
+// Source path evidence only. The native complete-set validator remains authoritative for edits.
+export function countryFlagVariants(sources:readonly AssetSource[],tag:string):FlagVariantSet[]{
+ return flagVariantSets(sources).filter(set=>flagStem(tag,set.stem));
+}
+export function flagVariantStatus(set:FlagVariantSet):('present'|'missing'|'ambiguous')[]{
+ return set.slots.map(s=>s.paths.length===1?'present':s.paths.length===0?'missing':'ambiguous');
+}
+export function slotDiagnosticCounts(links:readonly SlotLink[]){
+ return {resolved:links.filter(x=>x.state==='resolved').length,draft:links.filter(x=>x.state==='draft').length,missing:links.filter(x=>x.state==='missing').length,ambiguous:links.filter(x=>x.state==='ambiguous').length,unsupported:links.filter(x=>x.state==='unsupported').length,shared:links.filter(x=>x.sharedSlots.length>0).length};
 }

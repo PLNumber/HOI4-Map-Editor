@@ -22,3 +22,7 @@ test('explicit slot graph resolves aliases, not filename guesses; duplicate slot
  assert.deepEqual(links.map(x=>x.state),['resolved','resolved','resolved','missing','ambiguous','ambiguous','draft']);
  assert.deepEqual(links[0].sharedSlots,[1]);assert.deepEqual(links[1].sharedSlots,[0]);assert.deepEqual(links[2].sharedSlots,[]);
 });
+
+import {countryFlagVariants,flagVariantStatus,slotDiagnosticCounts} from '../src/asset-variants.ts';
+test('country flag discovery preserves exact tag and reports incomplete and duplicate sizes',()=>{const files=['gfx/flags/AAA.tga','gfx/flags/small/AAA.tga','gfx/flags/small/aaa.TGA','gfx/flags/medium/AAA_other.tga','gfx/flags/AAB.tga'].map(path=>({path,bytes:1}));const sets=countryFlagVariants(files,'AAA');assert.equal(sets.length,2);assert.deepEqual(flagVariantStatus(sets.find(s=>s.stem==='AAA')),['present','missing','ambiguous']);assert.deepEqual(flagVariantStatus(sets.find(s=>s.stem==='AAA_other')),['missing','present','missing']);});
+test('slot diagnostic counts separate failure types from shared references',()=>{const c=new AssetCatalog([{path:'gfx/a.dds',bytes:1}]);const links=entityAssetLinks([{label:'a',reference:'gfx/a.dds'},{label:'b',reference:'gfx/a.dds'},{label:'c',reference:'GFX_missing'},{label:'d',reference:'bad'},{label:'e',reference:'gfx/b.dds',bytes:[1]}],r=>c.resolve(r));assert.deepEqual(slotDiagnosticCounts(links),{resolved:2,draft:1,missing:1,ambiguous:0,unsupported:1,shared:2});});

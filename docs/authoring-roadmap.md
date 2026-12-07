@@ -376,3 +376,6 @@ A1 CI and Linux build passed. Local replay of exact decoder: 18,220/18,229 DDS d
 
 ## R8c-B1 / C1 — explicit variant foundation
 Add header metadata, exact flag directory/stem sets, and selected-entity explicit role/slot reference graph; shared-source indicator and actual dimensions in existing image previews. Bounded read-only model, not a global dependency graph or write API. Next B2/C2: wire flag groups to country UI and broaden reference evidence/diagnostics across supported domains; then crop/resize and coordinated GFX/asset changes. CI and actual GUI verification required.
+
+## R8c-B2 / C2 — bounded variant browser and slot diagnostics
+Country flags show known three-size variants, including incomplete sets as read-only; native complete set checks gate mutation. Entity preview shows compact reference diagnostics and partial inventory status. Existing draft TGA display corrected. B1/C1 CI passed; new CI and actual GUI acceptance pending. Next R8c-D crop/resize tools; full cross-entity dependency tracking and new asset creation remain separate.
