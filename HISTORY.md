@@ -803,3 +803,7 @@
 ## Branch strategy migration (2026-12-07)
 - User approved per-feature branches, automatic verified PR integration into develop, and explicit approval gate for main. Preserve feature/state-editor-base at 75d0bb0 as historical migration baseline. main at 7d678d2 has diverged (370 ahead / 1 behind from main to old feature branch); release reconciliation remains required. Migration itself is not a validation result.
 - Expand integration and Linux workflow push triggers to main/develop/feature/**/fix/**. CI results required for exact feature head before merging. No existing history rewritten or main changes.
+
+## R8c-E3c3 / F3c — multi-GFX project drafts (2026-12-07)
+- Feature branch feature/gfx-editor from develop. Expand optional GFX draft collection to 16 records and 24 MiB aggregate script budget. Case-insensitive duplicate identities rejected; exact upsert and individual remove are journaled. Native full-batch preflight before staging and revalidation at export/restore.
+- Independently validate each draft against pinned vanilla source and target digest, merge nonoverlapping original token spans in descending order, and emit new sprites in deterministic name order in a single generated file. Cross-domain same-file collisions remain rejected by existing final output validator. Add synthetic merge/digest/restore tests; CI and real GUI not yet verified.

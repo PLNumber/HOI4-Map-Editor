@@ -492,6 +492,7 @@ const K:Record<string,string>={
  "GFX edit preview":"GFX 편집 미리보기",
  "Graphics":"그래픽",
  "Stage GFX in project":"프로젝트에 GFX 등록",
+ "Project GFX edits":"프로젝트 GFX 변경",
  "Replace pending project GFX edit?":"기존 프로젝트 GFX 변경을 교체할까요?",
  "Stage GFX edit? All users of a replaced sprite will use the new texture.":"GFX 변경을 등록할까요? 교체된 스프라이트를 사용하는 모든 요소에 새 이미지가 표시됩니다.",
  "Create sprite":"스프라이트 생성",

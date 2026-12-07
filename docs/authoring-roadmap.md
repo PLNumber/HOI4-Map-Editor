@@ -400,3 +400,6 @@ Bounded replacement mode with independent native rederivation, stale source chec
 
 ## R8c-E3c2 / F3b — project GFX integration (bounded)
 One optional generic GFX edit integrated into journal, legacy-compatible checkpoint and combined native export, with exact source/texture revalidation and collision rejection. New tests pending CI; next verify native composite and real GUI save/restore/export. Multiple generic edits and same-file merging remain deferred.
+
+## R8c-E3c3 / F3c — multiple GFX drafts
+Up to 16 generic draft records, 24 MiB scripts, exact identity upsert/removal, full batch native validation, source-span merge within generic GFX domain and deterministic generated file. Existing legacy checkpoint compatibility. Cross-domain merging and actual GUI/engine remain unverified; PR must pass CI before develop merge.

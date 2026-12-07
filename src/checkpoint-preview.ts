@@ -21,5 +21,5 @@ export function checkpointSummary(raw:string):{domain:string;count:number}[]{
   else if(Array.isArray(v))return n+v.length;
   throw Error('Invalid checkpoint preview field: '+key);
  },0)}));
- return gfx?[...rows,{domain:'Graphics',count:1}]:rows;
+ return gfx?[...rows,{domain:'Graphics',count:gfx.length}]:rows;
 }
