@@ -853,6 +853,9 @@ fn prepare_generic_replacement(source:&Path,name:&str,texture:&str,path:&str,ori
  let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
  let mut paths=HashSet::new();let mut occurrences=0usize;
  for (p,raw) in &raws{if !paths.insert(p.to_ascii_lowercase()){return Err("Ambiguous GFX file path".into());}
+  // An unrelated malformed file cannot prove a collision or be edited. Skip it
+  // only when the requested name is absent even as a raw case-folded substring.
+  if !raw.to_ascii_lowercase().contains(&name.to_ascii_lowercase()){continue;}
   for(a,b) in crate::province_create::spans(raw)?{if raw[a..b].trim_matches('"').eq_ignore_ascii_case(name){occurrences+=1;}}
  }
  if occurrences!=1{return Err("Missing or ambiguous GFX name".into());}
@@ -888,8 +891,41 @@ fn integrated_gfx_plan(source:&Path,name:&str,texture:&str,expected:&str,replace
  if text!=expected{return Err("GFX preview changed".into());}Ok((path,text,digest))
 }
 fn integrated_gfx_files(source:&Path,drafts:&[GenericGfxDraft])->Result<Vec<(String,Vec<u8>)>,String>{
- if drafts.len()>1{return Err("Only one generic GFX draft is supported".into());}
- drafts.iter().map(|d|{let(path,text,digest)=integrated_gfx_plan(source,&d.name,&d.texture,&d.expected,d.replacement.as_ref())?;if digest!=d.digest{return Err("GFX texture changed since staging".into());}Ok((path,text.into_bytes()))}).collect()
+ if drafts.len()>16{return Err("Too many generic GFX edits".into());}
+ let mut seen=HashSet::new();let mut size=0usize;
+ let mut replacements:BTreeMap<String,(String,Vec<(usize,usize,String)>)>=BTreeMap::new();
+ let mut generated:BTreeMap<String,String>=BTreeMap::new();let mut paths=HashSet::new();
+ for d in drafts{
+  if !seen.insert(d.name.to_ascii_lowercase()){return Err("Duplicate GFX name".into());}
+  size=size.checked_add(d.expected.len()).and_then(|s|s.checked_add(d.replacement.as_ref().map_or(0,|r|r.original.len()))).ok_or("GFX draft byte limit exceeded")?;
+  if size>24*1024*1024{return Err("GFX draft byte limit exceeded".into());}
+  let(path,_text,digest)=integrated_gfx_plan(source,&d.name,&d.texture,&d.expected,d.replacement.as_ref())?;
+  if digest!=d.digest{return Err("GFX texture changed since staging".into());}
+  if let Some(r)=&d.replacement{
+   if path.eq_ignore_ascii_case(GENERATED_GFX_PATH){return Err("Generated GFX path collision".into());}
+   let(a,b)=generic_replacement_span(&r.original,&d.name)?.ok_or("Missing GFX source span")?;
+   let entry=replacements.entry(path).or_insert_with(||(r.original.clone(),Vec::new()));
+   if entry.0!=r.original{return Err("Conflicting GFX baseline".into());}
+   entry.1.push((a,b,format!("\"{}\"",d.texture)));
+  }else{generated.insert(d.name.clone(),d.texture.clone());}
+ }
+ let mut files=Vec::new();
+ for(path,(mut raw,mut spans))in replacements{
+  if !paths.insert(path.to_ascii_lowercase()){return Err("Ambiguous GFX output path".into());}
+  spans.sort_by_key(|(a,_,_)|std::cmp::Reverse(*a));let mut limit=raw.len();
+  for(a,b,text)in spans{if a>=b||b>limit{return Err("Overlapping GFX edits".into());}raw.replace_range(a..b,&text);limit=a;}
+  files.push((path,raw.into_bytes()));
+ }
+ if !generated.is_empty(){
+  let mut raw=String::from("spriteTypes = {\n");
+  for(name,texture)in generated{raw.push_str(&format!("\tspriteType = {{\n\t\tname = \"{name}\"\n\t\ttexturefile = \"{texture}\"\n\t}}\n"));}
+  raw.push_str("}\n");files.push((GENERATED_GFX_PATH.into(),raw.into_bytes()));
+ }
+ Ok(files)
+}
+#[tauri::command]
+pub async fn preflight_generic_gfx_batch(drafts:Vec<GenericGfxDraft>)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;integrated_gfx_files(&source,&drafts)?;crate::vanilla_loader::verify_export_roots(&data,&source)}).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 pub async fn preflight_generic_gfx(request:GenericGfxRequest)->Result<String,String>{
@@ -3243,4 +3279,14 @@ mod generic_replacement_tests{use super::*;
 #[cfg(test)]
 mod integrated_gfx_tests{use super::*;
  #[test]fn integrated_gfx_pins_texture_digest_and_rejects_reserved_namespace(){let root=std::env::temp_dir().join(format!("hoi4-integrated-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();let root=fs::canonicalize(root).unwrap();let (expected,digest)=prepare_generic_gfx(&root,"GFX_demo","gfx/a.dds").unwrap();let draft=GenericGfxDraft{name:"GFX_demo".into(),texture:"gfx/a.dds".into(),expected,digest,replacement:None};let files=integrated_gfx_files(&root,std::slice::from_ref(&draft)).unwrap();assert_eq!(files[0].0,GENERATED_GFX_PATH);assert!(integrated_gfx_plan(&root,"GFX_ideology_demo","gfx/a.dds",&draft.expected,None).is_err());let mut collision=files.clone();collision.extend(files);assert!(crate::export_package::validate_plan("hoi4_fixture_123",&collision).is_err());fs::write(root.join("gfx/a.dds"),b"b").unwrap();assert!(integrated_gfx_files(&root,&[draft]).is_err());fs::remove_dir_all(root).unwrap();}
+}
+
+#[cfg(test)]
+mod multi_gfx_tests{use super::*;
+ #[test]fn multiple_replacements_merge_disjoint_original_spans_and_new_sprites(){let root=std::env::temp_dir().join(format!("hoi4-multi-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();for p in ["a","b","c"]{fs::write(root.join(format!("gfx/{p}.dds")),p.as_bytes()).unwrap();}let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={ # preserve\r\n spriteType={name=GFX_A texturefile=\"gfx/a.dds\"} spriteType={name=GFX_B texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let make=|name:&str,texture:&str,replace:bool|{let replacement=replace.then(||GenericGfxReplacement{path:path.into(),original:raw.into()});let(expected,digest)=if replace{prepare_generic_replacement(&root,name,texture,path,raw).unwrap()}else{prepare_generic_gfx(&root,name,texture).unwrap()};GenericGfxDraft{name:name.into(),texture:texture.into(),expected,replacement,digest}};let drafts=vec![make("GFX_B","gfx/c.dds",true),make("GFX_A","gfx/b.dds",true),make("GFX_new2","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)];let files=integrated_gfx_files(&root,&drafts).unwrap();assert_eq!(files.len(),2);assert_eq!(String::from_utf8_lossy(&files[0].1),raw.replacen("gfx/a.dds","gfx/b.dds",1).rsplit_once("gfx/a.dds").map(|(a,b)|format!("{a}gfx/c.dds{b}")).unwrap());let generated=String::from_utf8_lossy(&files[1].1);assert!(generated.find("GFX_new1").unwrap()<generated.find("GFX_new2").unwrap());assert!(integrated_gfx_files(&root,&[make("GFX_new1","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)]).is_err());fs::write(root.join("gfx/c.dds"),b"changed").unwrap();assert!(integrated_gfx_files(&root,&drafts).is_err());assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);fs::remove_dir_all(root).unwrap();}
+}
+
+#[cfg(test)]
+mod malformed_generic_gfx_tests{use super::*;
+ #[test]fn unrelated_malformed_gfx_does_not_prevent_exact_replacement(){let root=std::env::temp_dir().join(format!("hoi4-malformed-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("gfx/b.dds"),b"b").unwrap();let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={spriteType={name=GFX_A texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let malformed=root.join("interface/malformed.gfx");fs::write(&malformed,"spriteTypes={spriteType={name=GFX_other texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_ok());fs::write(&malformed,"spriteTypes={spriteType={name=GFX_A texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_err());fs::remove_dir_all(root).unwrap();}
 }

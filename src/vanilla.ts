@@ -93,7 +93,7 @@ import { segments } from './vector-mesh';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import {mountCheckpointBrowser} from './checkpoint-browser';
 import {mountExportBrowser} from './export-browser';
-import {gfxDraftFromPayload,validateGfxDraft,type GfxDraft,type GfxRequest} from './gfx-draft';
+import {gfxDraftFromPayload,validateGfxDraft,validateGfxDrafts,upsertGfxDraft,type GfxDraft,type GfxRequest} from './gfx-draft';
 import {mountAssetBrowser} from './asset-browser';
 import {entityAssetLoader} from './entity-image-preview';
 import {checkpointSummary} from './checkpoint-preview';
@@ -324,8 +324,8 @@ function mount(b:Bundle,local:boolean){
  function editCharacters(sourceIds:readonly string[],drafts:CharacterDraft[]){if(!canEdit||exporting||envBusy||rasterBusy)throw Error('Character editing unavailable');characterSourceIds=[...sourceIds];validateCharacterDrafts(effectiveCharacterSourceIds(),drafts,effectiveLeaderTypes(),effectiveAdvisorTraits(),effectiveUnitCatalog(),loadedAdvisorSlots,loadedScientists,loadedFocusIds);if(edits.commit([{id:1,before:characterDrafts,after:drafts.map(cloneCharacterDraft)}],applyCharacterDrafts))refreshAfterTransaction();}
  let ideologyDrafts:IdeologyDraft[]=[];let ideologySource:ReturnType<typeof sourceIdeologyIds>|undefined;
  let gfxEdits:GfxDraft[]=[];
- function applyGfxDraft(entries:readonly EditReplacement<GfxDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?gfxEdits:undefined,e=>e.after);if(ready.length!==1||ready[0].length>1)throw Error('Invalid GFX transaction');ready[0].forEach(validateGfxDraft);gfxEdits=ready[0];}
- async function stageGfx(request:GfxRequest){if(!canEdit||edits.isInvalid||exporting||envBusy||rasterBusy||projectSaving)throw Error('GFX editing unavailable');const before=JSON.stringify(projectPayload());const digest=await invoke<string>('preflight_generic_gfx',{request});if(!canEdit||edits.isInvalid||exporting||envBusy||rasterBusy||projectSaving||before!==JSON.stringify(projectPayload()))throw Error('Session changed during GFX validation');const draft=validateGfxDraft({...request,digest});if(edits.commit([{id:1,before:gfxEdits,after:[draft]}],applyGfxDraft))refreshAfterTransaction();}
+ function applyGfxDraft(entries:readonly EditReplacement<GfxDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?gfxEdits:undefined,e=>e.after);if(ready.length!==1)throw Error('Invalid GFX transaction');validateGfxDrafts(ready[0]);gfxEdits=ready[0];}
+ async function stageGfx(request:GfxRequest){if(!canEdit||edits.isInvalid||exporting||envBusy||rasterBusy||projectSaving)throw Error('GFX editing unavailable');const before=JSON.stringify(projectPayload());const digest=await invoke<string>('preflight_generic_gfx',{request});if(!canEdit||edits.isInvalid||exporting||envBusy||rasterBusy||projectSaving||before!==JSON.stringify(projectPayload()))throw Error('Session changed during GFX validation');const draft=validateGfxDraft({...request,digest}),after=upsertGfxDraft(gfxEdits,draft);await invoke('preflight_generic_gfx_batch',{drafts:after});if(!canEdit||edits.isInvalid||exporting||envBusy||rasterBusy||projectSaving||before!==JSON.stringify(projectPayload()))throw Error('Session changed during GFX batch validation');if(edits.commit([{id:1,before:gfxEdits,after}],applyGfxDraft))refreshAfterTransaction();}
  let ideologyIcons:IdeologyIconDraft[]=[];
  function applyIdeologyIcons(entries:readonly EditReplacement<IdeologyIconDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?ideologyIcons:undefined,e=>e.after);if(ready.length!==1||!ideologySource)throw Error('Invalid ideology icon transaction');validateIdeologyIcons(validateIdeologyDrafts(ideologySource,ideologyDrafts,ideologyTypeExtensions),ready[0],effectiveCountryTags());ideologyIcons=ready[0];}
  async function editIdeologyIcon(source:ReturnType<typeof sourceIdeologyIds>,changes:readonly IdeologyIconChange[]):Promise<string[]>{
@@ -491,7 +491,7 @@ function mount(b:Bundle,local:boolean){
  const exportPackages=el<HTMLButtonElement>('v-export-packages'),exportResult=el<HTMLButtonElement>('v-export-result'),exportDetails=el<HTMLDetailsElement>('v-export-details'),exportSummary=el('v-export-summary');
  exportPackages.hidden=!local||!isTauri();
  const assetButton=el<HTMLButtonElement>('v-assets');assetButton.hidden=!local||!isTauri();
- mountAssetBrowser(assetButton,{label:t,list:()=>invoke('list_image_sources'),read:path=>invoke('read_image_source',{path}),sprites:()=>invoke('list_sprite_sources'),readSprite:path=>invoke('read_sprite_source',{path}),canStage:()=>canEdit&&!edits.isInvalid&&!exporting&&!envBusy&&!rasterBusy&&!projectSaving,stageGfx,hasGfxDraft:()=>gfxEdits.length>0,canExport:()=>canEdit&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges(),exportGfx:async(name,texture,expected,replacement)=>{if(!canEdit||exporting||envBusy||rasterBusy||hasSessionChanges())throw Error('Separate GFX export requires an unchanged editable session');return replacement?invoke<string>('export_generic_gfx_replacement',{name,texture,expected,...replacement}):invoke<string>('export_generic_gfx',{name,texture,expected});}});
+ mountAssetBrowser(assetButton,{label:t,list:()=>invoke('list_image_sources'),read:path=>invoke('read_image_source',{path}),sprites:()=>invoke('list_sprite_sources'),readSprite:path=>invoke('read_sprite_source',{path}),canStage:()=>canEdit&&!edits.isInvalid&&!exporting&&!envBusy&&!rasterBusy&&!projectSaving,stageGfx,gfxDrafts:()=>gfxEdits,removeGfx:name=>{if(!canEdit||edits.isInvalid||exporting||envBusy||rasterBusy||projectSaving)throw Error('GFX editing unavailable');const after=gfxEdits.filter(d=>d.name!==name);if(after.length!==gfxEdits.length&&edits.commit([{id:1,before:gfxEdits,after}],applyGfxDraft))refreshAfterTransaction();},canExport:()=>canEdit&&!exporting&&!envBusy&&!rasterBusy&&!hasSessionChanges(),exportGfx:async(name,texture,expected,replacement)=>{if(!canEdit||exporting||envBusy||rasterBusy||hasSessionChanges())throw Error('Separate GFX export requires an unchanged editable session');return replacement?invoke<string>('export_generic_gfx_replacement',{name,texture,expected,...replacement}):invoke<string>('export_generic_gfx',{name,texture,expected});}});
  const packageBrowser=mountExportBrowser(exportPackages,{label:t,list:()=>invoke('list_export_packages'),verify:id=>invoke('verify_export_package',{id})});
  let lastExportId:string|undefined,exportReviewRaw:string|undefined;
  exportResult.addEventListener('click',()=>{if(!lastExportId||exporting)return;exportDialog.close();packageBrowser.open(lastExportId);});
@@ -2349,7 +2349,7 @@ function mount(b:Bundle,local:boolean){
   refreshCheckpointRestored();
  }
  function restoreCheckpointSlice(raw:string,composite=false){
-  const gfx=gfxDraftFromPayload(raw);if(gfx){edits.commit([{id:1,before:gfxEdits,after:[gfx]}],applyGfxDraft);return;}
+  const gfx=gfxDraftFromPayload(raw);if(gfx){edits.commit([{id:1,before:gfxEdits,after:gfx}],applyGfxDraft);return;}
   const traits=traitCheckpoint(raw);if(traits){restoreTraits(raw,traits);return;}
   const characters=characterCheckpoint(raw,new Set(composite?effectiveCountryTags():politicalTags),composite);if(characters){restoreCharacters(raw,characters);return;}
   const ideologies=ideologyCheckpoint(raw);if(ideologies){restoreIdeologies(ideologies);return;}

@@ -2,12 +2,15 @@ import {parseScript,type ScriptNode} from './script-document.ts';
 import {literalReference,validImagePath,spriteBindings} from './asset-catalog.ts';
 export type GfxSource={path:string;raw:string};
 export type GfxEditRequest={name:string;texture:string;mode:'create'|'replace';expected?:{path:string;texture:string}};
-export type GfxEditPlan={path:string;before:string|null;after:string;name:string;texture:string;sharedTextureNames:string[]};
+export type GfxEditPlan={path:string;before:string|null;after:string;name:string;texture:string;sharedTextureNames:string[];skippedSources:string[]};
 // Deliberately limited to literal, single-frame spriteType declarations. No file writes.
 const spriteName=(s:string)=>/^GFX_[A-Za-z0-9_]{1,120}$/.test(s);
 const texturePath=(s:string)=>validImagePath(s)&&/^gfx\/(?:[A-Za-z0-9_. -]+\/)*[A-Za-z0-9_. -]+\.(tga|dds|png)$/i.test(s)&&!s.includes('"');
 const gfxPath=(s:string)=>/^interface\/(?:[A-Za-z0-9_. -]+\/)*[A-Za-z0-9_. -]+\.gfx$/i.test(s)&&s.split('/').every(x=>x!=='.'&&x!=='..'&&!/[. ]$/.test(x));
 const key=(s:string)=>s.toLowerCase();
+// A malformed unrelated source cannot be edited. A conservative raw name match
+// blocks the requested operation even if a parser cannot establish its identity.
+function rootsForName(source:GfxSource,name:string,skipped?:string[]):ScriptNode[]{try{return parseScript(source.raw);}catch(error){if(key(source.raw).includes(key(name)))throw Error('Requested GFX name occurs in malformed source: '+source.path);skipped?.push(source.path);return [];}}
 function uniqueScalar(nodes:ScriptNode[],name:string,raw:string){
  const list=nodes.filter(n=>n.key===name);
  if(list.length!==1||list[0].operator!=='='||list[0].children)throw Error('Unsupported or ambiguous GFX field: '+name);
@@ -17,12 +20,12 @@ export function planGfxEdit(sources:readonly GfxSource[],request:GfxEditRequest,
  if(!inventoryComplete)throw Error('Incomplete GFX inventory');
  if(!spriteName(request.name)||!texturePath(request.texture)||!gfxPath(output)||!['create','replace'].includes(request.mode))throw Error('Invalid GFX edit identity');
  if(sources.length>2000||sources.reduce((n,s)=>n+s.raw.length,0)>64*1024*1024)throw Error('GFX planning limit exceeded');
- const seen=new Set<string>(),hits:{source:GfxSource;texture:string;node:ScriptNode;plain:boolean}[]=[],shared=new Set<string>();
+ const seen=new Set<string>(),hits:{source:GfxSource;texture:string;node:ScriptNode;plain:boolean}[]=[],shared=new Set<string>(),skippedSources:string[]=[];
  for(const source of sources){
   if(!gfxPath(source.path)||seen.has(key(source.path)))throw Error('Invalid or duplicate GFX source');
   seen.add(key(source.path));
   // Inspect all named blocks in spriteTypes, including unsupported sprite kinds, to detect collisions.
-  for(const root of parseScript(source.raw)){
+  for(const root of rootsForName(source,request.name,skippedSources)){
    if(key(root.key??'')!=='spritetypes')continue;
    if(!root.children||root.operator!=='='||source.raw[root.valueStart]!=='{')throw Error('Unsupported spriteTypes root');
    for(const block of root.children){
@@ -47,13 +50,13 @@ export function planGfxEdit(sources:readonly GfxSource[],request:GfxEditRequest,
  if(request.mode==='create'){
   if(hits.length||seen.has(key(output))||request.expected)throw Error('GFX name or output path collision');
   const after='spriteTypes = {\n\tspriteType = {\n\t\tname = "'+request.name+'"\n\t\ttexturefile = "'+request.texture+'"\n\t}\n}\n';
-  parseScript(after);return {path:output,before:null,after,name:request.name,texture:request.texture,sharedTextureNames};
+  parseScript(after);return {path:output,before:null,after,name:request.name,texture:request.texture,sharedTextureNames,skippedSources};
  }
  if(hits.length!==1||!hits[0].plain||!request.expected)throw Error('Missing, ambiguous or unsupported GFX replacement');
  const hit=hits[0];
  if(hit.source.path!==request.expected.path||hit.texture!==request.expected.texture)throw Error('Stale GFX binding');
  const before=hit.source.raw,after=before.slice(0,hit.node.valueStart)+'"'+request.texture+'"'+before.slice(hit.node.valueEnd);
- parseScript(after);return {path:hit.source.path,before,after,name:request.name,texture:request.texture,sharedTextureNames};
+ parseScript(after);return {path:hit.source.path,before,after,name:request.name,texture:request.texture,sharedTextureNames,skippedSources};
 }
 
 export function planGfxForExistingTexture(sources:readonly GfxSource[],images:readonly {path:string}[],request:GfxEditRequest,complete:boolean):GfxEditPlan{
@@ -65,7 +68,7 @@ export function planGfxForExistingTexture(sources:readonly GfxSource[],images:re
 
 export function planExistingGfxReplacement(sources:readonly GfxSource[],images:readonly {path:string}[],name:string,texture:string,complete:boolean):GfxEditPlan{
  if(!complete)throw Error('Incomplete source inventory');
- const hits=sources.flatMap(s=>spriteBindings(s.raw,s.path).bindings).filter(b=>key(b.name)===key(name));
+ const hits=sources.flatMap(s=>{try{return spriteBindings(s.raw,s.path).bindings;}catch{rootsForName(s,name);return [];}}).filter(b=>key(b.name)===key(name));
  if(hits.length!==1||hits[0].name!==name||hits[0].frames!==1||hits[0].texture===texture)throw Error('Missing, ambiguous, unchanged or unsupported GFX replacement');
  // Match the native conservative replacement grammar, not the broader preview parser.
  const source=sources.find(s=>s.path===hits[0].source)!;
