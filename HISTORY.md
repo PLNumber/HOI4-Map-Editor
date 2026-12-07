@@ -816,3 +816,6 @@
 ## Country-scoped feature browsing (2026-12-07)
 - User clarified feature-first navigation: choose a feature, then country, then relevant entities. Do not create a country-first workspace. Keep shared/global records accessible and do not guess affiliations from IDs.
 - First implementation improves character selector: registered tags even with zero direct recruitment, localised country name/tag search, direct reference counts, evidence-only unresolved tags, and clear/reselect details when country changes. Only initial direct recruitment evidence, not inferred runtime nationality. New domains need their own reference model. CI/GUI pending.
+
+## Feature-first national focus browse (2026-12-07)
+- Add read-only National focuses workspace with country selector, source tree/root records, focus ID lists and original script. Classify only literal direct positive add/tag modifiers in the country block; preserve shared/joint and unknown/complex conditions as separate filters. Do not infer nationality from filename or ID. No evaluated availability, graphical tree editor, icon editor or focus mutations yet. Source partial diagnostics retained; synthetic tests added, CI/GUI pending.
