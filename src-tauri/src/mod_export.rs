@@ -823,6 +823,55 @@ pub async fn export_generic_gfx(name:String,texture:String,expected:String)->Res
   })
  }).await.map_err(|e|e.to_string())?
 }
+// Only a unique literal single-frame sprite with known fields can be replaced.
+// Token spans preserve comments, whitespace, BOM and unrelated sprite declarations.
+fn generic_replacement_span(raw:&str,name:&str)->Result<Option<(usize,usize)>,String>{
+ let ts=crate::province_create::spans(raw)?;let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);
+ let mut depth=0usize;let mut root=false;let mut result=None;
+ for(i,&(a,b))in ts.iter().enumerate(){
+  match &raw[a..b]{
+   "{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},
+   "}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX source")?;if depth==0{root=false;}},
+   "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")=>{
+    let mut j=i+3;let mut fields=BTreeMap::new();let mut plain=true;
+    while let Some(t)=tok(j){if t=="}"{break;}if !matches!(t,"name"|"texturefile"|"noOfFrames")||tok(j+1)!=Some("=")||matches!(tok(j+2),None|Some("{"|"}"|"=")){plain=false;break;}if fields.insert(t,j+2).is_some(){plain=false;break;}j+=3;}
+    if !plain||tok(j)!=Some("}")||fields.get("noOfFrames").is_some_and(|k|tok(*k)!=Some("1")){continue;}
+    let Some(n)=fields.get("name").and_then(|k|tok(*k))else{continue};if n.trim_matches('"')!=name{continue;}
+    let Some(k)=fields.get("texturefile")else{continue};let Some(t)=tok(*k)else{continue};
+    if !t.starts_with('"')||!t.ends_with('"')||result.is_some(){return Err("Unsupported or ambiguous GFX replacement".into());}result=Some(ts[*k]);
+   },_=>{}
+  }
+ }
+ if depth!=0{return Err("Unbalanced GFX source".into());}Ok(result)
+}
+fn prepare_generic_replacement(source:&Path,name:&str,texture:&str,path:&str,original:&str)->Result<(String,String),String>{
+ let suffix=name.strip_prefix("GFX_").ok_or("Invalid GFX name")?;
+ if suffix.is_empty()||suffix.len()>120||!suffix.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid GFX name".into());}
+ if !safe_original_icon_texture(source,texture)||texture.split('/').any(|p|p.ends_with(['.',' '])){return Err("Invalid texture path".into());}
+ let bytes=crate::asset_sources::exact_gfx_texture(source,texture)?;
+ let folder=source.join("interface");let canonical=fs::canonicalize(&folder).map_err(|e|e.to_string())?;if canonical!=folder{return Err("Redirected interface source".into());}
+ let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
+ let mut paths=HashSet::new();let mut occurrences=0usize;
+ for (p,raw) in &raws{if !paths.insert(p.to_ascii_lowercase()){return Err("Ambiguous GFX file path".into());}
+  for(a,b) in crate::province_create::spans(raw)?{if raw[a..b].trim_matches('"').eq_ignore_ascii_case(name){occurrences+=1;}}
+ }
+ if occurrences!=1{return Err("Missing or ambiguous GFX name".into());}
+ let raw=raws.get(path).ok_or("Missing exact GFX source")?;if raw!=original{return Err("Stale GFX source".into());}
+ let(a,b)=generic_replacement_span(raw,name)?.ok_or("Unsupported GFX replacement")?;
+ let old=raw[a..b].trim_matches('"');if old==texture{return Err("Unchanged GFX reference".into());}if !safe_original_icon_texture(source,old){return Err("Invalid original GFX texture".into());}
+ let mut text=raw.clone();text.replace_range(a..b,&format!("\"{texture}\""));
+ use sha2::{Digest,Sha256};let digest=Sha256::digest(&bytes).iter().map(|b|format!("{b:02x}")).collect::<String>();Ok((text,digest))
+}
+#[tauri::command]
+pub async fn export_generic_gfx_replacement(name:String,texture:String,path:String,original:String,expected:String)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
+  let(text,digest)=prepare_generic_replacement(&source,&name,&texture,&path,&original)?;if expected!=text{return Err("GFX preview changed".into());}
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();let slug=format!("hoi4_gfx_{}_{stamp}",std::process::id());let output=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
+  let descriptor=format!("name=\"HOI4 Sprite Replacement {stamp}\"\ntags={{\n \"Graphics\"\n}}\n");
+  crate::export_package::publish(&output,&slug,&descriptor,vec![(path.clone(),text.clone().into_bytes())],||{crate::vanilla_loader::verify_export_roots(&root,&source)?;if prepare_generic_replacement(&source,&name,&texture,&path,&original)?!=(text,digest){return Err("GFX source changed during export".into());}Ok(())})
+ }).await.map_err(|e|e.to_string())?
+}
 #[derive(Deserialize)]
 pub struct FactionNameDraft{group:String,path:Option<String>,original:Option<String>,names:Vec<String>}
 fn faction_key(group:&str,index:usize)->String{format!("EDITOR_DYNAMIC_FACTION_{group}_{}",index+1)}
@@ -3159,4 +3208,9 @@ mod generic_gfx_tests{
   fs::write(root.join("interface/base.gfx"),"spriteTypes={spriteType={name=GFX_NEW}}").unwrap();assert!(prepare_generic_gfx(&root,"GFX_new","gfx/a.dds").is_err());
   fs::remove_file(root.join("interface/base.gfx")).unwrap();fs::write(root.join(GENERATED_GFX_PATH),"spriteTypes={}").unwrap();assert!(prepare_generic_gfx(&root,"GFX_new","gfx/a.dds").is_err());fs::remove_dir_all(root).unwrap();
  }
+}
+
+#[cfg(test)]
+mod generic_replacement_tests{use super::*;
+ #[test]fn replacement_pins_source_and_preserves_other_bytes(){let root=std::env::temp_dir().join(format!("hoi4-gfx-replace-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("gfx/b.dds"),b"b").unwrap();let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={ # keep\r\n spriteType={name=\"GFX_A\" texturefile=\"gfx/a.dds\" noOfFrames=1} spriteType={name=\"GFX_B\" texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let(text,_)=prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).unwrap();assert_eq!(text,raw.replacen("gfx/a.dds","gfx/b.dds",1));assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,&format!("{raw} ")).is_err());fs::write(root.join("interface/duplicate.gfx"),"spriteTypes={spriteType={name=GFX_A}}").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_err());fs::remove_dir_all(root).unwrap();}
 }

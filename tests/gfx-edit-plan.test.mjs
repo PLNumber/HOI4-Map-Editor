@@ -25,3 +25,6 @@ test('other sprite kinds cannot be silently overwritten',()=>{
 
 import {planGfxForExistingTexture} from '../src/gfx-edit-plan.ts';
 test('existing texture planning requires exact unique path and complete inventory',()=>{const req={mode:'create',name:'GFX_New',texture:'gfx/new.tga'};assert.equal(planGfxForExistingTexture(sources,[{path:req.texture}],req,true).texture,req.texture);assert.throws(()=>planGfxForExistingTexture(sources,[],req,true));assert.throws(()=>planGfxForExistingTexture(sources,[{path:req.texture},{path:'gfx/NEW.tga'}],req,true));assert.throws(()=>planGfxForExistingTexture(sources,[{path:req.texture}],req,false));});
+
+import {planExistingGfxReplacement} from '../src/gfx-edit-plan.ts';
+test('replacement preview pins original file and rejects extra sprite fields',()=>{const a=[{path,raw}],images=[{path:'gfx/new.tga'}];const p=planExistingGfxReplacement(a,images,'GFX_A','gfx/new.tga',true);assert.equal(p.before,raw);assert.equal(p.after,raw.replace('"gfx/a.dds"','"gfx/new.tga"'));assert.throws(()=>planExistingGfxReplacement([{path,raw:raw.replace('noOfFrames = 1','noOfFrames = 1 effectFile = "x"')}],images,'GFX_A','gfx/new.tga',true));});

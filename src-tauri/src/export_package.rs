@@ -189,3 +189,9 @@ mod tests{
   assert!(!root.join(".test.partial").exists());fs::remove_dir_all(root).unwrap();
  }
 }
+
+#[cfg(test)]
+mod image_package_tests{
+ use super::*;
+ #[test]fn gfx_and_portrait_package_detects_pixel_tampering(){let root=std::env::temp_dir().join(format!("hoi4-image-package-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir(&root).unwrap();let root=fs::canonicalize(root).unwrap();let id="hoi4_images_123";let texture="gfx/leaders/editor_characters/test.tga";let gfx="interface/test.gfx";let files=vec![(texture.into(),vec![1,2,3,4]),(gfx.into(),b"spriteTypes={}".to_vec())];let result=publish(&root,id,"name=\"Image fixture\"\n",files,||Ok(())).unwrap();assert_eq!(inspect_at(&root,id).unwrap().files,4);let target=std::path::PathBuf::from(result).join(id).join(texture);fs::write(target,[1,2,4,3]).unwrap();assert!(inspect_at(&root,id).is_err());fs::remove_dir_all(root).unwrap();}
+}

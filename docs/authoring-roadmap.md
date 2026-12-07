@@ -394,3 +394,6 @@ Read-only generic creation preview against existing textures; ideology icon batc
 
 ## R8c-E3b / F2b — bounded standalone GFX publication and portrait queue
 Existing-texture new sprite standalone mod export with native revalidation; existing character portrait slot batches use existing journal and checkpoint format. Generic replacement, mixed-session GFX drafts and cross-entity batches remain deferred. Next F3/G CI and real GUI round-trip, then extend only validated boundaries.
+
+## R8c-E3c1 / F3a — standalone GFX reference replacement and image fixtures
+Bounded replacement mode with independent native rederivation, stale source checks and manifest publication. Add portrait checkpoint and image package integrity regression tests. Mixed-session GFX schema/export remains deferred; next verify latest CI, complete integrated persistence design and actual GUI replay.

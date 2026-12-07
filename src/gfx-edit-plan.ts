@@ -1,5 +1,5 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
-import {literalReference,validImagePath} from './asset-catalog.ts';
+import {literalReference,validImagePath,spriteBindings} from './asset-catalog.ts';
 export type GfxSource={path:string;raw:string};
 export type GfxEditRequest={name:string;texture:string;mode:'create'|'replace';expected?:{path:string;texture:string}};
 export type GfxEditPlan={path:string;before:string|null;after:string;name:string;texture:string;sharedTextureNames:string[]};
@@ -62,3 +62,15 @@ export function planGfxForExistingTexture(sources:readonly GfxSource[],images:re
  if(matches.length!==1||matches[0].path!==request.texture)throw Error('Missing or ambiguous exact texture path');
  return planGfxEdit(sources,request,true);
 }
+
+export function planExistingGfxReplacement(sources:readonly GfxSource[],images:readonly {path:string}[],name:string,texture:string,complete:boolean):GfxEditPlan{
+ if(!complete)throw Error('Incomplete source inventory');
+ const hits=sources.flatMap(s=>spriteBindings(s.raw,s.path).bindings).filter(b=>key(b.name)===key(name));
+ if(hits.length!==1||hits[0].name!==name||hits[0].frames!==1||hits[0].texture===texture)throw Error('Missing, ambiguous, unchanged or unsupported GFX replacement');
+ // Match the native conservative replacement grammar, not the broader preview parser.
+ const source=sources.find(s=>s.path===hits[0].source)!;
+ const blocks=parseScript(source.raw).filter(n=>n.key==='spriteTypes').flatMap(n=>n.children??[]).filter(n=>n.key==='spriteType'&&n.children&&scalarName(n.children,source.raw)===name);
+ if(blocks.length!==1||blocks[0].children!.some(n=>!['name','texturefile','noOfFrames'].includes(n.key??''))||!uniqueScalar(blocks[0].children!,'texturefile',source.raw).node||!source.raw.slice(uniqueScalar(blocks[0].children!,'texturefile',source.raw).node.valueStart,uniqueScalar(blocks[0].children!,'texturefile',source.raw).node.valueEnd).startsWith('"'))throw Error('Unsupported replacement fields');
+ return planGfxForExistingTexture(sources,images,{mode:'replace',name,texture,expected:{path:hits[0].source,texture:hits[0].texture}},true);
+}
+function scalarName(nodes:ScriptNode[],raw:string):string|undefined{try{return uniqueScalar(nodes,'name',raw).value;}catch{return undefined;}}
