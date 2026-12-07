@@ -262,3 +262,6 @@ R7c–d: 국가 선택 시 국기, 인물 선택 시 역할별 초상화를 데�
 R7e–f: 이념·장군 특성 아이콘과 신규 국가 특성의 지정 프레임을 미리 보고, 기존 국기·초상화·아이콘 편집기에서 공통 이미지 가져오기를 사용합니다. 기존 적용/실행취소/저장/내보내기 흐름은 유지됩니다. 원본 국가 특성 프레임 조회와 범용 임의 에셋 편집은 별도입니다.
 
 R7g/R8a: 이미지 조회와 가져오기가 동일한 제한·디코더를 사용하며 JPEG 조회도 지원합니다. 기존 국가 특성의 명시적 아이콘 프레임 조회를 추가했습니다. 실제 게임 렌더링과 모든 이미지 형식 지원은 별도입니다.
+
+### Linux verification package (experimental)
+[Linux AppImage Actions](https://github.com/PLNumber/HOI4-Map-Editor/actions/workflows/linux-appimage.yml) builds the x86-64 AppImage from the development branch. Download `hoi4-map-editor-linux-x86_64` from the successful run's Artifacts. Extract, verify `SHA256SUMS`, then run `chmod +x HOI4-Map-Editor-linux-x86_64.AppImage` and `./HOI4-Map-Editor-linux-x86_64.AppImage --appimage-extract-and-run` (no FUSE mount needed). Linux build/launch and game compatibility must be confirmed separately; the artifact contains no game assets.

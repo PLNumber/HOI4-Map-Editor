@@ -746,3 +746,6 @@
 ## R7g / R8a — image regression and decoder consolidation (2026-12-06)
 - R7e–f frontend CI 47658937443 passed; native was pending during review. Shared decoder now owns bounded PNG/JPEG/TGA/DDS decoding and lifetime for both preview/import; JPEG preview enabled. Cached direct and sprite indexes per loaded atlas, preserve all image slots, fix malformed duplicate frame count handling, close/reset cancellation and clarify filtered asset list count.
 - Read original country trait numeric sprite metadata only from complete existing trait scan, show verified 18-frame sheet selection alongside read-only trait data. Added browser fixtures for pixel preview, stale response, original/draft comparison, reset and native TGA import/rejection plus model frame tests. Actual Windows GUI/HOI4 validation, DX10/BC7, arbitrary asset editing and full source-layer support remain pending. R7 implementation closure for currently supported domains, R8 technical consolidation started; next R8b–c audit session structure and resource ownership.
+
+## R8b — Linux verification build (2026-12-07)
+- Added independent Ubuntu 22.04 x86-64 AppImage CI, Tauri system dependencies, stable Rust, lock checks, SHA-256 and downloadable 14-day artifact. Build only; actual launch pending. Windows remains primary. Web version deferred per user direction.

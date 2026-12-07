@@ -364,3 +364,6 @@ Ideology group/type and unit trait original/draft previews, evidence-backed coun
 
 ## R7g / R8a — image regression and shared decoder
 Original country trait frame metadata, JPEG preview, cached source indexes, shared decode lifetime and Chromium pixel/selection regression. Bounded R7 implementation closure subject to CI and real GUI acceptance. R8 begins with decoder consolidation; next R8b–c audit workspace/session decomposition and resource ownership. R11 remaining authoring domains still required.
+
+## R8b–c — Linux runtime verification prerequisite
+Desktop remains priority; web deferred. R8b adds independent experimental Linux AppImage build and artifact. R8c is actual runtime verification using the downloaded package and permitted local fixture data. Existing workspace/session refactor moves to R8d–e; R9–R12 remain planned. Linux build success is not GUI/game acceptance.
