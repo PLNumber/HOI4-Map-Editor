@@ -261,10 +261,29 @@ fn patch_relation(raw:&str,c:&ContentChange)->Result<String,String>{
  validate_relations(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
 }
 
+fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
+ let mut parts=c.field.splitn(3,'.');if parts.next()!=Some("relation_structure"){return Err("Invalid structural relation".into());}
+ let kind=parts.next().ok_or("Missing relation kind")?;let target=parts.next().ok_or("Missing relation target")?;
+ if !matches!(kind,"prerequisite"|"mutually_exclusive")||!symbol(target)||target==c.id{return Err("Invalid structural relation".into());}
+ let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relations(tree)?;identified(tree,"focus",target)?;
+ let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;
+ let mut hits=Vec::new();for group in matches(f,kind)?{let(g,d)=body(f,group)?;let refs=direct(g)?;for row in &refs{if scalar(g,*row)?==target{hits.push((group,d,*row,refs.len()));}}}
+ let mut next=raw.to_owned();
+ if c.value=="add"{if !hits.is_empty(){return Err("Relation already exists".into());}next.insert_str(a+b+f.len(),&format!(" {kind} = {{ focus = {target} }} "));}
+ else if c.value=="remove"{if hits.len()!=1{return Err("Unique relation target required".into());}let(group,d,row,count)=hits[0];let(start,end)=if count==1{(a+b+(group.key.as_ptr() as usize-f.as_ptr() as usize),a+b+group.span.1)}else{let(g,_)=body(f,group)?;(a+b+d+(row.key.as_ptr() as usize-g.as_ptr() as usize),a+b+d+row.span.1)};if raw[start..end].contains('#'){return Err("Cannot remove a relation containing comments".into());}next.replace_range(start..end,"");}
+ else{return Err("Unsupported relation operation".into());}
+ validate_relations(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
+}
+fn relation_family(c:&ContentChange)->Option<((String,String,String),bool)>{
+ if c.kind!="focus"{return None;}let mut parts=c.field.splitn(3,'.');let mode=match parts.next()?{"relation"=>false,"relation_structure"=>true,_=>return None};let kind=parts.next()?;if !matches!(kind,"prerequisite"|"mutually_exclusive"){return None;}
+ Some(((c.container.to_ascii_lowercase(),c.id.to_ascii_lowercase(),kind.to_owned()),mode))
+}
+
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
  if trait_kind(&c.kind){return patch_trait(raw,c);}
  if is_loc(&c.field){return patch_loc(raw,c);}
  if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
+ if c.kind=="focus"&&c.field.starts_with("relation_structure."){return patch_relation_structure(raw,c);}
  if c.kind=="focus"&&c.field.starts_with("relation."){return patch_relation(raw,c);}
  if c.kind=="focus"&&c.field=="position"{return patch_position(raw,c); }
  if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){return patch_icon(raw,c);}
@@ -311,11 +330,12 @@ pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,V
    if !locales.contains_key(lang){let dir=source.join("localisation").join(lang);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected localisation folder".into());}let mut files=BTreeMap::new();read_loc(source,&dir,lang,&mut files,&mut 0,0)?;let mut folded=HashSet::new();if files.keys().any(|p|!folded.insert(p.to_ascii_lowercase())){return Err("Ambiguous localisation path".into());}locales.insert(lang.into(),files);}
    if locales[lang].get(&d.path)!=Some(&d.original){return Err("Stale localisation source".into());}
   }else if files.get(filename(&d.path,kind)?)!=Some(&d.original){return Err("Stale or missing content source".into());}
-  let mut raw=d.original.clone();let mut fields=HashSet::new();
+  let mut raw=d.original.clone();let mut fields=HashSet::new();let mut relation_modes=BTreeMap::new();
   for c in &d.changes{
    if c.kind!=kind||is_loc(&c.field)!=loc||ids.get(&c.id.to_lowercase())!=Some(&1)||!loc&&kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
    if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
    if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
+   if let Some((key,mode))=relation_family(c){if relation_modes.insert(key,mode).is_some_and(|prior|prior!=mode){return Err("Restore slot edits before structural relation changes".into());}}
    raw=patch(&raw,c)?;
   }
   if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
@@ -335,6 +355,7 @@ mod tests{
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
  #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
+ #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}

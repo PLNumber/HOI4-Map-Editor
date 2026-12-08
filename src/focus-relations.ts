@@ -46,3 +46,20 @@ export function previewFocusRelation(raw:string,treeId:string,id:string,kind:Foc
  const row=nodes.get(id)?.groups[kind][group]?.refs[index];if(!row)throw Error('Missing relation slot');
  const next=raw.slice(0,row.valueStart)+target+raw.slice(row.valueEnd);inspect(next,treeId);return next;
 }
+
+export function structuralFocusRelation(raw:string,treeId:string,id:string,kind:FocusRelationKind,target:string,operation:string){
+ const nodes=inspect(raw,treeId),selected=nodes.get(id);if(!selected||!nodes.has(target)||target===id||!['prerequisite','mutually_exclusive'].includes(kind))throw Error('Invalid local focus relation');
+ const root=tree(raw,treeId),focus=root.body.filter(n=>n.key==='focus').find(n=>value(raw,exact(block(raw,n),'id'))===id)!;
+ const groups=block(raw,focus).filter(n=>n.key===kind),hits=selected.groups[kind].flatMap((g,gi)=>g.ids.flatMap((v,ri)=>v===target?[{gi,ri}]:[]));
+ let next:string;
+ if(operation==='add'){
+  if(hits.length||focus.close===null)throw Error('Relation already exists');
+  next=raw.slice(0,focus.close)+' '+kind+' = { focus = '+target+' } '+raw.slice(focus.close);
+ }else if(operation==='remove'){
+  if(hits.length!==1)throw Error('Unique relation target required');
+  const {gi,ri}=hits[0],group=selected.groups[kind][gi],node=group.refs.length===1?groups[gi]:group.refs[ri];
+  if(raw.slice(node.start,node.end).includes('#'))throw Error('Cannot remove a relation containing comments');
+  next=raw.slice(0,node.start)+raw.slice(node.end);
+ }else throw Error('Unsupported relation operation');
+ inspect(next,treeId);return next;
+}

@@ -1,7 +1,7 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
 import {focusLayout} from './focus-layout.ts';
-import {previewFocusRelation,type FocusRelationKind} from './focus-relations.ts';
+import {previewFocusRelation,structuralFocusRelation,type FocusRelationKind} from './focus-relations.ts';
 import {validateContentSpriteChange} from './content-icon.ts';
 import {isContentLoc,contentLocPath,contentLocKey,patchContentLoc} from './content-localisation.ts';
 import {patchOriginalTrait,type OriginalTraitKind} from './original-trait-edit.ts';
@@ -57,6 +57,11 @@ export function patchContent(raw:string,change:ContentChange){
  if(change.kind==='country_trait'||change.kind==='unit_trait'){if(change.container!=='leader_traits')throw Error('Invalid trait root');return patchOriginalTrait(raw,change.kind,change.id,change.field,change.value);}
  if(isContentLoc(change.field))return patchContentLoc(raw,change.container,change.id,change.field,change.value);
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
+ if(change.kind==='focus'&&change.field.startsWith('relation_structure.')){
+  const match=/^relation_structure\.(prerequisite|mutually_exclusive)\.([A-Za-z0-9_][A-Za-z0-9_.:-]{0,127})$/.exec(change.field);
+  if(!match)throw Error('Invalid structural relation identity');
+  return structuralFocusRelation(raw,change.container,change.id,match[1] as FocusRelationKind,match[2],change.value);
+ }
  if(change.kind==='focus'&&change.field.startsWith('relation.')){
   const match=/^relation\.(prerequisite|mutually_exclusive)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(change.field);
   if(!match||Number(match[2])>=64||Number(match[3])>=64)throw Error('Invalid focus relation slot');
@@ -68,14 +73,15 @@ export function patchContent(raw:string,change:ContentChange){
  if(change.kind==='idea'&&/^(?:cost|removal_cost|picture|modifier\.[A-Za-z0-9_]+)$/.test(change.field))return previewIdeaChange(raw,change.container,change.id,change.field,change.value);
  throw Error('Unsupported content change');
 }
+function relationFamily(c:ContentChange){const match=/^(relation|relation_structure)\.(prerequisite|mutually_exclusive)\./.exec(c.field);return c.kind==='focus'&&match?{key:[c.container,c.id,match[2]].map(x=>x.toLowerCase()).join('\0'),mode:match[1]}:undefined;}
 const identity=(c:ContentChange)=>[c.kind,c.container,c.id,c.field].map(s=>s.toLowerCase()).join('\0');
 export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraft[]{
  if(!Array.isArray(input)||input.length>32)throw Error('Too many content files');const paths=new Set<string>(),locKeys=new Set<string>();let size=0;
  for(const d of input){
   if(!d||typeof d.path!=='string'||typeof d.original!=='string'||typeof d.modified!=='string'||!Array.isArray(d.changes)||!d.changes.length||d.changes.length>128||paths.has(d.path.toLowerCase())||d.original===d.modified)throw Error('Invalid content draft');
   paths.add(d.path.toLowerCase());size+=new TextEncoder().encode(d.original).length+new TextEncoder().encode(d.modified).length;if(size>32*1024*1024)throw Error('Content draft size limit');
-  let raw=d.original;const seen=new Set<string>();
-  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
+  let raw=d.original;const seen=new Set<string>(),relationModes=new Map<string,string>();
+  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));const family=relationFamily(c);if(family){const prior=relationModes.get(family.key);if(prior&&prior!==family.mode)throw Error('Restore slot edits before structural relation changes');relationModes.set(family.key,family.mode);}if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
   if(raw!==d.modified)throw Error('Content draft replay mismatch');
  }
  return [...input];

@@ -915,3 +915,6 @@
 
 ## M1-12 original unit trait nested modifier editing (2026-12-08)
 - Existing unique literal properties in modifier, non_shared_modifier, field_marshal_modifier and corps_commander_modifier blocks are now exposed in the same original-trait editor. Reuse 40 known modifier fields, preserve existing trait scope and block membership; enforce integer-only fields and numeric bounds in both replay layers. No creation of missing modifiers or change of trait scope. Model/native tests added. Lightweight CI pending, native and GUI acceptance deferred.
+
+## M1-13 structural focus relations (2026-12-08)
+- Add independent prerequisite/exclusion group or remove one unique existing reference; preserve other group members and refuse removal of spans containing comments. Typed target-keyed operations and per-target restore; reject mixing index-based edits and structural operations in the same focus/relation family. Native replay and graph validation plus UI and tests. OR-alternative insertion, external/shared tree authoring and native/GUI acceptance remain pending. Existing-image import is not included.
