@@ -44,3 +44,17 @@ test('national spirit insertions retain picture conventions and compose with lat
  assert.ok(copy[0].modified.includes('new={picture=old_pic cost=5 modifier={stability_factor=0.1}}'));
  assert.throws(()=>stageContentChange([],i,raw.replace('cost=5','cost=5 on_add={add_ideas=old}'),{...create,field:'idea_duplicate',value:'old'}));
 });
+
+test('removing a project-only insertion preserves original and blocks dependent drafts',()=>{
+ const raw='focus_tree={id=t focus={id=a x=0 y=0 icon=GFX_old cost=5}}';
+ const create={...focus,id:'new_focus',field:'focus_create',value:'2,2,6,GFX_new'};
+ const inserted=stageContentChange([],f,raw,create);
+ assert.deepEqual(stageContentChange(inserted,f,raw,create,true),[]);
+ const loc='localisation/english/test_focus_l_english.yml',locRaw='l_english:\n';
+ const withLoc=stageContentChange(inserted,loc,locRaw,{...create,container:'english',field:'name',value:'New focus'});
+ assert.throws(()=>stageContentChange(withLoc,f,raw,create,true),/dependent/);
+ const withRef=stageContentChange(inserted,f,raw,{...focus,id:'a',field:'relation_structure.prerequisite.new_focus',value:'add'});
+ assert.throws(()=>stageContentChange(withRef,f,raw,create,true));
+ const spirit='ideas={country={old={picture=old_pic cost=5}}}',newSpirit={...idea,id:'new_spirit',field:'idea_create',value:'new_pic'};
+ assert.deepEqual(stageContentChange(stageContentChange([],i,spirit,newSpirit),i,spirit,newSpirit,true),[]);
+});

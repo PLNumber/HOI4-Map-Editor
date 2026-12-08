@@ -7,7 +7,7 @@ import {contentLocalisationPanel,contentLocOverrides} from './content-localisati
 import {SourcePreviewFiles} from './source-preview-files.ts';
 import {ideaPreviewFields,previewIdeaChange} from './idea-preview-edit.ts';
 import {studioDialog,guardStudioOptions} from './studio-ui.ts';
-import {contentPath,patchContent,type ContentDraft,type ContentChange} from './content-draft.ts';
+import {contentPath,patchContent,stagedContentInsertion,type ContentDraft,type ContentChange} from './content-draft.ts';
 import {matchesStudioSearch} from './studio-search-model.ts';
 import {entityImagePreview,type PreviewAsset} from './entity-image-preview.ts';
 import {emptyEntityDisplayCatalog,resolveEntityDisplayName,type EntityDisplayCatalog,type DisplayLanguage} from './display-localisation.ts';
@@ -27,14 +27,14 @@ export function mountIdeaBrowser(anchor:HTMLElement,o:Options){
  let editableFields:{key:string;value:string}[]=[];
  function selectedRecord(){return list.selectedIndex<0?undefined:records[Number(list.value)];}
  function changeFor(r:IdeaRecord,key:string,v:string):ContentChange{return {kind:'idea',container:r.category,id:r.id,field:key,value:v};}
- const author=document.createElement('details'),authorTitle=document.createElement('summary'),authorId=document.createElement('input'),authorPicture=document.createElement('input'),authorSprites=document.createElement('select'),authorCreate=document.createElement('button'),authorDuplicate=document.createElement('button'),authorStatus=document.createElement('p');
+ const author=document.createElement('details'),authorTitle=document.createElement('summary'),authorId=document.createElement('input'),authorPicture=document.createElement('input'),authorSprites=document.createElement('select'),authorCreate=document.createElement('button'),authorDuplicate=document.createElement('button'),authorRemove=document.createElement('button'),authorStatus=document.createElement('p');
  authorTitle.textContent=o.label('Create or duplicate national spirit');authorId.type=authorPicture.type='text';authorId.maxLength=128;authorPicture.maxLength=124;authorId.placeholder='TAG_new_spirit';authorPicture.placeholder='GFX_idea_…';
  author.append(authorTitle);
  for(const [key,input] of [['New national spirit ID',authorId],['Picture reference',authorPicture]] as const){const l=document.createElement('label');l.textContent=o.label(key)+' ';input.setAttribute('aria-label',o.label(key));l.append(input);author.append(l);}
  authorSprites.setAttribute('aria-label',o.label('Project sprites'));authorSprites.addEventListener('change',()=>{if(authorSprites.value)authorPicture.value=authorSprites.value;});
- authorCreate.type=authorDuplicate.type='button';authorCreate.textContent=o.label('Create national spirit');authorDuplicate.textContent=o.label('Duplicate selected national spirit');authorStatus.setAttribute('role','status');author.append(authorSprites,authorCreate,authorDuplicate,authorStatus);
+ authorCreate.type=authorDuplicate.type=authorRemove.type='button';authorRemove.textContent=o.label('Remove project-created entry');authorCreate.textContent=o.label('Create national spirit');authorDuplicate.textContent=o.label('Duplicate selected national spirit');authorStatus.setAttribute('role','status');author.append(authorSprites,authorCreate,authorDuplicate,authorRemove,authorStatus);
  function authorControls(){const r=selectedRecord(),allowed=!!(r?.category==='country'&&previewReady&&!r.issues.includes('Duplicate idea identity')&&o.editable()&&!busy);
-  author.hidden=r?.category!=='country';authorCreate.disabled=authorDuplicate.disabled=!allowed;
+  author.hidden=r?.category!=='country';authorCreate.disabled=authorDuplicate.disabled=!allowed;authorRemove.disabled=!(allowed&&r&&stagedContentInsertion(o.drafts(),r.path,'idea',r.category,r.id));
   authorSprites.replaceChildren(new Option(o.label('Project sprites'),''));
   for(const choice of stagedSpriteOptions(o.gfxDrafts(),'idea','GFX_'))authorSprites.append(new Option(choice.name,choice.value));
   authorSprites.hidden=authorSprites.options.length<=1;
@@ -57,6 +57,17 @@ export function mountIdeaBrowser(anchor:HTMLElement,o:Options){
   }catch(e){if(ticket===generation)authorStatus.textContent=String(e);}
   finally{busy=false;if(ticket===generation){authorControls();stageControls();}}
  }
+ async function removeInsertedIdea(){
+  const r=selectedRecord();if(!r||busy||!previewReady||!o.editable())return;
+  const insertion=stagedContentInsertion(o.drafts(),r.path,'idea',r.category,r.id),base=originals.get(r.path);if(!insertion||base===undefined)return;
+  if(!window.confirm(o.label('Remove project-created entry?')))return;
+  if(previews.dirty(r.path)&&!window.confirm(o.label('Discard temporary previews for this file?')))return;
+  const ticket=generation;busy=true;authorControls();stageControls();
+  try{await o.applyContent(r.path,base,insertion,true);if(ticket!==generation||!dialog.open)return;previews.rebase(r.path,draft(r.path)?.modified??base);refreshRecords();search.value='';render(true);authorStatus.textContent=o.label('Project content updated');}
+  catch(e){if(ticket===generation)authorStatus.textContent=String(e);}
+  finally{busy=false;if(ticket===generation){authorControls();stageControls();}}
+ }
+ authorRemove.addEventListener('click',()=>void removeInsertedIdea());
  authorCreate.addEventListener('click',()=>void saveInsertion(false));authorDuplicate.addEventListener('click',()=>void saveInsertion(true));
  function stageControls(){const r=selectedRecord(),f=editableFields.find(f=>f.key===field.value);stage.disabled=!(r&&f&&canStage(r.path,changeFor(r,f.key,f.value))&&!r.issues.includes('Duplicate idea identity'));restore.disabled=!(r&&f&&!busy&&o.editable()&&draft(r.path)?.changes.some(c=>c.container===r.category&&c.id===r.id&&c.field===f.key));}
  function showField(){value.value=editableFields.find(f=>f.key===field.value)?.value??'';value.inputMode=field.value==='picture'?'text':'decimal';picturePicker.replaceChildren(new Option(o.label('Project sprites'),''));if(field.value==='picture')for(const choice of stagedSpriteOptions(o.gfxDrafts(),'idea',value.value))picturePicker.append(new Option(choice.name,choice.value));picturePicker.hidden=picturePicker.options.length<=1;apply.disabled=!field.value;stageControls();}

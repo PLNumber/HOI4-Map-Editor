@@ -110,6 +110,14 @@ export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraf
  }
  return [...input];
 }
+// Removing a project-only definition is a journal restoration, not deletion of vanilla.
+export function stagedContentInsertion(drafts:readonly ContentDraft[],path:string,kind:'focus'|'idea',container:string,id:string){
+ return drafts.find(d=>d.path===path)?.changes.find(c=>isContentInsertion(c)&&c.kind===kind&&c.container===container&&c.id===id);
+}
+function containsContentIdentity(text:string,id:string){
+ const target=id.toLowerCase();
+ return text.split(/[^A-Za-z0-9_.:-]+/).some(token=>token.toLowerCase()===target||token.toLowerCase()===target+'_desc');
+}
 export function stageContentChange(before:readonly ContentDraft[],path:string,original:string,change:ContentChange,restore=false):ContentDraft[]{
  if(!contentPath(path,change.kind,change.field,change.container))throw Error('Unsupported content path');
  const old=before.find(d=>d.path.toLowerCase()===path.toLowerCase());
@@ -118,6 +126,11 @@ export function stageContentChange(before:readonly ContentDraft[],path:string,or
  const baseline=changes.reduce((raw,c)=>patchContent(raw,c),original);
  if(!restore&&patchContent(baseline,change)!==baseline)changes.push({...change});
  const modified=changes.reduce((raw,c)=>patchContent(raw,c),original);
+ if(restore&&isContentInsertion(change)&&old?.changes.some(c=>identity(c)===identity(change))){
+  const target=change.id.toLowerCase();
+  if(before.some(d=>d.changes.some(c=>identity(c)!==identity(change)&&c.kind===change.kind&&c.id.toLowerCase()===target)))throw Error('Restore dependent project fields and localisation first');
+  if(containsContentIdentity(modified,change.id)||before.some(d=>d!==old&&containsContentIdentity(d.modified,change.id)))throw Error('Project content still references this ID');
+ }
  return validateContentDrafts([...before.filter(d=>d!==old),...(modified===original?[]:[{path,original,modified,changes}])]);
 }
 export function contentDraftFromPayload(raw:string):ContentDraft[]|undefined{

@@ -946,3 +946,6 @@
 
 ## M1-20a content localisation insertion (2026-12-08)
 - Allow explicit missing name/description insertion into an existing compatible language file, retaining source bytes and BOM/line ending style. Scan language inventory before selecting a slot; native preflight checks all language files for collisions and recognizes validated staged content IDs. Add synthetic tests and Korean UI labels. New localisation files/languages are not created; full native/GUI verification pending.
+
+## M1-17/19a project-created content removal (2026-12-08)
+- Add explicit removal controls for project-created focus and national spirit definitions via existing journal restore/native preflight. Reject dependent edits/localisation and detected literal references in remaining content drafts; preserve original definitions and other staged operations. Added synthetic tests. Original-source deletion and cross-domain/dynamic reference migration remain unsupported. Full acceptance deferred.
