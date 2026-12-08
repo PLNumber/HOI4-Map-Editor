@@ -891,3 +891,6 @@
 
 ## M1-10 ideology and trait presentation extension (2026-12-08)
 - Original country/unit trait lists and detail panels now use literal Korean/English names and descriptions from recognised trait localisation files; search includes localised names, fallback to ID, read diagnostics preserved. Draft descriptions shown alongside source context. Ideology group/type overview shows available descriptions, including authored types and existing localisation overrides. Original trait script mutation not added. Model tests added; full GUI/native acceptance pending.
+
+## M1-09b typed localisation replay (2026-12-08)
+- Connect existing plain name and description slots to content drafts and independent native source replay, with global language key uniqueness, exact path/baseline, domain identity and duplicate generated draft rejection. Full-file output preserves source text outside the edited spans. Native compile and acceptance not yet tested. UI connection follows.

@@ -2,11 +2,13 @@ import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
 import {focusLayout} from './focus-layout.ts';
 import {validateContentSpriteChange} from './content-icon.ts';
+import {isContentLoc,contentLocPath,contentLocKey,patchContentLoc} from './content-localisation.ts';
 export type ContentChange={kind:'focus'|'idea';container:string;id:string;field:string;value:string};
 export type ContentDraft={path:string;original:string;modified:string;changes:ContentChange[]};
 const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
 const number=(s:string,positive:boolean)=>/^[+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)&&Number.isFinite(Number(s))&&Number(s)<=10000&&(!positive||Number(s)>0);
-export function contentPath(path:string,kind:ContentChange['kind']){
+export function contentPath(path:string,kind:ContentChange['kind'],field='',container=''){
+ if(isContentLoc(field))return contentLocPath(path,kind,container);
  return (kind==='focus'?/^common\/national_focus\/[A-Za-z0-9_. -]+\.txt$/:/^common\/ideas\/[A-Za-z0-9_. -]+\.txt$/).test(path)&&!path.split('/').some(p=>p==='.'||p==='..'||/[. ]$/.test(p));
 }
 function unique(raw:string,nodes:ScriptNode[],key:string,value?:string):ScriptNode{
@@ -49,6 +51,7 @@ function patchFocusIcon(raw:string,tree:string,id:string,value:string){
  return raw.slice(0,icon.valueStart)+value+raw.slice(icon.valueEnd);
 }
 export function patchContent(raw:string,change:ContentChange){
+ if(isContentLoc(change.field))return patchContentLoc(raw,change.container,change.id,change.field,change.value);
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)?124:32))throw Error('Invalid content change');
  if(change.kind==='focus'&&change.field==='icon')return patchFocusIcon(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='position')return patchFocusPosition(raw,change.container,change.id,change.value);
@@ -58,18 +61,18 @@ export function patchContent(raw:string,change:ContentChange){
 }
 const identity=(c:ContentChange)=>[c.kind,c.container,c.id,c.field].map(s=>s.toLowerCase()).join('\0');
 export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraft[]{
- if(!Array.isArray(input)||input.length>32)throw Error('Too many content files');const paths=new Set<string>();let size=0;
+ if(!Array.isArray(input)||input.length>32)throw Error('Too many content files');const paths=new Set<string>(),locKeys=new Set<string>();let size=0;
  for(const d of input){
   if(!d||typeof d.path!=='string'||typeof d.original!=='string'||typeof d.modified!=='string'||!Array.isArray(d.changes)||!d.changes.length||d.changes.length>128||paths.has(d.path.toLowerCase())||d.original===d.modified)throw Error('Invalid content draft');
   paths.add(d.path.toLowerCase());size+=new TextEncoder().encode(d.original).length+new TextEncoder().encode(d.modified).length;if(size>32*1024*1024)throw Error('Content draft size limit');
   let raw=d.original;const seen=new Set<string>();
-  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea'].includes(c.kind)||!contentPath(d.path,c.kind)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
+  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
   if(raw!==d.modified)throw Error('Content draft replay mismatch');
  }
  return [...input];
 }
 export function stageContentChange(before:readonly ContentDraft[],path:string,original:string,change:ContentChange,restore=false):ContentDraft[]{
- if(!contentPath(path,change.kind))throw Error('Unsupported content path');
+ if(!contentPath(path,change.kind,change.field,change.container))throw Error('Unsupported content path');
  const old=before.find(d=>d.path.toLowerCase()===path.toLowerCase());
  if(old&&(old.path!==path||old.original!==original))throw Error('Stale content baseline');
  const changes=(old?.changes??[]).filter(c=>identity(c)!==identity(change));
