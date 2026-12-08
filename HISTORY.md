@@ -906,3 +906,6 @@
 
 ## M1-11 focus relation preview (2026-12-08)
 - Existing prerequisite and mutually_exclusive reference slot replacement in fully local direct trees, preserve exact group structure and source spans, block external/self/duplicate/cyclic and direct contradictory relations. Graph refresh and same-file preview reset reuse existing temporary preview store. No relationship creation, deletion, native commit or engine semantics verification. Model tests added; lightweight CI pending.
+
+## M1 native source repair (2026-12-08)
+- Static review found a replacement-template metacharacter in earlier localisation patch had injected a duplicate Rust suffix into plain_loc. Removed duplicate, restored literal character validation, retained latest trait/catalog/localisation preparation and all six existing native tests. Previous quick CI did not compile Rust. Native compile still pending; no claim of native acceptance.

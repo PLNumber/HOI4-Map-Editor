@@ -106,80 +106,7 @@ fn loc_path(path:&str,kind:&str,lang:&str)->bool{
  let tokens:Vec<_>=stem.split('_').collect();
  if kind=="focus"{tokens.iter().any(|t|t.eq_ignore_ascii_case("focus")||t.eq_ignore_ascii_case("focuses"))}else if kind=="idea"{tokens.iter().any(|t|t.eq_ignore_ascii_case("ideas"))||tokens.windows(2).any(|w|w[0].eq_ignore_ascii_case("national")&&w[1].eq_ignore_ascii_case("spirits"))}else{false}
 }
-fn plain_loc(s:&str)->bool{!s.is_empty()&&s.trim()==s&&s.chars().count()<=1000&&!s.chars().any(|c|c.is_control()||matches!(c,'"'|'\\'|'
- if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
- if c.kind=="focus"&&c.field=="position"{return patch_position(raw,c); }
- if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){return patch_icon(raw,c);}
- let (inner,offset,key,limit,minus,positive)=match c.kind.as_str(){
- "focus" if c.field=="cost"=>{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(focus,b)=body(tree,identified(tree,"focus",&c.id)?)?;(focus,a+b,"cost",10000.0,false,true)},
- "idea" if !metadata(&c.id)=>{let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,&c.container)?)?;let(idea,d)=body(group,unique(group,&c.id)?)?;
-  if let Some(key)=c.field.strip_prefix("modifier."){if key.is_empty()||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid modifier key".into());}let(m,e)=body(idea,unique(idea,"modifier")?)?;(m,a+b+d+e,key,1000000.0,true,false)}
-  else if matches!(c.field.as_str(),"cost"|"removal_cost"){(idea,a+b+d,c.field.as_str(),1000000.0,true,false)}
-  else{return Err("Unsupported idea field".into());}},
- _=>return Err("Unsupported content edit".into())
- };
- let n=unique(inner,key)?;let old=scalar(inner,n)?;
- if !numeric(old,limit,minus,positive)||!numeric(&c.value,limit,minus,positive)||c.kind=="idea"&&!c.field.starts_with("modifier.")&&(old.parse::<f64>().unwrap_or(-1.0)<0.0||c.value.parse::<f64>().unwrap_or(-1.0)<0.0){return Err("Invalid existing or replacement content number".into());}
- if old==c.value{return Err("Unchanged content field".into());}
- let mut next=raw.to_owned();next.replace_range(offset+n.span.0..offset+n.span.1,&c.value);Ok(next)
-}
-fn folder(kind:&str)->Result<&'static str,String>{match kind{"focus"=>Ok("common/national_focus"),"idea"=>Ok("common/ideas"),"country_trait"=>Ok("common/country_leader"),"unit_trait"=>Ok("common/unit_leader"),_=>Err("Unsupported content domain".into())}}
-fn filename<'a>(path:&'a str,kind:&str)->Result<&'a str,String>{
- let name=path.strip_prefix(folder(kind)?).and_then(|s|s.strip_prefix('/')).ok_or("Wrong content folder")?;
- if !name.ends_with(".txt")||!name.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b' '|b'-')){return Err("Invalid content filename".into());}Ok(name)
-}
-type Counts=BTreeMap<String,usize>;
-fn add(counts:&mut Counts,key:&str){*counts.entry(key.to_lowercase()).or_default()+=1;}
-fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),String>{
- let(mut ids,mut roots)=(Counts::new(),Counts::new());
- for raw in files.values(){
-  if kind=="focus"{for n in direct(raw)?{if n.key.eq_ignore_ascii_case("focus_tree"){if n.key!="focus_tree"{return Err("Unsupported focus tree root".into());}let(tree,_)=body(raw,n)?;add(&mut roots,id(tree)?);for f in matches(tree,"focus")?{if f.key!="focus"{return Err("Unsupported focus root".into());}add(&mut ids,id(body(tree,f)?.0)?);}}
-   else if n.key.eq_ignore_ascii_case("shared_focus")||n.key.eq_ignore_ascii_case("joint_focus"){add(&mut ids,id(body(raw,n)?.0)?);}}}
-  else if trait_kind(kind){if matches(raw,"leader_traits")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"leader_traits")?)?;for n in direct(root)?{if !n.assigned||n.body.is_none()||!symbol(n.key){return Err("Unsupported trait definition".into());}add(&mut ids,n.key);}}
-  else{if matches(raw,"ideas")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"ideas")?)?;for g in direct(root)?{if !g.assigned||g.body.is_none(){continue;}let(group,_)=body(root,g)?;for n in direct(group)?{if n.assigned&&n.body.is_some()&&!metadata(n.key){add(&mut ids,n.key);}}}}
- }
- Ok((ids,roots))
-}
-pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{
- if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();let mut locales:BTreeMap<String,BTreeMap<String,String>>=BTreeMap::new();let mut loc_keys=HashSet::new();
- for d in drafts{
-  if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
-  total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());if total>32*1024*1024{return Err("Content draft size limit".into());}
-  let kind=d.changes[0].kind.as_str();let loc=is_loc(&d.changes[0].field);let lang=d.changes[0].container.as_str();
-  if !domains.contains_key(kind){let dir=source.join(folder(kind)?);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected content source".into());}let files=crate::mod_export::flat_country_texts(source,folder(kind)?)?;if files.is_empty()||files.len()>2000||files.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Invalid content catalog size".into());}let counts=catalog(kind,&files)?;domains.insert(kind.to_owned(),(files,counts));}
-  let(files,(ids,roots))=domains.get(kind).ok_or("Content catalog unavailable")?;
-  if loc{
-   if !loc_path(&d.path,kind,lang){return Err("Invalid localisation path".into());}
-   if !locales.contains_key(lang){let dir=source.join("localisation").join(lang);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected localisation folder".into());}let mut files=BTreeMap::new();read_loc(source,&dir,lang,&mut files,&mut 0,0)?;let mut folded=HashSet::new();if files.keys().any(|p|!folded.insert(p.to_ascii_lowercase())){return Err("Ambiguous localisation path".into());}locales.insert(lang.into(),files);}
-   if locales[lang].get(&d.path)!=Some(&d.original){return Err("Stale localisation source".into());}
-  }else if files.get(filename(&d.path,kind)?)!=Some(&d.original){return Err("Stale or missing content source".into());}
-  let mut raw=d.original.clone();let mut fields=HashSet::new();
-  for c in &d.changes{
-   if c.kind!=kind||is_loc(&c.field)!=loc||ids.get(&c.id.to_lowercase())!=Some(&1)||!loc&&kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
-   if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
-   if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
-   raw=patch(&raw,c)?;
-  }
-  if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
- }
- crate::mod_export::verify_content_sprites(source,&sprites)?;Ok(out)
-}
-#[tauri::command]
-pub async fn preflight_content_edits(drafts:Vec<ContentDraft>)->Result<(),String>{
- tauri::async_runtime::spawn_blocking(move||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(err)?;prepare(&source,&drafts).map(|_|())}).await.map_err(err)?
-}
-#[cfg(test)]
-mod tests{
- use super::*;
- fn change(kind:&str,container:&str,id:&str,field:&str,value:&str)->ContentChange{ContentChange{kind:kind.into(),container:container.into(),id:id.into(),field:field.into(),value:value.into()}}
- #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
- #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
- #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
- #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
- #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
- #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
-}
-|'['|']'|'§'))}
+fn plain_loc(s:&str)->bool{!s.is_empty()&&s.trim()==s&&s.chars().count()<=1000&&!s.chars().any(|c|c.is_control()||matches!(c,'"'|'\\'|'$'|'['|']'|'§'))}
 fn loc_slot(raw:&str,lang:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  let header=raw.trim_start_matches('\u{feff}').lines().find(|l|!l.trim().is_empty()&&!l.trim_start().starts_with('#')).map(str::trim);
  if header!=Some(format!("l_{lang}:").as_str()){return Err("Unexpected localisation header".into());}
@@ -262,7 +189,7 @@ fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
  if old==c.value{return Err("Unchanged content field".into());}
  let mut next=raw.to_owned();next.replace_range(offset+n.span.0..offset+n.span.1,&c.value);Ok(next)
 }
-fn folder(kind:&str)->Result<&'static str,String>{match kind{"focus"=>Ok("common/national_focus"),"idea"=>Ok("common/ideas"),_=>Err("Unsupported content domain".into())}}
+fn folder(kind:&str)->Result<&'static str,String>{match kind{"focus"=>Ok("common/national_focus"),"idea"=>Ok("common/ideas"),"country_trait"=>Ok("common/country_leader"),"unit_trait"=>Ok("common/unit_leader"),_=>Err("Unsupported content domain".into())}}
 fn filename<'a>(path:&'a str,kind:&str)->Result<&'a str,String>{
  let name=path.strip_prefix(folder(kind)?).and_then(|s|s.strip_prefix('/')).ok_or("Wrong content folder")?;
  if !name.ends_with(".txt")||!name.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b' '|b'-')){return Err("Invalid content filename".into());}Ok(name)
@@ -274,23 +201,29 @@ fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),Str
  for raw in files.values(){
   if kind=="focus"{for n in direct(raw)?{if n.key.eq_ignore_ascii_case("focus_tree"){if n.key!="focus_tree"{return Err("Unsupported focus tree root".into());}let(tree,_)=body(raw,n)?;add(&mut roots,id(tree)?);for f in matches(tree,"focus")?{if f.key!="focus"{return Err("Unsupported focus root".into());}add(&mut ids,id(body(tree,f)?.0)?);}}
    else if n.key.eq_ignore_ascii_case("shared_focus")||n.key.eq_ignore_ascii_case("joint_focus"){add(&mut ids,id(body(raw,n)?.0)?);}}}
+  else if trait_kind(kind){if matches(raw,"leader_traits")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"leader_traits")?)?;for n in direct(root)?{if !n.assigned||n.body.is_none()||!symbol(n.key){return Err("Unsupported trait definition".into());}add(&mut ids,n.key);}}
   else{if matches(raw,"ideas")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"ideas")?)?;for g in direct(root)?{if !g.assigned||g.body.is_none(){continue;}let(group,_)=body(root,g)?;for n in direct(group)?{if n.assigned&&n.body.is_some()&&!metadata(n.key){add(&mut ids,n.key);}}}}
  }
  Ok((ids,roots))
 }
 pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{
- if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();
+ if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();let mut locales:BTreeMap<String,BTreeMap<String,String>>=BTreeMap::new();let mut loc_keys=HashSet::new();
  for d in drafts{
   if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());if total>32*1024*1024{return Err("Content draft size limit".into());}
-  let kind=d.changes[0].kind.as_str();let name=filename(&d.path,kind)?;
+  let kind=d.changes[0].kind.as_str();let loc=is_loc(&d.changes[0].field);let lang=d.changes[0].container.as_str();
   if !domains.contains_key(kind){let dir=source.join(folder(kind)?);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected content source".into());}let files=crate::mod_export::flat_country_texts(source,folder(kind)?)?;if files.is_empty()||files.len()>2000||files.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Invalid content catalog size".into());}let counts=catalog(kind,&files)?;domains.insert(kind.to_owned(),(files,counts));}
   let(files,(ids,roots))=domains.get(kind).ok_or("Content catalog unavailable")?;
-  if files.get(name)!=Some(&d.original){return Err("Stale or missing content source".into());}
+  if loc{
+   if !loc_path(&d.path,kind,lang){return Err("Invalid localisation path".into());}
+   if !locales.contains_key(lang){let dir=source.join("localisation").join(lang);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected localisation folder".into());}let mut files=BTreeMap::new();read_loc(source,&dir,lang,&mut files,&mut 0,0)?;let mut folded=HashSet::new();if files.keys().any(|p|!folded.insert(p.to_ascii_lowercase())){return Err("Ambiguous localisation path".into());}locales.insert(lang.into(),files);}
+   if locales[lang].get(&d.path)!=Some(&d.original){return Err("Stale localisation source".into());}
+  }else if files.get(filename(&d.path,kind)?)!=Some(&d.original){return Err("Stale or missing content source".into());}
   let mut raw=d.original.clone();let mut fields=HashSet::new();
   for c in &d.changes{
-   if c.kind!=kind||ids.get(&c.id.to_lowercase())!=Some(&1)||kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
+   if c.kind!=kind||is_loc(&c.field)!=loc||ids.get(&c.id.to_lowercase())!=Some(&1)||!loc&&kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
    if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
+   if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
    raw=patch(&raw,c)?;
   }
   if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
@@ -307,6 +240,8 @@ mod tests{
  fn change(kind:&str,container:&str,id:&str,field:&str,value:&str)->ContentChange{ContentChange{kind:kind.into(),container:container.into(),id:id.into(),field:field.into(),value:value.into()}}
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
+ #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
+ #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
 }
