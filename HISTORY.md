@@ -937,3 +937,6 @@
 
 ## M1-16c structural focus authoring UI (2026-12-08)
 - Connect create/duplicate controls to the existing native-preflight project journal, select newly inserted focus in graph, support staged sprites and refresh search/counts from staged files. Korean labels added. Existing structural deletion remains disabled pending external-reference validation. Full native/GUI/engine acceptance deferred.
+
+## M1-18a national spirit structural replay (2026-12-08)
+- Add bounded country-category idea creation/duplication with ordered TypeScript/native draft replay, global identity and sprite validation, and tests. Preserve short/explicit picture conventions and block self-reference duplication. No new category or source file creation. Fix unnecessary script replay in sprite-reference checks for nonstructural drafts (previous quick CI 553/554; one failure in content-gfx-links fixture). UI and full native checks pending. Original focus/idea deletion remains disabled until external reference scope is validated.

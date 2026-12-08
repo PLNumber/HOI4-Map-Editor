@@ -331,7 +331,35 @@ fn patch_focus_insertion(raw:&str,c:&ContentChange)->Result<String,String>{
  let(t,_)=body(&next,identified(&next,"focus_tree",&c.container)?)?;layout(t)?;validate_relations(t)?;
  Ok(next)
 }
+fn idea_insertion(c:&ContentChange)->bool{c.kind=="idea"&&matches!(c.field.as_str(),"idea_create"|"idea_duplicate")}
+fn content_insertion(c:&ContentChange)->bool{focus_insertion(c)||idea_insertion(c)}
+fn idea_identity(s:&str)->bool{symbol(s)&&!metadata(&s.to_ascii_lowercase())}
+fn idea_literal_sprite(raw:&str,id:&str)->Result<String,String>{
+ let(root,_)=body(raw,unique(raw,"ideas")?)?;let(group,_)=body(root,unique(root,"country")?)?;
+ let(n,_)=body(group,unique(group,id)?)?;sprite("idea",scalar(n,unique(n,"picture")?)?)
+}
+fn patch_idea_insertion(raw:&str,c:&ContentChange)->Result<String,String>{
+ if c.container!="country"||!idea_identity(&c.id)||c.value.len()>128{return Err("Unsupported national spirit operation".into());}
+ let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,"country")?)?;
+ for g in direct(root)?{if g.assigned&&g.body.is_some(){let(inner,_)=body(root,g)?;if direct(inner)?.iter().any(|n|n.key.eq_ignore_ascii_case(&c.id)){return Err("Idea ID already exists".into());}}}
+ let new=if c.field=="idea_create"{
+  sprite("idea",&c.value)?;
+  format!("{} = {{ picture = {} allowed = {{ always = yes }} cost = 0 removal_cost = 0 modifier = {{ }} }}",c.id,c.value)
+ }else{
+  if !idea_identity(&c.value){return Err("Invalid source idea ID".into());}
+  idea_literal_sprite(raw,&c.value)?;
+  let node=unique(group,&c.value)?;body(group,node)?;
+  let start=node.key.as_ptr() as usize-group.as_ptr() as usize;
+  let remainder=&group[start+node.key.len()..node.span.1];
+  if focus_id_reference(remainder,&c.value){return Err("Source idea contains a self reference".into());}
+  format!("{}{remainder}",c.id)
+ };
+ let nl=if raw.contains("\r\n"){"\r\n"}else{"\n"};
+ let mut next=raw.to_owned();next.insert_str(a+b+group.len(),&format!("{nl}\t{new}{nl}"));
+ idea_literal_sprite(&next,&c.id)?;Ok(next)
+}
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if idea_insertion(c){return patch_idea_insertion(raw,c);}
  if focus_insertion(c){return patch_focus_insertion(raw,c);}
  if trait_kind(&c.kind){return patch_trait(raw,c);}
  if is_loc(&c.field){return patch_loc(raw,c);}
@@ -375,7 +403,7 @@ fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,St
 pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&HashSet<String>)->Result<Vec<(String,Vec<u8>)>,String>{
  if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();let mut locales:BTreeMap<String,BTreeMap<String,String>>=BTreeMap::new();let mut loc_keys=HashSet::new();
  let mut new_focus_ids=HashSet::new();
- for d in drafts{for c in &d.changes{if focus_insertion(c)&&!new_focus_ids.insert(c.id.to_ascii_lowercase()){return Err("Duplicate project focus ID".into());}}}
+ for d in drafts{for c in &d.changes{if content_insertion(c)&&!new_focus_ids.insert((c.kind.clone(),c.id.to_ascii_lowercase())){return Err("Duplicate project content ID".into());}}}
  for d in drafts{
   if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());if total>32*1024*1024{return Err("Content draft size limit".into());}
@@ -391,13 +419,14 @@ pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&Ha
   for c in &d.changes{
    let folded=c.id.to_ascii_lowercase();
    let original_count=ids.get(&c.id.to_lowercase());
-   let valid_id=if focus_insertion(c){original_count.is_none()&&!loc}else{original_count==Some(&1)||kind=="focus"&&!loc&&new_focus_ids.contains(&folded)&&original_count.is_none()};
+   let valid_id=if content_insertion(c){original_count.is_none()&&!loc}else{original_count==Some(&1)||!loc&&new_focus_ids.contains(&(c.kind.clone(),folded))&&original_count.is_none()};
    if c.kind!=kind||is_loc(&c.field)!=loc||!valid_id||!loc&&kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
    if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
    if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
    if let Some((key,mode))=relation_family(c){if relation_modes.insert(key,mode).is_some_and(|prior|prior!=mode){return Err("Restore slot edits before structural relation changes".into());}}
    raw=patch(&raw,c)?;
    if focus_insertion(c){sprites.insert(focus_literal_icon(&raw,&c.container,&c.id)?);}
+   if idea_insertion(c){sprites.insert(idea_literal_sprite(&raw,&c.id)?);}
   }
   if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
  }
@@ -419,6 +448,16 @@ mod tests{
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
+ #[test]fn structural_idea_insertion_replays_exact_spans(){
+  let raw="\u{feff}# keep\r\nideas={country={old={picture=old_pic cost=5 modifier={stability_factor=0.1}}}}\r\n";
+  let created=patch(raw,&change("idea","country","new","idea_create","new_pic")).unwrap();
+  assert_eq!(created,format!("{}\r\n\tnew = {{ picture = new_pic allowed = {{ always = yes }} cost = 0 removal_cost = 0 modifier = {{ }} }}\r\n}}}}\r\n",&raw[..raw.len()-4]));
+  let copied=patch(raw,&change("idea","country","new","idea_duplicate","old")).unwrap();
+  assert!(copied.contains("new={picture=old_pic cost=5 modifier={stability_factor=0.1}}"));
+  assert!(patch(raw,&change("idea","country","OLD","idea_create","new_pic")).is_err());
+  assert!(patch(raw,&change("idea","country","modifier","idea_create","new_pic")).is_err());
+  assert!(patch(raw,&change("idea","country","new","idea_create","bad path")).is_err());
+ }
  #[test]fn structural_focus_insertion_replays_exact_spans(){
   let raw="\u{feff}# keep\r\nfocus_tree={id=t focus={id=a x=0 y=0 icon=GFX_old cost=5} focus={id=b x=1 y=1 icon=GFX_old cost=3 prerequisite={focus=a}}}\r\n";
   let c=change("focus","t","c","focus_create","2,2,7.5,GFX_new");

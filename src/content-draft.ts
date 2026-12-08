@@ -1,5 +1,6 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
+import {previewCreateIdea,previewDuplicateIdea} from './idea-structure.ts';
 import {focusLayout} from './focus-layout.ts';
 import {previewCreateFocus,previewDuplicateFocus,structuralFocusIcon} from './focus-structure-preview.ts';
 import {previewFocusRelation,structuralFocusRelation,type FocusRelationKind} from './focus-relations.ts';
@@ -54,6 +55,8 @@ function patchFocusIcon(raw:string,tree:string,id:string,value:string){
  validateContentSpriteChange('focus',raw.slice(icon.valueStart,icon.valueEnd),value);
  return raw.slice(0,icon.valueStart)+value+raw.slice(icon.valueEnd);
 }
+export function isIdeaInsertion(c:ContentChange){return c.kind==='idea'&&['idea_create','idea_duplicate'].includes(c.field);}
+export function isContentInsertion(c:ContentChange){return isFocusInsertion(c)||isIdeaInsertion(c);}
 export function isFocusInsertion(c:ContentChange){return c.kind==='focus'&&['focus_create','focus_duplicate'].includes(c.field);}
 function patchFocusInsertion(raw:string,c:ContentChange){
  if(!symbol.test(c.container)||!symbol.test(c.id)||c.value.length>320)throw Error('Invalid structural focus identity');
@@ -71,6 +74,10 @@ function patchFocusInsertion(raw:string,c:ContentChange){
 }
 export function patchContent(raw:string,change:ContentChange){
  if(isFocusInsertion(change))return patchFocusInsertion(raw,change);
+ if(isIdeaInsertion(change)){
+  if(change.container!=='country'||change.value.length>128)throw Error('Unsupported national spirit operation');
+  return change.field==='idea_create'?previewCreateIdea(raw,change.id,change.value):previewDuplicateIdea(raw,change.value,change.id);
+ }
  if(change.kind==='country_trait'||change.kind==='unit_trait'){if(change.container!=='leader_traits')throw Error('Invalid trait root');return patchOriginalTrait(raw,change.kind,change.id,change.field,change.value);}
  if(isContentLoc(change.field))return patchContentLoc(raw,change.container,change.id,change.field,change.value);
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
@@ -98,7 +105,7 @@ export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraf
   if(!d||typeof d.path!=='string'||typeof d.original!=='string'||typeof d.modified!=='string'||!Array.isArray(d.changes)||!d.changes.length||d.changes.length>128||paths.has(d.path.toLowerCase())||d.original===d.modified)throw Error('Invalid content draft');
   paths.add(d.path.toLowerCase());size+=new TextEncoder().encode(d.original).length+new TextEncoder().encode(d.modified).length;if(size>32*1024*1024)throw Error('Content draft size limit');
   let raw=d.original;const seen=new Set<string>(),relationModes=new Map<string,string>();
-  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(isFocusInsertion(c)){const id=c.id.toLowerCase();if(newFocusIds.has(id))throw Error('Duplicate project focus ID');newFocusIds.add(id);}const family=relationFamily(c);if(family){const prior=relationModes.get(family.key);if(prior&&prior!==family.mode)throw Error('Restore slot edits before structural relation changes');relationModes.set(family.key,family.mode);}if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
+  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(isContentInsertion(c)){const id=c.kind+'\0'+c.id.toLowerCase();if(newFocusIds.has(id))throw Error('Duplicate project content ID');newFocusIds.add(id);}const family=relationFamily(c);if(family){const prior=relationModes.get(family.key);if(prior&&prior!==family.mode)throw Error('Restore slot edits before structural relation changes');relationModes.set(family.key,family.mode);}if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
   if(raw!==d.modified)throw Error('Content draft replay mismatch');
  }
  return [...input];

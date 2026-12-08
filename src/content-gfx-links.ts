@@ -1,13 +1,15 @@
 import type {GfxDraft} from './gfx-draft.ts';
-import {isFocusInsertion,patchContent,type ContentDraft} from './content-draft.ts';
+import {isFocusInsertion,isIdeaInsertion,isContentInsertion,patchContent,type ContentDraft} from './content-draft.ts';
 import {structuralFocusIcon} from './focus-structure-preview.ts';
+import {structuralIdeaSprite} from './idea-structure.ts';
 import {contentSprite} from './content-icon.ts';
 export function contentSpriteReferences(drafts:readonly ContentDraft[]){
  const refs=new Set<string>();
- for(const d of drafts){let raw=d.original;for(const c of d.changes){
+ for(const d of drafts){let raw=d.original;const replay=d.changes.some(isContentInsertion);for(const c of d.changes){
   if(c.kind==='focus'&&c.field==='icon'||c.kind==='idea'&&c.field==='picture')refs.add(contentSprite(c.kind,c.value));
-  raw=patchContent(raw,c);
+  if(replay)raw=patchContent(raw,c);
   if(isFocusInsertion(c))refs.add(structuralFocusIcon(raw,c.container,c.id));
+  if(isIdeaInsertion(c))refs.add(structuralIdeaSprite(raw,c.id));
  }}
  return refs;
 }

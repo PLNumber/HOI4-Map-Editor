@@ -29,3 +29,18 @@ test('structural insertions replay, compose with later field edits and reject st
  const copy=stageContentChange([],f,raw,{...create,id:'copy',field:'focus_duplicate',value:'a,2,2'});
  assert.ok(copy[0].modified.includes('id=copy x=2 y=2 icon=GFX_old cost=5'));
 });
+
+test('national spirit insertions retain picture conventions and compose with later edits',()=>{
+ const raw='\uFEFF# keep\r\nideas={country={old={picture=old_pic cost=5 modifier={stability_factor=0.1}}}}\r\n';
+ const create={...idea,id:'new',field:'idea_create',value:'new_pic'};
+ let d=stageContentChange([],i,raw,create);
+ assert.equal(d[0].modified,raw.slice(0,-4)+'\r\n\tnew = { picture = new_pic allowed = { always = yes } cost = 0 removal_cost = 0 modifier = { } }\r\n}}\r\n');
+ d=stageContentChange(d,i,raw,{...idea,id:'new',field:'cost',value:'5'});
+ assert.ok(d[0].modified.includes('cost = 5 removal_cost = 0'));
+ assert.throws(()=>stageContentChange([],i,raw,{...create,id:'OLD'}));
+ assert.throws(()=>stageContentChange([],i,raw,{...create,id:'modifier'}));
+ assert.throws(()=>stageContentChange([],i,raw,{...create,container:'political_advisor'}));
+ const copy=stageContentChange([],i,raw,{...create,field:'idea_duplicate',value:'old'});
+ assert.ok(copy[0].modified.includes('new={picture=old_pic cost=5 modifier={stability_factor=0.1}}'));
+ assert.throws(()=>stageContentChange([],i,raw.replace('cost=5','cost=5 on_add={add_ideas=old}'),{...create,field:'idea_duplicate',value:'old'}));
+});
