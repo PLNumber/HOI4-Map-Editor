@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {patchContentScript,contentScriptValue,patchContentGroup,contentLogicPaths} from '../src/content-script-edit.ts';
+import {patchContentScript,contentScriptValue,patchContentGroup,contentLogicPaths,patchConditionalGroup,patchConditionalEffect,conditionalEffectValue} from '../src/content-script-edit.ts';
 import {stageContentChange} from '../src/content-draft.ts';
 const raw='\uFEFF# keep\r\nfocus_tree={id=t focus={id=a available={has_war=no # keep\n custom_trigger=yes} completion_reward={add_political_power=10}}}';
 test('direct script edits preserve unrelated conditions, effects and comments',()=>{
@@ -54,4 +54,20 @@ test('logical group lifecycle and nested paths preserve unrelated source',()=>{
  assert.throws(()=>patchContentGroup(raw.replace('custom=yes','OR={custom=yes}'),'focus','t','a',outer.field,'remove'));
  assert.throws(()=>patchContentGroup(raw.replace('custom=yes','OR={has_war=yes # keep\n}'),'focus','t','a',outer.field,'remove'));
  assert.equal(patchContentGroup(raw.replace('custom=yes','OR={has_war=yes}'),'focus','t','a',outer.field,'remove'),raw.replace('custom=yes',''));
+});
+
+test('conditional effects create, edit and restore with bounded unique nesting',()=>{
+ const raw='focus_tree={id=t focus={id=a completion_reward={custom_effect=yes}}}',path='common/national_focus/test.txt',base={kind:'focus',container:'t',id:'a'};
+ const outer={...base,field:'script_if_group.completion_reward.1',value:'has_war=yes;add_political_power=50'};
+ let d=stageContentChange([],path,raw,outer);
+ assert.ok(d[0].modified.includes('if = { limit = { has_war = yes } add_political_power = 50 }'));
+ const inner={...base,field:'script_if_group.completion_reward.2',value:'is_ai=no;add_stability=0.1'};
+ d=stageContentChange(d,path,raw,inner);
+ const field='script_if.completion_reward.2.effect.add_stability';
+ d=stageContentChange(d,path,raw,{...base,field,value:'0.2'});
+ assert.equal(conditionalEffectValue(d[0].modified,'focus','t','a',field),'0.2');
+ assert.throws(()=>stageContentChange(d,path,raw,outer,true));
+ assert.throws(()=>patchConditionalGroup(raw.replace('custom_effect=yes','if={limit={always=yes} unknown=yes}'),'focus','t','a',outer.field,'remove'));
+ assert.throws(()=>patchConditionalGroup(raw.replace('custom_effect=yes','if={limit={always=yes} add_political_power=1} else={add_political_power=2}'),'focus','t','a',outer.field,'remove'));
+ assert.throws(()=>patchConditionalEffect(d[0].modified,'focus','t','a',field,'2'));
 });

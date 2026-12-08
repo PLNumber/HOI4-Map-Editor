@@ -958,3 +958,6 @@
 
 ## M1-20d2 bounded logical group lifecycle (2026-12-08)
 - Support explicit AND/OR/NOT creation with one initial condition, unique nested paths up to three groups, removal of fully recognized comment-free groups, journal restoration, and matching independent Rust replay. UI lists reachable paths and rejects unsupported/ambiguous groups. Unknown nested effects are untouched. Added model/native tests; full acceptance deferred. Previous quick CI passed.
+
+## M1-20e conditional effects (2026-12-08)
+- Add unique country-scope if/limit conditional effects up to two nested levels, explicit seed creation, literal trigger/effect insertion and update, bounded removal and journal restore, shared Korean UI, native replay and synthetic tests. Repeated if blocks, else/else_if chains, unknown fields and comments prevent destructive edits; arbitrary scopes and engine validation are not supported. Fix prior quick CI TypeScript errors (recursive return annotation and ES target string compatibility); prior model suite passed. Full native/GUI acceptance deferred.

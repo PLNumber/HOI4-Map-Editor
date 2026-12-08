@@ -441,7 +441,70 @@ fn patch_content_group(raw:&str,c:&ContentChange)->Result<String,String>{
  }
  Ok(next)
 }
+fn conditional_block(kind:&str,block:&str)->bool{match kind{"focus"=>matches!(block,"completion_reward"|"select_effect"),"idea"=>matches!(block,"on_add"|"on_remove"),_=>false}}
+fn conditional_trigger(key:&str,v:&str)->bool{script_value("focus","available",key,v)}
+fn conditional_body<'a>(raw:&'a str,c:&ContentChange)->Result<(&'a str,usize),String>{
+ if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
+ if c.kind=="focus"{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;Ok((f,a+b))}
+ else{if c.kind!="idea"||c.container!="country"||!idea_identity(&c.id){return Err("Only country national spirits are supported".into());}let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,"country")?)?;let(n,d)=body(group,unique(group,&c.id)?)?;Ok((n,a+b+d))}
+}
+fn if_chain_safe(raw:&str)->Result<(),String>{
+ if direct(raw)?.iter().any(|n|n.key.eq_ignore_ascii_case("else")||n.key.eq_ignore_ascii_case("else_if")){return Err("Conditional chain with else or else_if is read only".into());}Ok(())
+}
+fn conditional_parent<'a>(inner:&'a str,block:&str,depth:&str)->Result<Option<(&'a str,usize)>,String>{
+ if !matches!(depth,"1"|"2"){return Err("Invalid conditional depth".into());}
+ if matches(inner,block)?.is_empty(){return if depth=="1"{Ok(None)}else{Err("Missing parent conditional effect".into())};}
+ let(mut parent,mut a)=body(inner,unique(inner,block)?)?;if_chain_safe(parent)?;
+ if depth=="2"{let(n,b)=body(parent,unique(parent,"if")?)?;parent=n;a+=b;if_chain_safe(parent)?;}
+ Ok(Some((parent,a)))
+}
+fn patch_conditional_effect(raw:&str,c:&ContentChange)->Result<String,String>{
+ let p:Vec<_>=c.field.split('.').collect();
+ if p.len()!=5||p[0]!="script_if"||!conditional_block(&c.kind,p[1])||!matches!(p[3],"limit"|"effect"){return Err("Invalid conditional field".into());}
+ let check=|v:&str|if p[3]=="limit"{conditional_trigger(p[4],v)}else{script_value(&c.kind,p[1],p[4],v)};
+ if !check(&c.value){return Err("Invalid conditional value".into());}
+ let(inner,offset)=conditional_body(raw,c)?;let(parent,a)=conditional_parent(inner,p[1],p[2])?.ok_or("Missing conditional effect")?;
+ let(group,b)=body(parent,unique(parent,"if")?)?;let(limit,l)=body(group,unique(group,"limit")?)?;
+ let(target,d)=if p[3]=="limit"{(limit,l)}else{(group,0)};
+ let mut next=raw.to_owned();let base=offset+a+b+d;
+ if matches(target,p[4])?.is_empty(){next.insert_str(base+target.len(),&format!(" {} = {} ",p[4],c.value));}
+ else{let n=unique(target,p[4])?;let old=scalar(target,n)?;if !check(old)||old==c.value{return Err("Unsupported or unchanged conditional value".into());}next.replace_range(base+n.span.0..base+n.span.1,&c.value);}
+ Ok(next)
+}
+fn removable_conditional(raw:&str,kind:&str,block:&str)->Result<(),String>{
+ if raw.contains('#'){return Err("Conditional group contains comments".into());}
+ let limit=unique(raw,"limit")?;bounded_logic_group(body(raw,limit)?.0,"focus","available",0)?;
+ let mut end=0;let mut seen=HashSet::new();
+ for n in direct(raw)?{
+  let start=n.key.as_ptr() as usize-raw.as_ptr() as usize;
+  if !raw[end..start].trim().is_empty()||!seen.insert(n.key.to_ascii_lowercase())||!n.assigned{return Err("Unsupported conditional group".into());}
+  if n.key!="limit"&&!script_value(kind,block,n.key,scalar(raw,n)?){return Err("Unsupported conditional effect".into());}
+  end=n.span.1;
+ }
+ if !raw[end..].trim().is_empty(){return Err("Unsupported conditional group".into());}Ok(())
+}
+fn patch_conditional_group(raw:&str,c:&ContentChange)->Result<String,String>{
+ let p:Vec<_>=c.field.split('.').collect();
+ if p.len()!=3||p[0]!="script_if_group"||!conditional_block(&c.kind,p[1]){return Err("Invalid conditional group identity".into());}
+ let(inner,offset)=conditional_body(raw,c)?;let parent=conditional_parent(inner,p[1],p[2])?;
+ let seed=if c.value=="remove"{None}else{
+  let(a,b)=c.value.split_once(';').ok_or("Missing condition and effect")?;
+  let(k,v)=a.split_once('=').ok_or("Missing condition")?;let(e,n)=b.split_once('=').ok_or("Missing effect")?;
+  if !conditional_trigger(k,v)||!script_value(&c.kind,p[1],e,n){return Err("Invalid initial condition or effect".into());}
+  Some(format!("if = {{ limit = {{ {k} = {v} }} {e} = {n} }}"))
+ };
+ let mut next=raw.to_owned();
+ if let Some((parent,a))=parent{
+  if matches(parent,"if")?.is_empty(){let text=seed.ok_or("Missing conditional group")?;next.insert_str(offset+a+parent.len(),&format!(" {text} "));}
+  else{if seed.is_some(){return Err("Conditional group already exists".into());}let n=unique(parent,"if")?;let start=n.key.as_ptr() as usize-parent.as_ptr() as usize;
+   if parent[start..n.span.1].contains('#'){return Err("Conditional group contains comments".into());}
+   removable_conditional(body(parent,n)?.0,&c.kind,p[1])?;next.replace_range(offset+a+start..offset+a+n.span.1,"");}
+ }else{let text=seed.ok_or("Missing conditional group")?;next.insert_str(offset+inner.len(),&format!(" {} = {{ {text} }} ",p[1]));}
+ Ok(next)
+}
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if c.field.starts_with("script_if_group."){return patch_conditional_group(raw,c);}
+ if c.field.starts_with("script_if."){return patch_conditional_effect(raw,c);}
  if c.field.starts_with("script_group."){return patch_content_group(raw,c);}
  if c.field.starts_with("script.modifier."){return Err("Use canonical modifier field identity".into());}
  if c.kind=="idea"&&c.container=="country"&&c.field.strip_prefix("modifier.").is_some_and(structural_modifier){return patch_content_script(raw,c);}
@@ -542,6 +605,15 @@ mod tests{
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
+ #[test]fn conditional_effect_lifecycle(){
+ let raw="focus_tree={id=t focus={id=a completion_reward={custom_effect=yes}}}";
+ let c=change("focus","t","a","script_if_group.completion_reward.1","has_war=yes;add_political_power=50");
+ let next=patch(raw,&c).unwrap();assert!(next.contains("if = { limit = { has_war = yes } add_political_power = 50 }"));
+ let next=patch(&next,&change("focus","t","a","script_if_group.completion_reward.2","is_ai=no;add_stability=0.1")).unwrap();
+ assert!(patch(&next,&change("focus","t","a","script_if.completion_reward.2.effect.add_stability","0.2")).unwrap().contains("add_stability = 0.2"));
+ assert!(patch(&next,&change("focus","t","a","script_if_group.completion_reward.1","remove")).is_err());
+ assert!(patch(&next,&change("focus","t","a","script_if.completion_reward.2.effect.add_stability","2")).is_err());
+ }
  #[test]fn nested_logical_group_lifecycle(){
  let raw="focus_tree={id=t focus={id=a available={custom=yes}}}";
  let outer=change("focus","t","a","script_group.available.OR","has_war=yes");let next=patch(raw,&outer).unwrap();
