@@ -1,6 +1,6 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
-import {patchContentScript} from './content-script-edit.ts';
+import {patchContentScript,structuralModifierKeys} from './content-script-edit.ts';
 import {previewCreateIdea,previewDuplicateIdea} from './idea-structure.ts';
 import {focusLayout} from './focus-layout.ts';
 import {previewCreateFocus,previewDuplicateFocus,structuralFocusIcon} from './focus-structure-preview.ts';
@@ -81,6 +81,8 @@ export function patchContent(raw:string,change:ContentChange){
  }
  if(change.kind==='country_trait'||change.kind==='unit_trait'){if(change.container!=='leader_traits')throw Error('Invalid trait root');return patchOriginalTrait(raw,change.kind,change.id,change.field,change.value);}
  if(isContentLoc(change.field))return upsertContentLoc(raw,change.container,change.id,change.field,change.value);
+ if(change.kind==='idea'&&change.container==='country'&&change.field.startsWith('modifier.')&&structuralModifierKeys.includes(change.field.slice(9)))return patchContentScript(raw,change.kind,change.container,change.id,change.field,change.value);
+ if(change.field.startsWith('script.modifier.'))throw Error('Use canonical modifier field identity');
  if(change.field.startsWith('script.'))return patchContentScript(raw,change.kind,change.container,change.id,change.field,change.value);
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
  if(change.kind==='focus'&&change.field.startsWith('relation_structure.')){

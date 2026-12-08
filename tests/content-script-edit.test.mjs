@@ -19,3 +19,23 @@ test('new idea effect and journal restoration preserve base',()=>{
  assert.deepEqual(stageContentChange(d,path,raw,change,true),[]);
  assert.throws(()=>stageContentChange([],path,raw,{...change,value:'5.5'}));
 });
+
+test('allowlisted modifier insertion and removal share existing modifier journal identity',()=>{
+ const path='common/ideas/test.txt',raw='ideas={country={s={picture=old modifier={stability_factor=0.1 # keep\n unknown=2}}}}',change={kind:'idea',container:'country',id:'s',field:'modifier.research_speed_factor',value:'0.2'};
+ let d=stageContentChange([],path,raw,change);
+ assert.ok(d[0].modified.includes('unknown=2 research_speed_factor = 0.2 '));
+ d=stageContentChange(d,path,raw,{...change,value:'remove'});
+ assert.deepEqual(d,[]);
+ const remove={...change,field:'modifier.stability_factor',value:'remove'};
+ d=stageContentChange([],path,raw,remove);
+ assert.equal(d[0].modified,raw.replace('stability_factor=0.1',''));
+ assert.deepEqual(stageContentChange(d,path,raw,remove,true),[]);
+ assert.throws(()=>stageContentChange([],path,raw.replace('stability_factor=0.1','stability_factor # inline\n=0.1'),remove));
+ assert.throws(()=>stageContentChange([],path,raw,{...change,field:'script.modifier.stability_factor'}));
+});
+test('existing unique logical group can be edited without flattening other conditions',()=>{
+ const raw='focus_tree={id=t focus={id=a available={OR={has_war=no is_ai=yes} custom=yes}}}';
+ assert.equal(patchContentScript(raw,'focus','t','a','script.available.OR.has_war','yes'),raw.replace('has_war=no','has_war=yes'));
+ assert.throws(()=>patchContentScript(raw,'focus','t','a','script.available.NOT.has_war','yes'));
+ assert.throws(()=>patchContentScript(raw.replace('custom=yes','OR={always=yes}'),'focus','t','a','script.available.OR.has_war','yes'));
+});

@@ -952,3 +952,6 @@
 
 ## M1-20b bounded direct conditions/effects (2026-12-08)
 - Add shared typed country-scope condition/effect panel for direct focus and country idea blocks. Supports safe literal insert/update and journal restore for a small allowlist of boolean triggers and numeric effects, independent Rust replay, exact source preservation, Korean labels and synthetic tests. Repeated/dynamic values and unknown nested script remain read-only. No arbitrary effect execution, reference migration, full semantic or engine validation. Full acceptance deferred.
+
+## M1-20c/d1 structural modifiers and existing logical groups (2026-12-08)
+- Add insertion/update/removal of 12 allowlisted national-spirit modifiers using the existing canonical modifier journal identity, plus editing a unique existing direct AND/OR/NOT condition group. Preserve unknown/nested syntax and embedded comments; do not create logical groups or execute scripts. Integrate shared Korean panel and native replay; synthetic tests added. Full native/GUI acceptance deferred.

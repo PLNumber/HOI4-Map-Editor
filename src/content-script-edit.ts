@@ -10,13 +10,16 @@ const effects:readonly ScriptFieldSpec[]=[
  {key:'add_manpower',type:'number',min:-100000000,max:100000000,integer:true},
  {key:'add_command_power',type:'number',min:-10000,max:10000}
 ];
+export const structuralModifierKeys=["political_power_factor","political_power_gain","stability_factor","war_support_factor","research_speed_factor","consumer_goods_factor","conscription_factor","industrial_capacity_factory","production_speed_buildings_factor","political_advisor_cost_factor","drift_defence_factor","justify_war_goal_time"] as readonly string[];
 export function contentScriptBlocks(kind:ScriptContentKind){
- return kind==='focus'?['available','bypass','allow_branch','completion_reward','select_effect']:['allowed','available','visible','cancel','on_add','on_remove'];
+ return kind==='focus'?['available','bypass','allow_branch','completion_reward','select_effect']:['allowed','available','visible','cancel','on_add','on_remove','modifier'];
 }
 export function contentScriptFields(kind:ScriptContentKind,block:string):readonly ScriptFieldSpec[]{
  if(!contentScriptBlocks(kind).includes(block))return [];
+ if(kind==='idea'&&block==='modifier')return structuralModifierKeys.map(key=>({key,type:'number',min:-1000000,max:1000000}));
  return ['completion_reward','select_effect','on_add','on_remove'].includes(block)?effects:conditions;
 }
+export function contentLogicGroups(kind:ScriptContentKind,block:string){return contentScriptFields(kind,block).some(s=>s.type==='boolean')?['','AND','OR','NOT']:[''];}
 const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
 function plain(raw:string,n:ScriptNode){if(n.operator!=='='||!n.children||raw[n.valueStart]!=='{'||n.close===null)throw Error('Expected direct script block');return n.children;}
 function scalar(raw:string,n:ScriptNode){if(n.operator!=='='||n.children)throw Error('Expected direct literal script value');return raw.slice(n.valueStart,n.valueEnd);}
@@ -42,17 +45,29 @@ function valid(spec:ScriptFieldSpec,value:string){
  return value.length<=32&&/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)&&(!spec.integer||/^[+-]?\d+$/.test(value))&&Number.isFinite(Number(value))&&Number(value)>=spec.min!&&Number(value)<=spec.max!;
 }
 function inspect(raw:string,kind:ScriptContentKind,container:string,id:string,field:string){
- const parts=field.split('.');if(parts.length!==3||parts[0]!=='script')throw Error('Invalid script field');
- const [,block,key]=parts,spec=contentScriptFields(kind,block).find(s=>s.key===key);if(!spec)throw Error('Unsupported script field');
- const target=entity(raw,kind,container,id),group=optional(plain(raw,target),block);
+ const parts=field.split('.');
+ if(parts[0]==='modifier'&&parts.length===2&&kind==='idea')parts.unshift('script');
+ if(![3,4].includes(parts.length)||parts[0]!=='script')throw Error('Invalid script field');
+ const block=parts[1],key=parts[parts.length-1],logic=parts.length===4?parts[2]:'',spec=contentScriptFields(kind,block).find(s=>s.key===key);
+ if(!spec||!contentLogicGroups(kind,block).includes(logic)||parts.length===4&&!logic)throw Error('Unsupported script field');
+ const target=entity(raw,kind,container,id),outer=optional(plain(raw,target),block);
+ // Only a unique existing logical group is editable; creating an OR/NOT group
+ // changes enclosing semantics and is deferred to an explicit group editor.
+ if(logic&&!outer)throw Error('Missing existing logical group');
+ const group=logic?exact(plain(raw,outer!),logic):outer;
  const row=group?optional(plain(raw,group),key):undefined;
  const current=row?scalar(raw,row):undefined;
  if(current!==undefined&&!valid(spec,current))throw Error('Existing dynamic or unsupported value is read only');
- return {target,group,row,current,spec,block,key};
+ return {target,group,row,current,spec,block,key,logic};
 }
 export function contentScriptValue(raw:string,kind:ScriptContentKind,container:string,id:string,field:string){return inspect(raw,kind,container,id,field).current;}
 export function patchContentScript(raw:string,kind:ScriptContentKind,container:string,id:string,field:string,value:string){
  const {target,group,row,spec,block,key}=inspect(raw,kind,container,id,field);
+ if(kind==='idea'&&block==='modifier'&&value==='remove'){
+  if(!row)return raw;
+  if(raw.slice(row.start,row.end).includes('#'))throw Error('Cannot remove a field containing comments');
+  return raw.slice(0,row.start)+raw.slice(row.end);
+ }
  if(!valid(spec,value))throw Error('Invalid script value');
  const next=row?raw.slice(0,row.valueStart)+value+raw.slice(row.valueEnd):group?raw.slice(0,group.close!)+' '+key+' = '+value+' '+raw.slice(group.close!):raw.slice(0,target.close!)+' '+block+' = { '+key+' = '+value+' } '+raw.slice(target.close!);
  parseScript(next);return next;

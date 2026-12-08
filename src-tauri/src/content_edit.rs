@@ -361,7 +361,9 @@ fn patch_idea_insertion(raw:&str,c:&ContentChange)->Result<String,String>{
  let mut next=raw.to_owned();next.insert_str(a+b+group.len(),&format!("{nl}\t{new}{nl}"));
  idea_literal_sprite(&next,&c.id)?;Ok(next)
 }
+fn structural_modifier(key:&str)->bool{matches!(key,"political_power_factor"|"political_power_gain"|"stability_factor"|"war_support_factor"|"research_speed_factor"|"consumer_goods_factor"|"conscription_factor"|"industrial_capacity_factory"|"production_speed_buildings_factor"|"political_advisor_cost_factor"|"drift_defence_factor"|"justify_war_goal_time")}
 fn script_value(kind:&str,block:&str,key:&str,v:&str)->bool{
+ if kind=="idea"&&block=="modifier"{return structural_modifier(key)&&numeric(v,1000000.0,true,false);}
  let condition=match kind{"focus"=>matches!(block,"available"|"bypass"|"allow_branch"),"idea"=>matches!(block,"allowed"|"available"|"visible"|"cancel"),_=>false};
  if condition{return matches!(key,"always"|"has_war"|"is_puppet"|"has_capitulated"|"is_ai")&&matches!(v,"yes"|"no");}
  let effect=match kind{"focus"=>matches!(block,"completion_reward"|"select_effect"),"idea"=>matches!(block,"on_add"|"on_remove"),_=>false};
@@ -371,21 +373,36 @@ fn script_value(kind:&str,block:&str,key:&str,v:&str)->bool{
  numeric(v,limit,true,false)
 }
 fn patch_content_script(raw:&str,c:&ContentChange)->Result<String,String>{
- let parts:Vec<_>=c.field.split('.').collect();
- if parts.len()!=3||parts[0]!="script"||!symbol(&c.container)||!symbol(&c.id)||!script_value(&c.kind,parts[1],parts[2],&c.value){return Err("Unsupported script field or value".into());}
- let(block,key)=(parts[1],parts[2]);
+ let mut parts:Vec<_>=c.field.split('.').collect();
+ if c.kind=="idea"&&parts.len()==2&&parts[0]=="modifier"{parts.insert(0,"script");}
+ if !matches!(parts.len(),3|4)||parts[0]!="script"||!symbol(&c.container)||!symbol(&c.id){return Err("Unsupported script field".into());}
+ let(block,key)=(parts[1],parts[parts.len()-1]);
+ let logic=if parts.len()==4{Some(parts[2])}else{None};
+ let removal=c.kind=="idea"&&block=="modifier"&&structural_modifier(key)&&c.value=="remove";
+ if !removal&&!script_value(&c.kind,block,key,&c.value){return Err("Unsupported script field or value".into());}
+ if logic.is_some_and(|g|!matches!(g,"AND"|"OR"|"NOT")||!script_value(&c.kind,block,key,"yes")){return Err("Unsupported logical group".into());}
  let(inner,offset)=if c.kind=="focus"{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;(f,a+b)}
  else{if c.kind!="idea"||c.container!="country"||!idea_identity(&c.id){return Err("Only country national spirits are supported".into());}let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,"country")?)?;let(n,d)=body(group,unique(group,&c.id)?)?;(n,a+b+d)};
  let mut next=raw.to_owned();
- if matches(inner,block)?.is_empty(){next.insert_str(offset+inner.len(),&format!(" {block} = {{ {key} = {} }} ",c.value));}
- else{
-  let(group,a)=body(inner,unique(inner,block)?)?;
-  if matches(group,key)?.is_empty(){next.insert_str(offset+a+group.len(),&format!(" {key} = {} ",c.value));}
-  else{let n=unique(group,key)?;let old=scalar(group,n)?;if !script_value(&c.kind,block,key,old)||old==c.value{return Err("Existing dynamic, unsupported or unchanged script value".into());}next.replace_range(offset+a+n.span.0..offset+a+n.span.1,&c.value);}
+ if matches(inner,block)?.is_empty(){
+  if logic.is_some()||removal{return Err("Missing existing script field".into());}
+  next.insert_str(offset+inner.len(),&format!(" {block} = {{ {key} = {} }} ",c.value));
+ }else{
+  let(outer,a)=body(inner,unique(inner,block)?)?;
+  let(group,b)=if let Some(g)=logic{body(outer,unique(outer,g)?)?}else{(outer,0)};
+  if matches(group,key)?.is_empty(){if removal{return Err("Missing modifier".into());}next.insert_str(offset+a+b+group.len(),&format!(" {key} = {} ",c.value));}
+  else{
+   let n=unique(group,key)?;let old=scalar(group,n)?;
+   if !script_value(&c.kind,block,key,old)||old==c.value{return Err("Existing dynamic, unsupported or unchanged script value".into());}
+   if removal{let start=n.key.as_ptr() as usize-group.as_ptr() as usize;if group[start..n.span.1].contains('#'){return Err("Cannot remove a field containing comments".into());}next.replace_range(offset+a+b+start..offset+a+b+n.span.1,"");}
+   else{next.replace_range(offset+a+b+n.span.0..offset+a+b+n.span.1,&c.value);}
+  }
  }
  Ok(next)
 }
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if c.field.starts_with("script.modifier."){return Err("Use canonical modifier field identity".into());}
+ if c.kind=="idea"&&c.container=="country"&&c.field.strip_prefix("modifier.").is_some_and(structural_modifier){return patch_content_script(raw,c);}
  if c.field.starts_with("script."){return patch_content_script(raw,c);}
  if idea_insertion(c){return patch_idea_insertion(raw,c);}
  if focus_insertion(c){return patch_focus_insertion(raw,c);}
@@ -483,6 +500,17 @@ mod tests{
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
+ #[test]fn modifier_lifecycle_and_existing_logic_groups(){
+ let idea="ideas={country={s={picture=old modifier={stability_factor=0.1 # keep\n unknown=2}}}}";
+ let add=change("idea","country","s","modifier.research_speed_factor","0.2");
+ let next=patch(idea,&add).unwrap();assert!(next.contains("unknown=2 research_speed_factor = 0.2 "));
+ let remove=change("idea","country","s","modifier.stability_factor","remove");
+ assert_eq!(patch(idea,&remove).unwrap(),idea.replace("stability_factor=0.1",""));
+ assert!(patch(&idea.replace("stability_factor=0.1","stability_factor # inline\n=0.1"),&remove).is_err());
+ let raw="focus_tree={id=t focus={id=a available={OR={has_war=no is_ai=yes} custom=yes}}}";
+ let c=change("focus","t","a","script.available.OR.has_war","yes");assert_eq!(patch(raw,&c).unwrap(),raw.replace("has_war=no","has_war=yes"));
+ assert!(patch(raw,&change("focus","t","a","script.available.NOT.has_war","yes")).is_err());
+ }
  #[test]fn direct_script_condition_and_effect_spans(){
  let raw="\u{feff}# keep\r\nfocus_tree={id=t focus={id=a available={has_war=no # keep\n custom_trigger=yes} completion_reward={add_political_power=10}}}";
  let c=change("focus","t","a","script.available.has_war","yes");assert_eq!(patch(raw,&c).unwrap(),raw.replace("has_war=no","has_war=yes"));
