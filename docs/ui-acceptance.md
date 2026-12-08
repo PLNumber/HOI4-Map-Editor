@@ -21,3 +21,7 @@ CI builds the application and runs model tests and a Chromium fixture; this does
 - Begin an unapplied country, ideology or character edit; filter the selected entity out and back in. The right editor and entered values must survive. Page a character list without selecting another entity; the right editor must remain unchanged.
 - Submit an invalid field inside collapsed details. The correct functional tab and details must open and the first invalid field must receive focus.
 - During a guarded asynchronous mutation, Back and language controls must be disabled; they must become available when the mutation settles.
+
+## 실제 원본 검수 실행 기준
+
+검수 시작 전 [바닐라 재사용 및 실기동 절차](vanilla-regression.md#바닐라-원본-재사용-및-실기동-검수-절차-2026-12-08)를 따른다. 이전에 제공된 Full/Map-Test/GFX ZIP을 우선 찾아 원본 접근 및 파일 목록을 확인하고, 실제 원본 로딩 후 위 체크리스트를 일괄 실행한다. 1280×720 및 1920×1080을 목표로 가능한 환경의 실제 캡처를 사용자에게 보여준다. 합성 UI 검수, 실제 원본 native GUI, 실제 게임 엔진 판정을 서로 구분한다. 패키지 SHA·원본 버전·해상도·기능별 결과·미검수 사항·원본 전후 해시를 기록한다. 실제 원본 접근이 차단되면 BLOCKED로 기록한다.

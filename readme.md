@@ -265,3 +265,7 @@ R7g/R8a: 이미지 조회와 가져오기가 동일한 제한·디코더를 사�
 
 ### Linux verification package (experimental)
 [Linux AppImage Actions](https://github.com/PLNumber/HOI4-Map-Editor/actions/workflows/linux-appimage.yml) builds the x86-64 AppImage from the development branch. Download `hoi4-map-editor-linux-x86_64` from the successful run's Artifacts. Extract, verify `SHA256SUMS`, then run `chmod +x HOI4-Map-Editor-linux-x86_64.AppImage` and `./HOI4-Map-Editor-linux-x86_64.AppImage --appimage-extract-and-run` (no FUSE mount needed). Linux build/launch and game compatibility must be confirmed separately; the artifact contains no game assets.
+
+### 실제 바닐라 기반 검수
+
+기존 제공 원본 ZIP 재사용, 설치 폴더 연결, 실제 데이터 회귀 및 화면 캡처 절차는 [바닐라 검수 절차](docs/vanilla-regression.md), 영역별 인수검증은 [UI 체크리스트](docs/ui-acceptance.md), 이전 검수 결과는 [기술 감사 보고서](AUDIT_REPORT.md)를 참고합니다. 합성 CI 성공과 실제 원본 GUI/게임 검증 성공은 별개입니다.
