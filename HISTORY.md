@@ -931,3 +931,6 @@
 
 ## M1-16/17a focus structural preview foundation (2026-12-08)
 - Add isolated TypeScript previews for new direct focus, source-span duplication and conservative removal, with layout/relation validation, case-insensitive identity collision checks, and literal reference blocking. Synthetic model tests added. The preview is not exposed in the UI or accepted by native replay/export; complete external-reference inventory, native validation, journal integration and GUI checks remain pending. No native or engine verification performed.
+
+## M1-16b structural insertion replay (2026-12-08)
+- Connect bounded focus create/duplicate to TypeScript draft replay and independent Rust source-span replay, catalog collision checks and sprite dependency validation. Permit ordered field edits on inserted focus IDs within the same file. Duplicate requires a literal icon; deletion remains preview-only. Added synthetic journal and native tests. Full build/native/GUI/engine acceptance deferred; no test result claimed for this commit.

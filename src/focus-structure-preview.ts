@@ -1,5 +1,5 @@
-// Structural focus previews only. Do not pass these changes to native export
-// until the independent Rust replay and complete external-reference checks exist.
+// Structural focus source-span previews. Removal is preview-only until complete
+// external-reference checks and native deletion replay exist.
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {focusLayout} from './focus-layout.ts';
 import {focusRelationSlots} from './focus-relations.ts';
@@ -101,4 +101,12 @@ export function previewRemoveFocus(raw:string,treeId:string,id:string,otherSourc
  if(raw.slice(node.start,node.end).includes('#'))throw Error('Cannot remove focus containing comments');
  if([next,...otherSources].some(s=>references(s,id)))throw Error('Focus is still referenced');
  inspect(next,treeId);return next;
+}
+
+// Creation and duplication use this exact literal icon slot for sprite dependency tracking.
+export function structuralFocusIcon(raw:string,treeId:string,id:string){
+ const {nodes}=inspect(raw,treeId),node=nodes.get(id);if(!node)throw Error('Missing exact focus');
+ const icon=literal(raw,exact(block(raw,node),'icon'));
+ if(!sprite.test(icon))throw Error('Structural authoring requires a literal focus sprite');
+ return icon;
 }

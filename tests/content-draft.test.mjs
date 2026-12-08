@@ -16,3 +16,16 @@ test('rejects forged output, unsafe paths, stale baselines, duplicate and dynami
 test('coordinate pair staging moves relative descendants without intermediate collision and restores independently',()=>{const raw='focus_tree={id=t focus={id=a x=0 y=0 cost=5} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}',position={...focus,field:'position',value:'1,0'};let d=stageContentChange([],f,raw,position);assert.equal(d[0].modified,raw.replace('x=0 y=0','x=1 y=0'));d=stageContentChange(d,f,raw,focus);assert.equal(d[0].changes.length,2);d=stageContentChange(d,f,raw,position,true);assert.equal(d[0].modified,raw.replace('cost=5','cost=7.5'));assert.throws(()=>stageContentChange([],f,raw,{...position,value:'2,0'}));assert.throws(()=>stageContentChange([],f,raw.replace('relative_position_id=a','relative_position_id=b'),position));});
 
 test('literal icon and idea picture references preserve source representation',()=>{const raw='focus_tree={id=t focus={id=a cost=5 icon=GFX_old}}';assert.equal(stageContentChange([],f,raw,{...focus,field:'icon',value:'GFX_new'})[0].modified,raw.replace('GFX_old','GFX_new'));assert.throws(()=>stageContentChange([],f,raw,{...focus,field:'icon',value:'gfx/unsafe.dds'}));const ideaRaw='ideas={country={spirit={picture=old cost=5}}}';assert.equal(stageContentChange([],i,ideaRaw,{...idea,field:'picture',value:'new'})[0].modified,ideaRaw.replace('old','new'));assert.throws(()=>stageContentChange([],i,ideaRaw,{...idea,field:'picture',value:'GFX_new'}));});
+
+test('structural insertions replay, compose with later field edits and reject staged ID collisions',()=>{
+ const raw='focus_tree={id=t focus={id=a x=0 y=0 icon=GFX_old cost=5}}';
+ const create={...focus,id:'new',field:'focus_create',value:'2,2,6,GFX_new'};
+ let d=stageContentChange([],f,raw,create);
+ d=stageContentChange(d,f,raw,{...focus,id:'new',value:'8'});
+ assert.ok(d[0].modified.includes('id = new icon = GFX_new x = 2 y = 2 cost = 8'));
+ assert.deepEqual(contentDraftFromPayload(JSON.stringify({contentEdits:d})),d);
+ assert.throws(()=>stageContentChange(d,f,raw,create,true));
+ assert.throws(()=>stageContentChange(d,'common/national_focus/other.txt',raw.replace('id=t','id=u'),{...create,container:'u',id:'NEW'}));
+ const copy=stageContentChange([],f,raw,{...create,id:'copy',field:'focus_duplicate',value:'a,2,2'});
+ assert.ok(copy[0].modified.includes('id=copy x=2 y=2 icon=GFX_old cost=5'));
+});

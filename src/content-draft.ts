@@ -1,6 +1,7 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
 import {focusLayout} from './focus-layout.ts';
+import {previewCreateFocus,previewDuplicateFocus,structuralFocusIcon} from './focus-structure-preview.ts';
 import {previewFocusRelation,structuralFocusRelation,type FocusRelationKind} from './focus-relations.ts';
 import {validateContentSpriteChange} from './content-icon.ts';
 import {isContentLoc,contentLocPath,contentLocKey,patchContentLoc} from './content-localisation.ts';
@@ -53,7 +54,23 @@ function patchFocusIcon(raw:string,tree:string,id:string,value:string){
  validateContentSpriteChange('focus',raw.slice(icon.valueStart,icon.valueEnd),value);
  return raw.slice(0,icon.valueStart)+value+raw.slice(icon.valueEnd);
 }
+export function isFocusInsertion(c:ContentChange){return c.kind==='focus'&&['focus_create','focus_duplicate'].includes(c.field);}
+function patchFocusInsertion(raw:string,c:ContentChange){
+ if(!symbol.test(c.container)||!symbol.test(c.id)||c.value.length>320)throw Error('Invalid structural focus identity');
+ const parts=c.value.split(',');
+ if(c.field==='focus_create'&&parts.length===4){
+  const [x,y]=coordinatePair(parts[0]+','+parts[1]);
+  return previewCreateFocus(raw,c.container,c.id,{x:Number(x),y:Number(y)},parts[3],parts[2]);
+ }
+ if(c.field==='focus_duplicate'&&parts.length===3&&symbol.test(parts[0])){
+  const [x,y]=coordinatePair(parts[1]+','+parts[2]);
+  structuralFocusIcon(raw,c.container,parts[0]);
+  return previewDuplicateFocus(raw,c.container,parts[0],c.id,{x:Number(x),y:Number(y)});
+ }
+ throw Error('Invalid structural focus operation');
+}
 export function patchContent(raw:string,change:ContentChange){
+ if(isFocusInsertion(change))return patchFocusInsertion(raw,change);
  if(change.kind==='country_trait'||change.kind==='unit_trait'){if(change.container!=='leader_traits')throw Error('Invalid trait root');return patchOriginalTrait(raw,change.kind,change.id,change.field,change.value);}
  if(isContentLoc(change.field))return patchContentLoc(raw,change.container,change.id,change.field,change.value);
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
@@ -76,12 +93,12 @@ export function patchContent(raw:string,change:ContentChange){
 function relationFamily(c:ContentChange){const match=/^(relation|relation_structure)\.(prerequisite|mutually_exclusive)\./.exec(c.field);return c.kind==='focus'&&match?{key:[c.container,c.id,match[2]].map(x=>x.toLowerCase()).join('\0'),mode:match[1]}:undefined;}
 const identity=(c:ContentChange)=>[c.kind,c.container,c.id,c.field].map(s=>s.toLowerCase()).join('\0');
 export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraft[]{
- if(!Array.isArray(input)||input.length>32)throw Error('Too many content files');const paths=new Set<string>(),locKeys=new Set<string>();let size=0;
+ if(!Array.isArray(input)||input.length>32)throw Error('Too many content files');const paths=new Set<string>(),locKeys=new Set<string>(),newFocusIds=new Set<string>();let size=0;
  for(const d of input){
   if(!d||typeof d.path!=='string'||typeof d.original!=='string'||typeof d.modified!=='string'||!Array.isArray(d.changes)||!d.changes.length||d.changes.length>128||paths.has(d.path.toLowerCase())||d.original===d.modified)throw Error('Invalid content draft');
   paths.add(d.path.toLowerCase());size+=new TextEncoder().encode(d.original).length+new TextEncoder().encode(d.modified).length;if(size>32*1024*1024)throw Error('Content draft size limit');
   let raw=d.original;const seen=new Set<string>(),relationModes=new Map<string,string>();
-  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));const family=relationFamily(c);if(family){const prior=relationModes.get(family.key);if(prior&&prior!==family.mode)throw Error('Restore slot edits before structural relation changes');relationModes.set(family.key,family.mode);}if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
+  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(isFocusInsertion(c)){const id=c.id.toLowerCase();if(newFocusIds.has(id))throw Error('Duplicate project focus ID');newFocusIds.add(id);}const family=relationFamily(c);if(family){const prior=relationModes.get(family.key);if(prior&&prior!==family.mode)throw Error('Restore slot edits before structural relation changes');relationModes.set(family.key,family.mode);}if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
   if(raw!==d.modified)throw Error('Content draft replay mismatch');
  }
  return [...input];
@@ -91,7 +108,8 @@ export function stageContentChange(before:readonly ContentDraft[],path:string,or
  const old=before.find(d=>d.path.toLowerCase()===path.toLowerCase());
  if(old&&(old.path!==path||old.original!==original))throw Error('Stale content baseline');
  const changes=(old?.changes??[]).filter(c=>identity(c)!==identity(change));
- if(!restore&&patchContent(original,change)!==original)changes.push({...change});
+ const baseline=changes.reduce((raw,c)=>patchContent(raw,c),original);
+ if(!restore&&patchContent(baseline,change)!==baseline)changes.push({...change});
  const modified=changes.reduce((raw,c)=>patchContent(raw,c),original);
  return validateContentDrafts([...before.filter(d=>d!==old),...(modified===original?[]:[{path,original,modified,changes}])]);
 }
