@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {stageContentChange,validateContentDrafts,contentDraftFromPayload,patchFocusCost} from '../src/content-draft.ts';
+const f='common/national_focus/a.txt',i='common/ideas/b.txt',a='\uFEFF# keep\r\nfocus_tree={id=t focus={id=a cost=5 x=@x} focus={id=b cost=3}}',b='ideas={country={spirit={cost=10 modifier={stability_factor=-0.1}}}}';
+const focus={kind:'focus',container:'t',id:'a',field:'cost',value:'7.5'},idea={kind:'idea',container:'country',id:'spirit',field:'modifier.stability_factor',value:'0.2'};
+test('typed drafts compose and restore fields independently across domains',()=>{
+ let d=stageContentChange([],f,a,focus);d=stageContentChange(d,i,b,idea);assert.equal(d.length,2);assert.equal(d[0].modified,a.replace('cost=5','cost=7.5'));assert.equal(d[1].modified,b.replace('-0.1','0.2'));
+ d=stageContentChange(d,f,a,{...focus,value:'8'});assert.equal(d.find(x=>x.path===f).changes.length,1);assert.equal(d.find(x=>x.path===f).modified,a.replace('cost=5','cost=8'));
+ d=stageContentChange(d,f,a,focus,true);assert.equal(d.length,1);assert.deepEqual(contentDraftFromPayload(JSON.stringify({contentEdits:d})),d);
+});
+test('rejects forged output, unsafe paths, stale baselines, duplicate and dynamic fields',()=>{
+ const d=stageContentChange([],f,a,focus);
+ assert.throws(()=>validateContentDrafts([{...d[0],modified:a+' injected=yes'}]));assert.throws(()=>stageContentChange(d,f,a+' # stale',focus));assert.throws(()=>stageContentChange([], 'common/national_focus/../a.txt',a,focus));assert.throws(()=>patchFocusCost(a.replace('cost=5','cost=@x'),'t','a','7'));assert.throws(()=>patchFocusCost(a.replace('id=b','id=A'),'t','a','7'));assert.throws(()=>patchFocusCost(a,'t','a','0'));
+});

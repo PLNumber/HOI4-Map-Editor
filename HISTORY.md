@@ -867,3 +867,6 @@
 ## M1-01 / M1-02 full-file editing previews (2026-12-08)
 - Full-file focus span preview preserves sibling focus trees/shared roots, BOM, comments and line endings; multiple source files retain independent temporary changes when changing filters. Reset explicitly resets the selected file. Complete source scan required for focus previews.
 - Idea preview edits existing unique literal cost/removal_cost and direct numeric modifier fields only, preserving unrelated text; reject dynamic/duplicate fields, invalid numbers and stale preview baselines. Show effective preview data in the idea inspector. Temporary source previews are not integrated with project journal, checkpoint or native export. Added synthetic tests for full-file composition, validation, and preview lifetime. Lightweight checks pending; no package build requested.
+
+## M1-03 typed content draft foundation (2026-12-08)
+- Added bounded full-file content drafts for existing focus cost and idea cost/removal_cost/numeric modifier values, exact field identity, stale baseline detection, independent field restore, deterministic replay and path/size limits. Coordinate previews remain separate. Synthetic tests added. No native/UI integration yet at this commit.

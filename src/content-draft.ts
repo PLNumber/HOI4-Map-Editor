@@ -1,0 +1,54 @@
+import {parseScript,type ScriptNode} from './script-document.ts';
+import {previewIdeaChange} from './idea-preview-edit.ts';
+export type ContentChange={kind:'focus'|'idea';container:string;id:string;field:string;value:string};
+export type ContentDraft={path:string;original:string;modified:string;changes:ContentChange[]};
+const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
+const number=(s:string,positive:boolean)=>/^[+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)&&Number.isFinite(Number(s))&&Number(s)<=10000&&(!positive||Number(s)>0);
+export function contentPath(path:string,kind:ContentChange['kind']){
+ return (kind==='focus'?/^common\/national_focus\/[A-Za-z0-9_. -]+\.txt$/:/^common\/ideas\/[A-Za-z0-9_. -]+\.txt$/).test(path)&&!path.split('/').some(p=>p==='.'||p==='..'||/[. ]$/.test(p));
+}
+function unique(raw:string,nodes:ScriptNode[],key:string,value?:string):ScriptNode{
+ const matches=nodes.filter(n=>n.key?.toLowerCase()===key.toLowerCase()&&(value===undefined||n.children?.some(c=>c.key?.toLowerCase()==='id'&&raw.slice(c.valueStart,c.valueEnd).toLowerCase()===value.toLowerCase())));
+ if(matches.length!==1||matches[0].key!==key||matches[0].operator!=='=')throw Error('Unique direct content field required: '+key);
+ const n=matches[0];
+ if(value!==undefined){const id=unique(raw,n.children??[],'id');if(id.children||raw.slice(id.valueStart,id.valueEnd)!==value)throw Error('Exact content identity required');}
+ return n;
+}
+function plain(raw:string,n:ScriptNode){if(!n.children||raw[n.valueStart]!=='{')throw Error('Expected plain content block');return n.children;}
+export function patchFocusCost(raw:string,tree:string,id:string,value:string){
+ if(!number(value,true))throw Error('Invalid focus cost');
+ const root=unique(raw,parseScript(raw),'focus_tree',tree),focus=unique(raw,plain(raw,root),'focus',id),cost=unique(raw,plain(raw,focus),'cost');
+ if(cost.children||!number(raw.slice(cost.valueStart,cost.valueEnd),true))throw Error('Existing literal focus cost required');
+ return raw.slice(0,cost.valueStart)+value+raw.slice(cost.valueEnd);
+}
+export function patchContent(raw:string,change:ContentChange){
+ if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>32)throw Error('Invalid content change');
+ if(change.kind==='focus'&&change.field==='cost')return patchFocusCost(raw,change.container,change.id,change.value);
+ if(change.kind==='idea'&&/^(?:cost|removal_cost|modifier\.[A-Za-z0-9_]+)$/.test(change.field))return previewIdeaChange(raw,change.container,change.id,change.field,change.value);
+ throw Error('Unsupported content change');
+}
+const identity=(c:ContentChange)=>[c.kind,c.container,c.id,c.field].map(s=>s.toLowerCase()).join('\0');
+export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraft[]{
+ if(!Array.isArray(input)||input.length>32)throw Error('Too many content files');const paths=new Set<string>();let size=0;
+ for(const d of input){
+  if(!d||typeof d.path!=='string'||typeof d.original!=='string'||typeof d.modified!=='string'||!Array.isArray(d.changes)||!d.changes.length||d.changes.length>128||paths.has(d.path.toLowerCase())||d.original===d.modified)throw Error('Invalid content draft');
+  paths.add(d.path.toLowerCase());size+=new TextEncoder().encode(d.original).length+new TextEncoder().encode(d.modified).length;if(size>32*1024*1024)throw Error('Content draft size limit');
+  let raw=d.original;const seen=new Set<string>();
+  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea'].includes(c.kind)||!contentPath(d.path,c.kind)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
+  if(raw!==d.modified)throw Error('Content draft replay mismatch');
+ }
+ return [...input];
+}
+export function stageContentChange(before:readonly ContentDraft[],path:string,original:string,change:ContentChange,restore=false):ContentDraft[]{
+ if(!contentPath(path,change.kind))throw Error('Unsupported content path');
+ const old=before.find(d=>d.path.toLowerCase()===path.toLowerCase());
+ if(old&&(old.path!==path||old.original!==original))throw Error('Stale content baseline');
+ const changes=(old?.changes??[]).filter(c=>identity(c)!==identity(change));
+ if(!restore&&patchContent(original,change)!==original)changes.push({...change});
+ const modified=changes.reduce((raw,c)=>patchContent(raw,c),original);
+ return validateContentDrafts([...before.filter(d=>d!==old),...(modified===original?[]:[{path,original,modified,changes}])]);
+}
+export function contentDraftFromPayload(raw:string):ContentDraft[]|undefined{
+ const value=JSON.parse(raw) as Record<string,unknown>;if(!Object.prototype.hasOwnProperty.call(value,'contentEdits'))return undefined;
+ if(!Array.isArray(value.contentEdits)||!value.contentEdits.length)throw Error('Nonempty content drafts required');return validateContentDrafts(value.contentEdits as ContentDraft[]);
+}
