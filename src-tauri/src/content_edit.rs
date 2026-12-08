@@ -273,6 +273,12 @@ fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
  let mut hits=Vec::new();for group in matches(f,kind)?{let(g,d)=body(f,group)?;let refs=direct(g)?;for row in &refs{if scalar(g,*row)?==target{hits.push((group,d,*row,refs.len()));}}}
  let mut next=raw.to_owned();
  if c.value=="add"{if !hits.is_empty(){return Err("Relation already exists".into());}next.insert_str(a+b+f.len(),&format!(" {kind} = {{ focus = {target} }} "));}
+ else if let Some(anchor)=c.value.strip_prefix("add_or:"){
+  if kind!="prerequisite"||!symbol(anchor)||!hits.is_empty(){return Err("Invalid or duplicate alternative prerequisite".into());}
+  let mut groups=Vec::new();for n in matches(f,kind)?{let(g,_)=body(f,n)?;if direct(g)?.iter().any(|row|scalar(g,*row).is_ok_and(|v|v==anchor)){groups.push(n);}}
+  if groups.len()!=1{return Err("Unique existing prerequisite group required".into());}
+  let(g,d)=body(f,groups[0])?;next.insert_str(a+b+d+g.len(),&format!(" focus = {target} "));
+ }
  else if c.value=="remove"{if hits.len()!=1{return Err("Unique relation target required".into());}let(group,d,row,count)=hits[0];let(start,end)=if count==1{(a+b+(group.key.as_ptr() as usize-f.as_ptr() as usize),a+b+group.span.1)}else{let(g,_)=body(f,group)?;(a+b+d+(row.key.as_ptr() as usize-g.as_ptr() as usize),a+b+d+row.span.1)};if raw[start..end].contains('#'){return Err("Cannot remove a relation containing comments".into());}next.replace_range(start..end,"");}
  else{return Err("Unsupported relation operation".into());}
  validate_relations(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
@@ -565,7 +571,7 @@ fn scoped_catalog(kind:&str,files:&BTreeMap<String,String>,drafts:&[ContentDraft
    if c.field=="focus_duplicate"{let id=c.value.split(',').next().ok_or("Missing clone source")?;if !symbol(id){return Err("Invalid clone source".into());}requested.insert(id.to_lowercase());}
    if c.field=="idea_duplicate"{if !symbol(&c.value){return Err("Invalid clone source".into());}requested.insert(c.value.to_lowercase());}
    if c.field.starts_with("relation."){if !symbol(&c.value){return Err("Invalid relation target".into());}requested.insert(c.value.to_lowercase());}
-   if let Some(target)=c.field.strip_prefix("relation_structure.").and_then(|s|s.split_once('.').map(|(_,t)|t)){if !symbol(target){return Err("Invalid relation target".into());}requested.insert(target.to_lowercase());}
+   if let Some(target)=c.field.strip_prefix("relation_structure.").and_then(|s|s.split_once('.').map(|(_,t)|t)){if !symbol(target){return Err("Invalid relation target".into());}requested.insert(target.to_lowercase());if let Some(anchor)=c.value.strip_prefix("add_or:"){if !symbol(anchor){return Err("Invalid prerequisite anchor".into());}requested.insert(anchor.to_lowercase());}}
   }
  }}
  let(mut ids,mut roots)=(Counts::new(),Counts::new());
@@ -646,6 +652,14 @@ mod tests{
   let mut files=BTreeMap::from([("good.txt".into(),good.into()),("broken.txt".into(),"ideas={country={OTHER_spirit={}".into())]);
   assert_eq!(scoped_catalog("idea",&files,std::slice::from_ref(&d)).unwrap().0["good_spirit"],1);
   files.insert("broken.txt".into(),"ideas={country={new_SPIRIT={}".into());assert!(scoped_catalog("idea",&files,std::slice::from_ref(&d)).is_err());
+ }
+
+ #[test]fn alternative_prerequisite_extends_existing_unique_group(){
+  let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a} prerequisite={focus=b}}}";
+  let c=change("focus","t","d","relation_structure.prerequisite.c","add_or:a");
+  assert_eq!(patch(raw,&c).unwrap(),raw.replace("prerequisite={focus=a}","prerequisite={focus=a focus = c }"));
+  assert!(patch(&raw.replace("prerequisite={focus=b}","prerequisite={focus=a}"),&c).is_err());
+  assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add_or:missing")).is_err());
  }
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}

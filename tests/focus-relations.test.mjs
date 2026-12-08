@@ -10,3 +10,13 @@ test('typed relation staging and restoration preserves AND/OR groups',()=>{const
 
 import {structuralFocusRelation} from '../src/focus-relations.ts';
 test('structural relations add independent groups and delete a unique member without rewriting comments',()=>{const next=structuralFocusRelation(raw,'t','d','prerequisite','f','add');assert.ok(next.includes('prerequisite = { focus = f }'));assert.equal(structuralFocusRelation(raw,'t','d','prerequisite','b','remove'),raw.replace('focus=b}','}'));assert.throws(()=>structuralFocusRelation(raw,'t','d','prerequisite','a','add'));const path='common/national_focus/t.txt',c={kind:'focus',container:'t',id:'d',field:'relation_structure.prerequisite.f',value:'add'};const d=stageContentChange([],path,raw,c);assert.equal(d[0].modified,next);assert.deepEqual(stageContentChange(d,path,raw,c,true),[]);assert.throws(()=>stageContentChange(d,path,raw,{...c,field:'relation.prerequisite.0.1',value:'f'}));});
+
+test('add OR alternative extends a unique existing block without turning AND into OR',()=>{
+ const raw='focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a} prerequisite={focus=b}}}';
+ const next=structuralFocusRelation(raw,'t','d','prerequisite','c','add_or:a');
+ assert.equal(next,raw.replace('prerequisite={focus=a}','prerequisite={focus=a focus = c }'));
+ assert.throws(()=>structuralFocusRelation(raw,'t','d','prerequisite','b','add_or:a'));
+ assert.throws(()=>structuralFocusRelation(raw,'t','d','prerequisite','c','add_or:missing'));
+ assert.throws(()=>structuralFocusRelation(raw,'t','d','mutually_exclusive','c','add_or:a'));
+ assert.throws(()=>structuralFocusRelation(raw.replace('prerequisite={focus=b}','prerequisite={focus=a}'),'t','d','prerequisite','c','add_or:a'));
+});

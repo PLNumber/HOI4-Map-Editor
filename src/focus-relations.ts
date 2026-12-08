@@ -55,6 +55,12 @@ export function structuralFocusRelation(raw:string,treeId:string,id:string,kind:
  if(operation==='add'){
   if(hits.length||focus.close===null)throw Error('Relation already exists');
   next=raw.slice(0,focus.close)+' '+kind+' = { focus = '+target+' } '+raw.slice(focus.close);
+ }else if(operation.startsWith('add_or:')){
+  const anchor=operation.slice(7);if(kind!=='prerequisite'||!symbol.test(anchor)||hits.length)throw Error('Invalid or duplicate alternative prerequisite');
+  const matches=selected.groups.prerequisite.flatMap((g,i)=>g.ids.includes(anchor)?[i]:[]);
+  if(matches.length!==1)throw Error('Unique existing prerequisite group required');
+  const group=groups[matches[0]];if(group.close===null)throw Error('Missing prerequisite group end');
+  next=raw.slice(0,group.close)+' focus = '+target+' '+raw.slice(group.close);
  }else if(operation==='remove'){
   if(hits.length!==1)throw Error('Unique relation target required');
   const {gi,ri}=hits[0],group=selected.groups[kind][gi],node=group.refs.length===1?groups[gi]:group.refs[ri];
