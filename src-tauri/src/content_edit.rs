@@ -127,9 +127,12 @@ fn loc_slot(raw:&str,lang:&str,key:&str)->Result<Option<(usize,usize)>,String>{
  Ok(found)
 }
 fn patch_loc(raw:&str,c:&ContentChange)->Result<String,String>{
- let key=loc_key(c)?;let(a,b)=loc_slot(raw,&c.container,&key)?.ok_or("Missing localisation slot")?;
- if !plain_loc(&c.value)||&raw[a..b]==c.value.as_str(){return Err("Invalid or unchanged localisation".into());}
- let mut next=raw.to_owned();next.replace_range(a..b,&c.value);Ok(next)
+ let key=loc_key(c)?;let slot=loc_slot(raw,&c.container,&key)?;
+ if !plain_loc(&c.value){return Err("Invalid localisation".into());}
+ let mut next=raw.to_owned();
+ if let Some((a,b))=slot{if &raw[a..b]==c.value.as_str(){return Err("Unchanged localisation".into());}next.replace_range(a..b,&c.value);}
+ else{let nl=if raw.contains("\r\n"){"\r\n"}else{"\n"};if !raw.ends_with('\n'){next.push_str(nl);}next.push_str(&format!(" {key}:0 \"{}\"{nl}",c.value));}
+ Ok(next)
 }
 fn read_loc(source:&Path,folder:&Path,lang:&str,out:&mut BTreeMap<String,String>,bytes:&mut u64,depth:usize)->Result<(),String>{
  if depth>16{return Err("Localisation depth limit".into());}
@@ -149,7 +152,7 @@ fn verify_loc(files:&BTreeMap<String,String>,path:&str,c:&ContentChange)->Result
  for (p,raw) in files{
   for line in raw.lines(){if line.trim_start_matches('\u{feff}').trim_start().split_once(':').is_some_and(|(k,_)|k.trim_end().eq_ignore_ascii_case(&key)){count+=1;if p!=path{return Err("Localisation key exists in another file".into());}}}
  }
- if count!=1{return Err("Missing or duplicate localisation key".into());}
+ if count>1{return Err("Duplicate localisation key".into());}
  Ok(())
 }
 
@@ -419,7 +422,7 @@ pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&Ha
   for c in &d.changes{
    let folded=c.id.to_ascii_lowercase();
    let original_count=ids.get(&c.id.to_lowercase());
-   let valid_id=if content_insertion(c){original_count.is_none()&&!loc}else{original_count==Some(&1)||!loc&&new_focus_ids.contains(&(c.kind.clone(),folded))&&original_count.is_none()};
+   let valid_id=if content_insertion(c){original_count.is_none()&&!loc}else{original_count==Some(&1)||new_focus_ids.contains(&(c.kind.clone(),folded))&&original_count.is_none()};
    if c.kind!=kind||is_loc(&c.field)!=loc||!valid_id||!loc&&kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
    if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
    if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
@@ -443,6 +446,13 @@ mod tests{
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
+ #[test]fn inserts_missing_localisation_and_checks_global_conflicts(){
+  let raw="\u{feff}l_english:\r\n a:0 \"Old\"\r\n";
+  let c=change("focus","english","new_focus","name","New");
+  assert_eq!(patch(raw,&c).unwrap(),format!("{raw} new_focus:0 \"New\"\r\n"));
+  let mut files=BTreeMap::new();files.insert("a".into(),raw.into());assert!(verify_loc(&files,"a",&c).is_ok());
+  files.insert("b".into(),"l_english:\n NEW_FOCUS:0 \"Other\"\n".into());assert!(verify_loc(&files,"a",&c).is_err());
+ }
  #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}

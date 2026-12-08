@@ -130,6 +130,8 @@ const K:Record<string,string>={
  "Ambiguous or dynamic idea picture":"중복 또는 동적 이미지 참조",
  "Focus trees":"국가중점 트리",
  "Focus edit preview":"중점 편집 미리보기",
+ "New localisation key":"신규 현지화 키",
+ "Localisation key exists in another domain":"다른 분류 파일에 현지화 키가 존재합니다",
  "Create or duplicate national spirit":"국민정신 생성·복제",
  "New national spirit ID":"신규 국민정신 ID",
  "Create national spirit":"국민정신 생성",

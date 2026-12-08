@@ -27,6 +27,14 @@ export function contentLocSlot(raw:string,lang:string,key:string){
  if(count>1||count===1&&!slot)throw Error('Ambiguous or scripted localisation');
  return slot;
 }
+// Explicit insertion uses the same validated identity and preserves all existing bytes.
+export function upsertContentLoc(raw:string,lang:string,id:string,field:string,value:string){
+ const key=contentLocKey(id,field),slot=contentLocSlot(raw,lang,key);
+ if(!plainContentText(value))throw Error('Valid plain localisation required');
+ if(slot)return raw.slice(0,slot.start)+value+raw.slice(slot.end);
+ const nl=raw.includes('\r\n')?'\r\n':'\n';
+ return raw+(raw.endsWith('\n')?'':nl)+' '+key+':0 "'+value+'"'+nl;
+}
 export function patchContentLoc(raw:string,lang:string,id:string,field:string,value:string){
  const slot=contentLocSlot(raw,lang,contentLocKey(id,field));if(!slot||!plainContentText(value))throw Error('Existing plain localisation and valid text required');
  return raw.slice(0,slot.start)+value+raw.slice(slot.end);
