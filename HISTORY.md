@@ -961,3 +961,6 @@
 
 ## M1-20e conditional effects (2026-12-08)
 - Add unique country-scope if/limit conditional effects up to two nested levels, explicit seed creation, literal trigger/effect insertion and update, bounded removal and journal restore, shared Korean UI, native replay and synthetic tests. Repeated if blocks, else/else_if chains, unknown fields and comments prevent destructive edits; arbitrary scopes and engine validation are not supported. Fix prior quick CI TypeScript errors (recursive return annotation and ES target string compatibility); prior model suite passed. Full native/GUI acceptance deferred.
+
+## M1-21a ordered replay and mixed checkpoint regression coverage (2026-12-08)
+- Preserve existing journal operation and file order on updates, so structural parents replay before dependants. Add mixed content/GFX/localisation checkpoint round-trip tests and independent Rust preflight fixture for generated sprites, reordered changes, orphan localisation and cross-file collisions. Reject differing checkpoint field sets. Prior quick CI passed; new tests and full native/GUI/game validation pending.

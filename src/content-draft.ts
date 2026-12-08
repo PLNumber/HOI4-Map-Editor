@@ -129,16 +129,21 @@ export function stageContentChange(before:readonly ContentDraft[],path:string,or
  if(!contentPath(path,change.kind,change.field,change.container))throw Error('Unsupported content path');
  const old=before.find(d=>d.path.toLowerCase()===path.toLowerCase());
  if(old&&(old.path!==path||old.original!==original))throw Error('Stale content baseline');
- const changes=(old?.changes??[]).filter(c=>identity(c)!==identity(change));
+ const prior=old?.changes??[],index=prior.findIndex(c=>identity(c)===identity(change));
+ // Update in the original replay position: descendants must follow their parents.
+ const at=index<0?prior.length:index;
+ const changes=prior.slice(0,at);
  const baseline=changes.reduce((raw,c)=>patchContent(raw,c),original);
  if(!restore&&patchContent(baseline,change)!==baseline)changes.push({...change});
+ changes.push(...prior.slice(index<0?at:at+1));
  const modified=changes.reduce((raw,c)=>patchContent(raw,c),original);
  if(restore&&isContentInsertion(change)&&old?.changes.some(c=>identity(c)===identity(change))){
   const target=change.id.toLowerCase();
   if(before.some(d=>d.changes.some(c=>identity(c)!==identity(change)&&c.kind===change.kind&&c.id.toLowerCase()===target)))throw Error('Restore dependent project fields and localisation first');
   if(containsContentIdentity(modified,change.id)||before.some(d=>d!==old&&containsContentIdentity(d.modified,change.id)))throw Error('Project content still references this ID');
  }
- return validateContentDrafts([...before.filter(d=>d!==old),...(modified===original?[]:[{path,original,modified,changes}])]);
+ const next=modified===original?undefined:{path,original,modified,changes};
+ return validateContentDrafts(old?before.flatMap(d=>d===old?(next?[next]:[]):[d]):[...before,...(next?[next]:[])]);
 }
 export function contentDraftFromPayload(raw:string):ContentDraft[]|undefined{
  const value=JSON.parse(raw) as Record<string,unknown>;if(!Object.prototype.hasOwnProperty.call(value,'contentEdits'))return undefined;

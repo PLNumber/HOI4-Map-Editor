@@ -662,5 +662,21 @@ mod tests{
   assert!(patch(raw,&change("focus","t","c","focus_create","1,1,5,GFX_old")).is_err());
   assert!(patch(&raw.replace("cost=3","cost=3 available={has_completed_focus=b}"),&duplicate).is_err());
  }
+ #[test]fn mixed_structural_content_native_preflight(){
+  let root=std::env::temp_dir().join(format!("hoi4-content-mixed-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("common/national_focus")).unwrap();fs::create_dir_all(root.join("common/ideas")).unwrap();fs::create_dir_all(root.join("localisation/english")).unwrap();let root=fs::canonicalize(root).unwrap();
+  let focus="focus_tree={id=t focus={id=a x=0 y=0 icon=GFX_old cost=5}}";let idea="ideas={country={old={picture=old_pic cost=5}}}";let loc="\u{feff}l_english:\r\n";
+  let make=|path:&str,raw:&str,changes:Vec<ContentChange>|{fs::write(root.join(path),raw).unwrap();let modified=changes.iter().fold(raw.to_owned(),|s,c|patch(&s,c).unwrap());ContentDraft{path:path.into(),original:raw.into(),modified,changes}};
+  let a=make("common/national_focus/a.txt",focus,vec![change("focus","t","new_focus","focus_create","2,2,5,GFX_new"),change("focus","t","new_focus","script_if_group.completion_reward.1","has_war=yes;add_political_power=50"),change("focus","t","new_focus","script_if.completion_reward.1.effect.add_stability","0.1")]);
+  let b=make("common/ideas/b.txt",idea,vec![change("idea","country","new_spirit","idea_create","new_pic"),change("idea","country","new_spirit","modifier.stability_factor","0.2")]);
+  let c=make("localisation/english/test_focus_l_english.yml",loc,vec![change("focus","english","new_focus","name","New focus")]);
+  let generated=HashSet::from(["GFX_new".to_owned(),"GFX_idea_new_pic".to_owned()]);
+  let drafts=vec![c.clone(),b.clone(),a.clone()];let output=prepare_with_gfx(&root,&drafts,&generated).unwrap();
+  assert_eq!(output.len(),3);for d in &drafts{assert_eq!(output.iter().find(|(p,_)|p==&d.path).unwrap().1.as_slice(),d.modified.as_bytes());}
+  assert!(prepare_with_gfx(&root,&drafts,&HashSet::new()).is_err());
+  assert!(prepare_with_gfx(&root,&[c.clone()],&generated).is_err());
+  let mut bad=a.clone();bad.changes.reverse();assert!(prepare_with_gfx(&root,&[bad,b.clone(),c.clone()],&generated).is_err());
+  fs::write(root.join("localisation/english/other_l_english.yml"),"l_english:\n NEW_FOCUS:0 \"Collision\"\n").unwrap();assert!(prepare_with_gfx(&root,&drafts,&generated).is_err());fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
 }

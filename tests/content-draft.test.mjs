@@ -58,3 +58,20 @@ test('removing a project-only insertion preserves original and blocks dependent 
  const spirit='ideas={country={old={picture=old_pic cost=5}}}',newSpirit={...idea,id:'new_spirit',field:'idea_create',value:'new_pic'};
  assert.deepEqual(stageContentChange(stageContentChange([],i,spirit,newSpirit),i,spirit,newSpirit,true),[]);
 });
+
+test('revising structural parents retains replay order and dependent fields',()=>{
+ const raw='focus_tree={id=t focus={id=a x=0 y=0 icon=GFX_old cost=5}}';
+ const create={...focus,id:'new',field:'focus_create',value:'2,2,6,GFX_new'};
+ let d=stageContentChange([],f,raw,create);
+ d=stageContentChange(d,f,raw,{...focus,id:'new',value:'8'});
+ d=stageContentChange(d,f,raw,{...create,value:'3,2,6,GFX_new'});
+ assert.equal(d[0].changes[0].value,'3,2,6,GFX_new');
+ assert.ok(d[0].modified.includes('id = new icon = GFX_new x = 3 y = 2 cost = 8'));
+ const group={...focus,id:'new',field:'script_if_group.completion_reward.1',value:'has_war=yes;add_political_power=50'};
+ d=stageContentChange(d,f,raw,group);
+ d=stageContentChange(d,f,raw,{...group,field:'script_if.completion_reward.1.effect.add_stability',value:'0.1'});
+ d=stageContentChange(d,f,raw,{...group,value:'has_war=no;add_political_power=50'});
+ assert.ok(d[0].modified.includes('has_war = no'));
+ assert.ok(d[0].modified.includes('add_stability = 0.1'));
+ assert.deepEqual(contentDraftFromPayload(JSON.stringify({contentEdits:d})),d);
+});
