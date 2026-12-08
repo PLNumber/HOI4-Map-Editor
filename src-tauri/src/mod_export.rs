@@ -904,9 +904,9 @@ pub struct GenericGfxRequest{name:String,texture:String,expected:String,#[serde(
 #[serde(deny_unknown_fields)]
 pub struct GenericGfxDraft{name:String,texture:String,expected:String,#[serde(default)] replacement:Option<GenericGfxReplacement>,digest:String,#[serde(default)] imported:Option<Vec<u8>>}
 fn imported_gfx_plan(source:&Path,name:&str,texture:&str,expected:&str,replacement:Option<&GenericGfxReplacement>,bytes:&[u8])->Result<(String,String,String),String>{
- let id=name.strip_prefix("GFX_editor_import_").ok_or("Imported sprite namespace required")?;
+ let(id,idea)=if let Some(id)=name.strip_prefix("GFX_idea_editor_import_"){(id,true)}else{(name.strip_prefix("GFX_editor_import_").ok_or("Imported sprite namespace required")?,false)};
  if replacement.is_some()||id.is_empty()||id.len()>64||!id.as_bytes()[0].is_ascii_lowercase()||!id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_'){return Err("Invalid imported sprite identity".into());}
- let filename=format!("hoi4_editor_import_{id}.tga");if texture!=format!("gfx/{filename}"){return Err("Invalid imported texture path".into());}
+ let filename=if idea{format!("hoi4_editor_idea_import_{id}.tga")}else{format!("hoi4_editor_import_{id}.tga")};if texture!=format!("gfx/{filename}"){return Err("Invalid imported texture path".into());}
  if bytes.len()<22||bytes.len()>18+256*256*4{return Err("Invalid imported texture size".into());}
  let w=u16::from_le_bytes([bytes[12],bytes[13]]) as usize;let h=u16::from_le_bytes([bytes[14],bytes[15]]) as usize;
  if w==0||h==0||w>256||h>256||bytes.len()!=18+w*h*4||bytes[..18].iter().enumerate().any(|(i,&b)|!matches!(i,12..=15)&&b!=match i{2=>2,16=>32,17=>8,_=>0}){return Err("Invalid imported TGA header".into());}

@@ -924,3 +924,6 @@
 
 ## M1-15 staged sprite binding (2026-12-08)
 - Focus and idea literal icon editors select compatible staged generated sprites and show session image bytes in graph/inspector. Native preflight validates actual GFX draft plans before allowing generated names in content replay; export and checkpoint reuse integrated validation. Used sprite removal blocked; journal undo ordering remains intact. Short idea picture convention only accepts GFX_idea_ names. Model tests added. Native/GUI acceptance pending.
+
+## M1-15b idea-specific image import (2026-12-08)
+- Add dedicated idea import namespace and distinct texture filename in the GFX workspace; short picture field binds to editor_import_<id> while native sprite identity remains GFX_idea_editor_import_<id>. Preserve existing explicit versus short naming convention. General imports remain backward compatible. No automatic resizing based on source dimensions; native/engine/GUI checks pending.
