@@ -34,6 +34,12 @@ jobs:
           rustc --version
           cargo --version
       - run: npm ci
+      - name: Build frontend for native regression
+        run: npm exec -- vite build
+      - name: Check changed native content and mixed-case sprites
+        run: |
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib content_edit::tests
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib mod_export::tests::mixed_case_sprite_declarations_resolve_and_preserve_replacement_spans
       - name: Build Linux AppImage
         run: npm exec -- tauri build --bundles appimage
       - name: Verify package and lock files
