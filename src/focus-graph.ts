@@ -2,7 +2,7 @@ import {focusLayout} from './focus-layout.ts';
 import {drawAssetPreview} from './asset-preview.ts';
 import type {PreviewAsset} from './entity-image-preview.ts';
 import {clampFocusZoom,fitFocusZoom,focusZoomScroll,focusVisibleScroll,FOCUS_ZOOM_MIN,FOCUS_ZOOM_MAX} from './focus-viewport.ts';
-import {focusBoard,orthogonalFocusLink,focusLinkPath,focusLinkMidpoint,FOCUS_ICON_W,FOCUS_ICON_H} from './focus-board.ts';
+import {focusBoard,routeFocusLink,focusLinkPath,focusLinkMidpoint,FOCUS_ICON_W,FOCUS_ICON_H} from './focus-board.ts';
 export function focusGraph(label:(s:string)=>string,onSelect:(index:number)=>void,load:(reference:string)=>Promise<PreviewAsset>,name:(id:string)=>string){
  const root=document.createElement('div'),note=document.createElement('small'),scroller=document.createElement('div'),extent=document.createElement('div'),surface=document.createElement('div'),toolbar=document.createElement('div'),zoomText=document.createElement('output');
  root.className='focus-graph';toolbar.className='focus-graph-toolbar';scroller.className='focus-graph-viewport';extent.className='focus-graph-extent';surface.className='focus-graph-surface';
@@ -29,10 +29,11 @@ let generation=0,scale=1,width=0,height=0,selected=-1,identity='',observer:Inter
   const board=focusBoard(layout.positions);width=board.width;height=board.height;surface.style.width=width+'px';surface.style.height=height+'px';
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));svg.style.position='absolute';svg.style.pointerEvents='none';
   const exclusionMarks:{image:SVGImageElement;fallback:SVGTextElement}[]=[];
-  const ordered=[...layout.edges].sort((a,b)=>Number(a.kind==='exclusive')-Number(b.kind==='exclusive'));
-  for(const e of ordered){const a=board.boxes.get(e.from)!,b=board.boxes.get(e.to)!,points=orthogonalFocusLink(a,b,e.kind),line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d',focusLinkPath(points));line.setAttribute('class','focus-link focus-link-'+e.kind);line.dataset.kind=e.kind;line.dataset.from=String(e.from);line.dataset.to=String(e.to);svg.append(line);
+  let obstructed=0;const ordered=[...layout.edges].sort((a,b)=>Number(a.kind==='exclusive')-Number(b.kind==='exclusive'));
+  for(const e of ordered){const route=routeFocusLink(board.boxes,e.from,e.to,e.kind),points=route.points,line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d',focusLinkPath(points));line.setAttribute('class','focus-link focus-link-'+e.kind);if(!route.clear){obstructed++;line.dataset.obstructed='true';}line.dataset.kind=e.kind;line.dataset.from=String(e.from);line.dataset.to=String(e.to);svg.append(line);
    if(e.kind==='exclusive'){const mid=focusLinkMidpoint(points),fallback=document.createElementNS('http://www.w3.org/2000/svg','text'),image=document.createElementNS('http://www.w3.org/2000/svg','image');fallback.setAttribute('x',String(mid.x));fallback.setAttribute('y',String(mid.y));fallback.setAttribute('class','focus-exclusive-fallback');fallback.textContent='×';image.setAttribute('x',String(mid.x-12));image.setAttribute('y',String(mid.y-12));image.setAttribute('width','24');image.setAttribute('height','24');image.style.display='none';svg.append(fallback,image);exclusionMarks.push({image,fallback});}
   }
+  if(obstructed)note.title+=' · '+label('Unresolved focus connections')+': '+obstructed;
   void sourceSkin().then(({frame,exclusive})=>{if(ticket!==generation)return;if(frame)root.style.setProperty('--focus-source-frame','url('+frame+')');if(exclusive)for(const mark of exclusionMarks){mark.image.setAttribute('href',exclusive);mark.image.style.display='';mark.fallback.style.display='none';}});
   surface.append(svg);
   type Job={reference:string;canvas:HTMLCanvasElement;button:HTMLButtonElement};

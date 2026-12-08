@@ -43,6 +43,62 @@ export function orthogonalFocusLink(a:FocusNodeBox,b:FocusNodeBox,kind:FocusLink
  const lane=a.x+(b.x>=a.x?1:-1)*FOCUS_GRID_X/2;
  return [start,{x:start.x,y:exit},{x:lane,y:exit},{x:lane,y:entry},{x:end.x,y:entry},end];
 }
+
+// Use separate icon and caption obstacles, rather than treating a wide label
+// as a full-height card. A 1px clearance also accommodates the stroke.
+function nodeObstacles(box:FocusNodeBox){
+ return [
+  {left:box.x-FOCUS_ICON_W/2-1,right:box.x+FOCUS_ICON_W/2+1,top:box.y-1,bottom:box.y+FOCUS_ICON_H+1},
+  {left:box.x-box.width/2-1,right:box.x+box.width/2+1,top:box.y+FOCUS_ICON_H-4,bottom:box.y+box.height+1},
+ ];
+}
+export function focusRouteClear(points:readonly FocusPoint[],obstacles:readonly FocusNodeBox[]){
+ const rects=obstacles.flatMap(nodeObstacles);
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i];
+  if(a.x!==b.x&&a.y!==b.y)return false;
+  if(a.x===b.x&&a.y===b.y)continue;
+  for(const r of rects){
+   if(a.x===b.x){if(a.x>r.left&&a.x<r.right&&Math.max(a.y,b.y)>r.top&&Math.min(a.y,b.y)<r.bottom)return false;}
+   else if(a.y>r.top&&a.y<r.bottom&&Math.max(a.x,b.x)>r.left&&Math.min(a.x,b.x)<r.right)return false;
+  }
+ }
+ return true;
+}
+function routeLength(points:readonly FocusPoint[]){let n=0;for(let i=1;i<points.length;i++)n+=Math.abs(points[i].x-points[i-1].x)+Math.abs(points[i].y-points[i-1].y);return n;}
+// The fast original orthogonal path is retained whenever it is clear.
+// Otherwise leave/enter in row gaps, select a clear column corridor, and
+// consider outer lanes as a last resort. No source coordinates are changed.
+export function routeFocusLink(boxes:ReadonlyMap<number,FocusNodeBox>,from:number,to:number,kind:FocusLinkKind){
+ const a=boxes.get(from),b=boxes.get(to);
+ if(!a||!b||from===to)throw Error('Invalid focus connection');
+ const obstacles=[...boxes].filter(([i])=>i!==from&&i!==to).map(([,box])=>box);
+ const simple=orthogonalFocusLink(a,b,kind);
+ if(focusRouteClear(simple,obstacles))return {points:simple,clear:true};
+ const gap=(FOCUS_GRID_Y-FOCUS_NODE_H)/2;
+ const port=(box:FocusNodeBox,down:boolean)=>({x:box.x,y:down?box.y+box.height:box.y});
+ const offset=(p:FocusPoint,down:boolean)=>({x:p.x,y:p.y+(down?gap:-gap)});
+ const candidates:FocusPoint[][]=[];
+ if(a.y===b.y){
+  for(const down of [true,false]){
+   const s=port(a,down),t=port(b,down),exit=offset(s,down),entry=offset(t,down);
+   candidates.push([s,exit,entry,t]);
+  }
+ }else{
+  const down=b.y>a.y,s=port(a,down),t=port(b,!down),exit=offset(s,down),entry=offset(t,!down);
+  const lanes=new Set<number>([a.x,b.x,(a.x+b.x)/2]);
+  const all=[...boxes.values()];
+  for(const box of all){lanes.add(box.x-FOCUS_GRID_X/2);lanes.add(box.x+FOCUS_GRID_X/2);}
+  // Board margins exceed half the widest caption plus stroke clearance.
+  lanes.add(Math.min(...all.map(box=>box.x-box.width/2))-8);
+  lanes.add(Math.max(...all.map(box=>box.x+box.width/2))+8);
+  for(const x of lanes)candidates.push([s,exit,{x,y:exit.y},{x,y:entry.y},entry,t]);
+ }
+ candidates.sort((p,q)=>routeLength(p)-routeLength(q));
+ const clear=candidates.find(p=>focusRouteClear(p,obstacles));
+ return clear?{points:clear,clear:true}:{points:simple,clear:false};
+}
+
 export function focusLinkPath(points:readonly FocusPoint[]):string{
  if(!points.length)return '';
  let path='M '+points[0].x+' '+points[0].y;
