@@ -949,3 +949,6 @@
 
 ## M1-17/19a project-created content removal (2026-12-08)
 - Add explicit removal controls for project-created focus and national spirit definitions via existing journal restore/native preflight. Reject dependent edits/localisation and detected literal references in remaining content drafts; preserve original definitions and other staged operations. Added synthetic tests. Original-source deletion and cross-domain/dynamic reference migration remain unsupported. Full acceptance deferred.
+
+## M1-20b bounded direct conditions/effects (2026-12-08)
+- Add shared typed country-scope condition/effect panel for direct focus and country idea blocks. Supports safe literal insert/update and journal restore for a small allowlist of boolean triggers and numeric effects, independent Rust replay, exact source preservation, Korean labels and synthetic tests. Repeated/dynamic values and unknown nested script remain read-only. No arbitrary effect execution, reference migration, full semantic or engine validation. Full acceptance deferred.
