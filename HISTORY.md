@@ -918,3 +918,6 @@
 
 ## M1-13 structural focus relations (2026-12-08)
 - Add independent prerequisite/exclusion group or remove one unique existing reference; preserve other group members and refuse removal of spans containing comments. Typed target-keyed operations and per-target restore; reject mixing index-based edits and structural operations in the same focus/relation family. Native replay and graph validation plus UI and tests. OR-alternative insertion, external/shared tree authoring and native/GUI acceptance remain pending. Existing-image import is not included.
+
+## M1-14 imported image sprite registration (2026-12-08)
+- GFX workspace imports PNG/JPEG/TGA/DDS via existing decoder and fit controls; explicit 1–256 pixel output dimensions, canonical 32-bit TGA, preview, generated dedicated sprite and texture identity. Project generic GFX journal/checkpoint/export carries bytes and independent native SHA-256 validation, rejects original name/path collisions and emits both GFX and texture. Existing texture workflow unchanged. No direct assignment of generated sprites to focus/idea yet; no universal DDS size claimed. Synthetic tests added; native compile/GUI/export acceptance pending.
