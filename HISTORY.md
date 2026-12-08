@@ -852,3 +852,11 @@
 ## Focus workspace localisation and edit preview (2026-12-08)
 - Resolve literal English/Korean focus localisation in recognised source filenames; fall back to exact ID. Bounded node icon loading (four concurrent, up to 120 per view) and adjacent inspector with responsive layout. Dynamic/ambiguous icons are not invented.
 - Preview-only existing unique literal x/y/cost span replacement within a selected tree, relative offsets recalculated; reject new unresolved/colliding positions, dynamic values and ambiguous identity. Raw source unchanged. No journal/checkpoint/native export or full focus authoring claimed. Added synthetic tests. Exact-head CI/GUI pending.
+
+## Ideas and national spirits workspace (2026-12-08)
+- Separate feature-first read-only catalog of plain idea category definitions, exact source identity/path, raw fields, repeat-preserving attributes, literal Korean/English display names, picture references and explicitly labeled convention-based icon candidates. Direct undated country-history add_ideas evidence only; no inferred nationality or runtime ownership. All/unassigned and category filters, pagination and partial diagnostics. Existing ideology/trait authoring unchanged.
+- Synthetic tests for group/field preservation, duplicate identities, dynamic images and initial reference scope. Exact-head CI and GUI pending; no native idea mutation/export or game asset commits.
+
+## Focus and ideas verification and integration (2026-12-08)
+- Exact heads d16e9b9 and ef4ac78: frontend/native/Windows package/Linux AppImage checks passed; downloaded ZIP and AppImage SHA-256 matched. Synthetic Linux 1280x720 actual GUI: localized focus nodes and icons, adjacent inspector, x=1 to 2 and cost=10 to 7.5 preview and reset; idea category and direct BBB filter, localized names, explicit icon, modifiers and missing-icon diagnostics verified. Focus PR #6 merged at 16dd8f4. Full vanilla, Korean GUI, engine acceptance and native focus/idea editing/export remain unverified or unimplemented.
+- Merge develop into ideas feature branch; preserve both domains and fix observed inline metadata/paging layout. Exact integrated head requires CI and GUI retest before PR #7 merge. Main untouched.
