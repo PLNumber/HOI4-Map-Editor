@@ -870,3 +870,6 @@
 
 ## M1-03 typed content draft foundation (2026-12-08)
 - Added bounded full-file content drafts for existing focus cost and idea cost/removal_cost/numeric modifier values, exact field identity, stale baseline detection, independent field restore, deterministic replay and path/size limits. Coordinate previews remain separate. Synthetic tests added. No native/UI integration yet at this commit.
+
+## M1-04 native content preflight foundation (2026-12-08)
+- Added independent Rust numeric field span replay, exact source-file baseline, global case-folded identity counts and duplicate/ambiguous/dynamic rejection, bounded content catalog and payload replay equality. Registered preflight command and synthetic native tests. Integrated journal, checkpoint and package export remain disconnected; no claim of native compile/GUI acceptance. Native checks deferred to milestone gate.

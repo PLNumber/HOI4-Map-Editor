@@ -1,0 +1,104 @@
+//! Independent, bounded replay of existing numeric content properties.
+use serde::Deserialize;
+use std::{collections::{BTreeMap,HashSet},fs,path::Path};
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentChange{kind:String,container:String,id:String,field:String,value:String}
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentDraft{path:String,original:String,modified:String,changes:Vec<ContentChange>}
+#[derive(Clone,Copy)]
+struct Node<'a>{key:&'a str,assigned:bool,span:(usize,usize),body:Option<(usize,usize)>,literal:bool}
+fn err(e:impl std::fmt::Display)->String{e.to_string()}
+fn direct(raw:&str)->Result<Vec<Node<'_>>,String>{
+ let ts=crate::province_create::spans(raw)?;let token=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut i=0;let mut out=Vec::new();
+ let close=|start:usize|->Result<usize,String>{let mut depth=0usize;for j in start..ts.len(){match token(j){Some("{")=>depth+=1,Some("}")=>{depth=depth.checked_sub(1).ok_or("Unbalanced content script")?;if depth==0{return Ok(j);}},_=>{}}}Err("Unclosed content block".into())};
+ while i<ts.len(){
+  let key=token(i).ok_or("Missing token")?;
+  if matches!(key,"}"|"="){return Err("Unexpected content token".into());}
+  if key=="{"{i=close(i)?+1;continue;}
+  if token(i+1)!=Some("="){out.push(Node{key,assigned:false,span:ts[i],body:None,literal:false});i+=1;continue;}
+  let j=i+2;let v=token(j).ok_or("Missing content value")?;
+  if matches!(v,"}"|"="){return Err("Missing content value".into());}
+  if v=="{"{let end=close(j)?;out.push(Node{key,assigned:true,span:(ts[j].0,ts[end].1),body:Some((ts[j].1,ts[end].0)),literal:false});i=end+1;}
+  else if token(j+1)==Some("{"){let end=close(j+1)?;out.push(Node{key,assigned:true,span:(ts[j].0,ts[end].1),body:None,literal:false});i=end+1;}
+  else{out.push(Node{key,assigned:true,span:ts[j],body:None,literal:true});i=j+1;}
+ }
+ Ok(out)
+}
+fn matches<'a>(raw:&'a str,key:&str)->Result<Vec<Node<'a>>,String>{Ok(direct(raw)?.into_iter().filter(|n|n.key.eq_ignore_ascii_case(key)).collect())}
+fn unique<'a>(raw:&'a str,key:&str)->Result<Node<'a>,String>{let rows=matches(raw,key)?;if rows.len()!=1||rows[0].key!=key||!rows[0].assigned{return Err(format!("Unique exact content field required: {key}"));}Ok(rows[0])}
+fn body<'a>(raw:&'a str,n:Node<'_>)->Result<(&'a str,usize),String>{let(a,b)=n.body.filter(|_|n.assigned).ok_or("Expected plain content block")?;Ok((&raw[a..b],a))}
+fn scalar<'a>(raw:&'a str,n:Node<'_>)->Result<&'a str,String>{if !n.assigned||!n.literal{return Err("Expected literal content value".into());}Ok(&raw[n.span.0..n.span.1])}
+fn id(raw:&str)->Result<&str,String>{scalar(raw,unique(raw,"id")?)}
+fn identified<'a>(raw:&'a str,key:&str,target:&str)->Result<Node<'a>,String>{
+ let mut found=Vec::new();for n in matches(raw,key)?{if n.key!=key||!n.assigned{return Err("Unsupported content definition".into());}if id(body(raw,n)?.0)?.eq_ignore_ascii_case(target){found.push(n);}}
+ if found.len()!=1||id(body(raw,found[0])?.0)?!=target{return Err("Unique exact content identity required".into());}Ok(found[0])
+}
+fn symbol(s:&str)->bool{s.len()<=128&&s.as_bytes().first().is_some_and(|b|b.is_ascii_alphanumeric()||*b==b'_')&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b':'|b'-'))}
+fn numeric(v:&str,limit:f64,allow_minus:bool,positive:bool)->bool{
+ if v.is_empty()||v.len()>32{return false;}let t=v.strip_prefix('+').or_else(||if allow_minus{v.strip_prefix('-')}else{None}).unwrap_or(v);
+ if t.is_empty()||!t.bytes().any(|b|b.is_ascii_digit())||!t.bytes().all(|b|b.is_ascii_digit()||b==b'.')||t.bytes().filter(|b|*b==b'.').count()>1||t.ends_with('.') {return false;}
+ v.parse::<f64>().is_ok_and(|n|n.is_finite()&&n.abs()<=limit&&(!positive||n>0.0)&&(allow_minus||n>=0.0))
+}
+fn metadata(s:&str)->bool{matches!(s,"allowed"|"available"|"visible"|"modifier"|"ai_will_do"|"cancel"|"on_add"|"on_remove"|"allowed_civil_war"|"allowed_to_remove")}
+fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
+ let (inner,offset,key,limit,minus,positive)=match c.kind.as_str(){
+ "focus" if c.field=="cost"=>{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(focus,b)=body(tree,identified(tree,"focus",&c.id)?)?;(focus,a+b,"cost",10000.0,false,true)},
+ "idea" if !metadata(&c.id)=>{let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,&c.container)?)?;let(idea,d)=body(group,unique(group,&c.id)?)?;
+  if let Some(key)=c.field.strip_prefix("modifier."){if key.is_empty()||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid modifier key".into());}let(m,e)=body(idea,unique(idea,"modifier")?)?;(m,a+b+d+e,key,1000000.0,true,false)}
+  else if matches!(c.field.as_str(),"cost"|"removal_cost"){(idea,a+b+d,c.field.as_str(),1000000.0,true,false)}
+  else{return Err("Unsupported idea field".into());}},
+ _=>return Err("Unsupported content edit".into())
+ };
+ let n=unique(inner,key)?;let old=scalar(inner,n)?;
+ if !numeric(old,limit,minus,positive)||!numeric(&c.value,limit,minus,positive)||c.kind=="idea"&&!c.field.starts_with("modifier.")&&(old.parse::<f64>().unwrap_or(-1.0)<0.0||c.value.parse::<f64>().unwrap_or(-1.0)<0.0){return Err("Invalid existing or replacement content number".into());}
+ if old==c.value{return Err("Unchanged content field".into());}
+ let mut next=raw.to_owned();next.replace_range(offset+n.span.0..offset+n.span.1,&c.value);Ok(next)
+}
+fn folder(kind:&str)->Result<&'static str,String>{match kind{"focus"=>Ok("common/national_focus"),"idea"=>Ok("common/ideas"),_=>Err("Unsupported content domain".into())}}
+fn filename<'a>(path:&'a str,kind:&str)->Result<&'a str,String>{
+ let name=path.strip_prefix(folder(kind)?).and_then(|s|s.strip_prefix('/')).ok_or("Wrong content folder")?;
+ if !name.ends_with(".txt")||!name.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b' '|b'-')){return Err("Invalid content filename".into());}Ok(name)
+}
+type Counts=BTreeMap<String,usize>;
+fn add(counts:&mut Counts,key:&str){*counts.entry(key.to_lowercase()).or_default()+=1;}
+fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),String>{
+ let(mut ids,mut roots)=(Counts::new(),Counts::new());
+ for raw in files.values(){
+  if kind=="focus"{for n in direct(raw)?{if n.key.eq_ignore_ascii_case("focus_tree"){if n.key!="focus_tree"{return Err("Unsupported focus tree root".into());}let(tree,_)=body(raw,n)?;add(&mut roots,id(tree)?);for f in matches(tree,"focus")?{if f.key!="focus"{return Err("Unsupported focus root".into());}add(&mut ids,id(body(tree,f)?.0)?);}}
+   else if n.key.eq_ignore_ascii_case("shared_focus")||n.key.eq_ignore_ascii_case("joint_focus"){add(&mut ids,id(body(raw,n)?.0)?);}}}
+  else{if matches(raw,"ideas")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"ideas")?)?;for g in direct(root)?{if !g.assigned||g.body.is_none(){continue;}let(group,_)=body(root,g)?;for n in direct(group)?{if n.assigned&&n.body.is_some()&&!metadata(n.key){add(&mut ids,n.key);}}}}
+ }
+ Ok((ids,roots))
+}
+pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{
+ if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();
+ for d in drafts{
+  if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
+  total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());if total>32*1024*1024{return Err("Content draft size limit".into());}
+  let kind=d.changes[0].kind.as_str();let name=filename(&d.path,kind)?;
+  if !domains.contains_key(kind){let dir=source.join(folder(kind)?);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected content source".into());}let files=crate::mod_export::flat_country_texts(source,folder(kind)?)?;if files.is_empty()||files.len()>2000||files.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Invalid content catalog size".into());}let counts=catalog(kind,&files)?;domains.insert(kind.to_owned(),(files,counts));}
+  let(files,(ids,roots))=domains.get(kind).ok_or("Content catalog unavailable")?;
+  if files.get(name)!=Some(&d.original){return Err("Stale or missing content source".into());}
+  let mut raw=d.original.clone();let mut fields=HashSet::new();
+  for c in &d.changes{
+   if c.kind!=kind||ids.get(&c.id.to_lowercase())!=Some(&1)||kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
+   raw=patch(&raw,c)?;
+  }
+  if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
+ }
+ Ok(out)
+}
+#[tauri::command]
+pub async fn preflight_content_edits(drafts:Vec<ContentDraft>)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(err)?;prepare(&source,&drafts).map(|_|())}).await.map_err(err)?
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn change(kind:&str,container:&str,id:&str,field:&str,value:&str)->ContentChange{ContentChange{kind:kind.into(),container:container.into(),id:id.into(),field:field.into(),value:value.into()}}
+ #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
+ #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
+}
