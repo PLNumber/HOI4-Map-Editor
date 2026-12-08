@@ -258,3 +258,17 @@ button.v-primary:disabled{cursor:default}
 .entity-country-flag{float:right;width:82px;height:52px;object-fit:contain;image-rendering:pixelated;border:1px solid #536471;border-radius:3px;margin:0 0 4px 8px}.entity-image-preview{margin:6px 0;max-width:100%}.entity-image-preview select{max-width:100%}.entity-image-pictures{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}.entity-image-pictures figure{margin:0;text-align:center}.entity-image-pictures canvas{width:78px;height:105px;background:#17222b;border:1px solid #465765;border-radius:3px}.entity-image-pictures figcaption,.entity-image-preview small{font-size:11px;color:#bac8d1;overflow-wrap:anywhere}.entity-image-preview[hidden],.entity-country-flag[hidden]{display:none!important}
 
 .entity-icon-preview .entity-image-pictures canvas{width:64px;height:64px}.entity-icon-preview .entity-image-pictures{align-items:center}
+
+/* Focus authoring: give the graph the full content width before the inspector. */
+.focus-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.focus-inspector{min-width:0;display:grid;gap:8px}
+.focus-graph{min-width:0;border:1px solid #3d5060;border-radius:6px;background:#17232d;overflow:hidden}
+.focus-graph-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 8px;border-bottom:1px solid #3d5060}
+.focus-graph-toolbar button{min-width:32px;padding:5px 8px}.focus-graph-toolbar output{min-width:45px;text-align:center;font-variant-numeric:tabular-nums}
+.focus-graph-toolbar small{margin-left:auto;color:#acbdca;font-size:11px}
+.focus-graph-viewport{position:relative;overflow:auto;height:clamp(240px,52vh,560px);max-width:100%;overscroll-behavior:contain;background:radial-gradient(circle,#3a4a58 1px,transparent 1px) 0 0/18px 18px,#17232d}
+.focus-graph-extent{position:relative;overflow:hidden}.focus-graph-surface{position:absolute;left:0;top:0;transform-origin:0 0}
+.focus-graph-node{position:absolute;width:122px;height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;line-height:1.15;overflow:hidden;background:#253747;border:1px solid #53697b;border-radius:5px;padding:3px 5px;color:#f0f5fa}
+.focus-graph-node canvas{flex:none;width:40px;height:40px;object-fit:contain}.focus-graph-node span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.focus-graph-node[aria-pressed=true]{outline:2px solid #85c4ff;outline-offset:-2px;background:#3b5871;z-index:1}
+.focus-inspector>select[size]{height:112px}
