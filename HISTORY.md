@@ -955,3 +955,6 @@
 
 ## M1-20c/d1 structural modifiers and existing logical groups (2026-12-08)
 - Add insertion/update/removal of 12 allowlisted national-spirit modifiers using the existing canonical modifier journal identity, plus editing a unique existing direct AND/OR/NOT condition group. Preserve unknown/nested syntax and embedded comments; do not create logical groups or execute scripts. Integrate shared Korean panel and native replay; synthetic tests added. Full native/GUI acceptance deferred.
+
+## M1-20d2 bounded logical group lifecycle (2026-12-08)
+- Support explicit AND/OR/NOT creation with one initial condition, unique nested paths up to three groups, removal of fully recognized comment-free groups, journal restoration, and matching independent Rust replay. UI lists reachable paths and rejects unsupported/ambiguous groups. Unknown nested effects are untouched. Added model/native tests; full acceptance deferred. Previous quick CI passed.

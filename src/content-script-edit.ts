@@ -47,14 +47,12 @@ function valid(spec:ScriptFieldSpec,value:string){
 function inspect(raw:string,kind:ScriptContentKind,container:string,id:string,field:string){
  const parts=field.split('.');
  if(parts[0]==='modifier'&&parts.length===2&&kind==='idea')parts.unshift('script');
- if(![3,4].includes(parts.length)||parts[0]!=='script')throw Error('Invalid script field');
- const block=parts[1],key=parts[parts.length-1],logic=parts.length===4?parts[2]:'',spec=contentScriptFields(kind,block).find(s=>s.key===key);
- if(!spec||!contentLogicGroups(kind,block).includes(logic)||parts.length===4&&!logic)throw Error('Unsupported script field');
- const target=entity(raw,kind,container,id),outer=optional(plain(raw,target),block);
- // Only a unique existing logical group is editable; creating an OR/NOT group
- // changes enclosing semantics and is deferred to an explicit group editor.
- if(logic&&!outer)throw Error('Missing existing logical group');
- const group=logic?exact(plain(raw,outer!),logic):outer;
+ if(parts.length<3||parts.length>6||parts[0]!=='script')throw Error('Invalid script field');
+ const block=parts[1],key=parts[parts.length-1],logic=parts.slice(2,-1),spec=contentScriptFields(kind,block).find(s=>s.key===key);
+ if(!spec||logic.some(g=>!g||!contentLogicGroups(kind,block).includes(g)))throw Error('Unsupported script field');
+ const target=entity(raw,kind,container,id);
+ let group=optional(plain(raw,target),block);
+ for(const g of logic){if(!group)throw Error('Missing existing logical group');group=exact(plain(raw,group),g);}
  const row=group?optional(plain(raw,group),key):undefined;
  const current=row?scalar(raw,row):undefined;
  if(current!==undefined&&!valid(spec,current))throw Error('Existing dynamic or unsupported value is read only');
@@ -70,5 +68,50 @@ export function patchContentScript(raw:string,kind:ScriptContentKind,container:s
  }
  if(!valid(spec,value))throw Error('Invalid script value');
  const next=row?raw.slice(0,row.valueStart)+value+raw.slice(row.valueEnd):group?raw.slice(0,group.close!)+' '+key+' = '+value+' '+raw.slice(group.close!):raw.slice(0,target.close!)+' '+block+' = { '+key+' = '+value+' } '+raw.slice(target.close!);
+ parseScript(next);return next;
+}
+
+const logicNames=['AND','OR','NOT'] as const;
+function groupTarget(raw:string,kind:ScriptContentKind,container:string,id:string,block:string,path:readonly string[]){
+ if(!contentLogicGroups(kind,block).includes('AND')||path.length<1||path.length>3||path.some(g=>!logicNames.some(n=>n===g)))throw Error('Invalid logical group path');
+ const target=entity(raw,kind,container,id),outer=optional(plain(raw,target),block);
+ let parent=outer;
+ for(const g of path.slice(0,-1)){if(!parent)throw Error('Missing parent logical group');parent=exact(plain(raw,parent),g);}
+ const group=parent?optional(plain(raw,parent),path[path.length-1]):undefined;
+ if(group)plain(raw,group);
+ return {target,parent,group};
+}
+export function contentGroupExists(raw:string,kind:ScriptContentKind,container:string,id:string,block:string,path:string){return !!groupTarget(raw,kind,container,id,block,path.split('.')).group;}
+export function contentLogicPaths(raw:string,kind:ScriptContentKind,container:string,id:string,block:string){
+ const out=[''];if(!contentLogicGroups(kind,block).includes('AND'))return out;
+ function walk(parent:string[],depth:number){
+  for(const g of logicNames){const path=[...parent,g];try{
+   const found=groupTarget(raw,kind,container,id,block,path);
+   out.push(path.join('.'));if(found.group&&depth<3)walk(path,depth+1);
+  }catch{/* ambiguous group stays read-only */}}
+ }
+ walk([],1);return out;
+}
+function boundedGroup(raw:string,node:ScriptNode,depth:number){
+ if(depth>3||raw.slice(node.start,node.end).includes('#'))return false;
+ const rows=plain(raw,node),seen=new Set<string>();
+ return rows.every(n=>{
+  if(!n.key||seen.has(n.key.toLowerCase()))return false;seen.add(n.key.toLowerCase());
+  if(logicNames.some(g=>g===n.key))return boundedGroup(raw,n,depth+1);
+  const spec=conditions.find(s=>s.key===n.key);return !!spec&&valid(spec,scalar(raw,n));
+ });
+}
+export function patchContentGroup(raw:string,kind:ScriptContentKind,container:string,id:string,field:string,value:string){
+ const parts=field.split('.');if(parts[0]!=='script_group')throw Error('Invalid logical group field');
+ const block=parts[1],path=parts.slice(2),{target,parent,group}=groupTarget(raw,kind,container,id,block,path);
+ if(value==='remove'){
+  if(!group)return raw;
+  if(!boundedGroup(raw,group,path.length))throw Error('Group contains unsupported syntax or comments');
+  const next=raw.slice(0,group.start)+raw.slice(group.end);parseScript(next);return next;
+ }
+ const seed=/^([a-z_]+)=(yes|no)$/.exec(value);
+ if(!seed||!conditions.some(s=>s.key===seed[1])||group)throw Error('New group requires a single valid initial condition');
+ const text=path[path.length-1]+' = { '+seed[1]+' = '+seed[2]+' }';
+ const next=parent?raw.slice(0,parent.close!)+' '+text+' '+raw.slice(parent.close!):raw.slice(0,target.close!)+' '+block+' = { '+text+' } '+raw.slice(target.close!);
  parseScript(next);return next;
 }

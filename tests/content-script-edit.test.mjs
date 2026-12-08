@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {patchContentScript,contentScriptValue} from '../src/content-script-edit.ts';
+import {patchContentScript,contentScriptValue,patchContentGroup,contentLogicPaths} from '../src/content-script-edit.ts';
 import {stageContentChange} from '../src/content-draft.ts';
 const raw='\uFEFF# keep\r\nfocus_tree={id=t focus={id=a available={has_war=no # keep\n custom_trigger=yes} completion_reward={add_political_power=10}}}';
 test('direct script edits preserve unrelated conditions, effects and comments',()=>{
@@ -38,4 +38,20 @@ test('existing unique logical group can be edited without flattening other condi
  assert.equal(patchContentScript(raw,'focus','t','a','script.available.OR.has_war','yes'),raw.replace('has_war=no','has_war=yes'));
  assert.throws(()=>patchContentScript(raw,'focus','t','a','script.available.NOT.has_war','yes'));
  assert.throws(()=>patchContentScript(raw.replace('custom=yes','OR={always=yes}'),'focus','t','a','script.available.OR.has_war','yes'));
+});
+
+test('logical group lifecycle and nested paths preserve unrelated source',()=>{
+ const path='common/national_focus/test.txt',raw='focus_tree={id=t focus={id=a available={custom=yes}}}',base={kind:'focus',container:'t',id:'a'};
+ const outer={...base,field:'script_group.available.OR',value:'has_war=yes'};
+ let d=stageContentChange([],path,raw,outer);
+ const inner={...base,field:'script_group.available.OR.NOT',value:'is_ai=yes'};
+ d=stageContentChange(d,path,raw,inner);
+ assert.ok(d[0].modified.includes('NOT = { is_ai = yes }'));
+ assert.ok(contentLogicPaths(d[0].modified,'focus','t','a','available').includes('OR.NOT.AND'));
+ d=stageContentChange(d,path,raw,{...base,field:'script.available.OR.NOT.is_ai',value:'no'});
+ assert.ok(d[0].modified.includes('is_ai = no'));
+ assert.throws(()=>stageContentChange(d,path,raw,outer,true));
+ assert.throws(()=>patchContentGroup(raw.replace('custom=yes','OR={custom=yes}'),'focus','t','a',outer.field,'remove'));
+ assert.throws(()=>patchContentGroup(raw.replace('custom=yes','OR={has_war=yes # keep\n}'),'focus','t','a',outer.field,'remove'));
+ assert.equal(patchContentGroup(raw.replace('custom=yes','OR={has_war=yes}'),'focus','t','a',outer.field,'remove'),raw.replace('custom=yes',''));
 });

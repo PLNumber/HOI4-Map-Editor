@@ -375,21 +375,22 @@ fn script_value(kind:&str,block:&str,key:&str,v:&str)->bool{
 fn patch_content_script(raw:&str,c:&ContentChange)->Result<String,String>{
  let mut parts:Vec<_>=c.field.split('.').collect();
  if c.kind=="idea"&&parts.len()==2&&parts[0]=="modifier"{parts.insert(0,"script");}
- if !matches!(parts.len(),3|4)||parts[0]!="script"||!symbol(&c.container)||!symbol(&c.id){return Err("Unsupported script field".into());}
+ if !(3..=6).contains(&parts.len())||parts[0]!="script"||!symbol(&c.container)||!symbol(&c.id){return Err("Unsupported script field".into());}
  let(block,key)=(parts[1],parts[parts.len()-1]);
- let logic=if parts.len()==4{Some(parts[2])}else{None};
+ let logic=&parts[2..parts.len()-1];
  let removal=c.kind=="idea"&&block=="modifier"&&structural_modifier(key)&&c.value=="remove";
  if !removal&&!script_value(&c.kind,block,key,&c.value){return Err("Unsupported script field or value".into());}
- if logic.is_some_and(|g|!matches!(g,"AND"|"OR"|"NOT")||!script_value(&c.kind,block,key,"yes")){return Err("Unsupported logical group".into());}
+ if logic.iter().any(|g|!matches!(*g,"AND"|"OR"|"NOT")||!script_value(&c.kind,block,key,"yes")){return Err("Unsupported logical group".into());}
  let(inner,offset)=if c.kind=="focus"{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;(f,a+b)}
  else{if c.kind!="idea"||c.container!="country"||!idea_identity(&c.id){return Err("Only country national spirits are supported".into());}let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,"country")?)?;let(n,d)=body(group,unique(group,&c.id)?)?;(n,a+b+d)};
  let mut next=raw.to_owned();
  if matches(inner,block)?.is_empty(){
-  if logic.is_some()||removal{return Err("Missing existing script field".into());}
+  if !logic.is_empty()||removal{return Err("Missing existing script field".into());}
   next.insert_str(offset+inner.len(),&format!(" {block} = {{ {key} = {} }} ",c.value));
  }else{
   let(outer,a)=body(inner,unique(inner,block)?)?;
-  let(group,b)=if let Some(g)=logic{body(outer,unique(outer,g)?)?}else{(outer,0)};
+  let(mut group,mut b)=(outer,0);
+  for g in logic{let(n,delta)=body(group,unique(group,g)?)?;group=n;b+=delta;}
   if matches(group,key)?.is_empty(){if removal{return Err("Missing modifier".into());}next.insert_str(offset+a+b+group.len(),&format!(" {key} = {} ",c.value));}
   else{
    let n=unique(group,key)?;let old=scalar(group,n)?;
@@ -400,7 +401,48 @@ fn patch_content_script(raw:&str,c:&ContentChange)->Result<String,String>{
  }
  Ok(next)
 }
+fn logic_name(s:&str)->bool{matches!(s,"AND"|"OR"|"NOT")}
+fn bounded_logic_group(raw:&str,kind:&str,block:&str,depth:usize)->Result<(),String>{
+ if depth>3||raw.contains('#'){return Err("Group contains unsupported syntax or comments".into());}
+ // The native direct parser skips bare anonymous blocks. Explicitly reject them:
+ // all tokens must belong to one of the parsed named assignment spans.
+ let rows=direct(raw)?;let mut seen=HashSet::new();let mut end=0;
+ for n in rows{
+  let start=n.key.as_ptr() as usize-raw.as_ptr() as usize;
+  if !raw[end..start].trim().is_empty()||!seen.insert(n.key.to_ascii_lowercase())||!n.assigned{return Err("Unsupported logical group content".into());}
+  if logic_name(n.key){bounded_logic_group(body(raw,n)?.0,kind,block,depth+1)?;}
+  else if !script_value(kind,block,n.key,scalar(raw,n)?){return Err("Unsupported logical condition".into());}
+  end=n.span.1;
+ }
+ if !raw[end..].trim().is_empty(){return Err("Unsupported logical group content".into());}Ok(())
+}
+fn patch_content_group(raw:&str,c:&ContentChange)->Result<String,String>{
+ let p:Vec<_>=c.field.split('.').collect();
+ if !(3..=5).contains(&p.len())||p[0]!="script_group"||!symbol(&c.container)||!symbol(&c.id)||!script_value(&c.kind,p[1],"always","yes")||p[2..].iter().any(|g|!logic_name(g)){return Err("Invalid logical group path".into());}
+ let block=p[1];let path=&p[2..];let name=path[path.len()-1];
+ let(inner,offset)=if c.kind=="focus"{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;(f,a+b)}
+ else{if c.kind!="idea"||c.container!="country"||!idea_identity(&c.id){return Err("Only country national spirits are supported".into());}let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,"country")?)?;let(n,d)=body(group,unique(group,&c.id)?)?;(n,a+b+d)};
+ let seed=if c.value=="remove"{None}else{let(k,v)=c.value.split_once('=').ok_or("Missing initial condition")?;if !script_value(&c.kind,block,k,v){return Err("Invalid initial condition".into());}Some(format!("{name} = {{ {k} = {v} }}"))};
+ let mut next=raw.to_owned();
+ if matches(inner,block)?.is_empty(){
+  if path.len()!=1{return Err("Missing parent logical group".into());}
+  let text=seed.ok_or("Missing logical group")?;next.insert_str(offset+inner.len(),&format!(" {block} = {{ {text} }} "));return Ok(next)
+ }
+ let(mut parent,mut a)=body(inner,unique(inner,block)?)?;
+ for g in &path[..path.len()-1]{let(n,b)=body(parent,unique(parent,g)?)?;parent=n;a+=b;}
+ if matches(parent,name)?.is_empty(){
+  let text=seed.ok_or("Missing logical group")?;next.insert_str(offset+a+parent.len(),&format!(" {text} "));
+ }else{
+  if seed.is_some(){return Err("Logical group already exists".into());}
+  let n=unique(parent,name)?;let start=n.key.as_ptr() as usize-parent.as_ptr() as usize;
+  if parent[start..n.span.1].contains('#'){return Err("Group contains comments".into());}
+  bounded_logic_group(body(parent,n)?.0,&c.kind,block,path.len())?;
+  next.replace_range(offset+a+start..offset+a+n.span.1,"");
+ }
+ Ok(next)
+}
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if c.field.starts_with("script_group."){return patch_content_group(raw,c);}
  if c.field.starts_with("script.modifier."){return Err("Use canonical modifier field identity".into());}
  if c.kind=="idea"&&c.container=="country"&&c.field.strip_prefix("modifier.").is_some_and(structural_modifier){return patch_content_script(raw,c);}
  if c.field.starts_with("script."){return patch_content_script(raw,c);}
@@ -500,6 +542,15 @@ mod tests{
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
+ #[test]fn nested_logical_group_lifecycle(){
+ let raw="focus_tree={id=t focus={id=a available={custom=yes}}}";
+ let outer=change("focus","t","a","script_group.available.OR","has_war=yes");let next=patch(raw,&outer).unwrap();
+ let inner=change("focus","t","a","script_group.available.OR.NOT","is_ai=yes");let next=patch(&next,&inner).unwrap();
+ assert!(patch(&next,&change("focus","t","a","script.available.OR.NOT.is_ai","no")).unwrap().contains("is_ai = no"));
+ assert!(patch(&next,&change("focus","t","a","script_group.available.OR","remove")).unwrap().contains("custom=yes"));
+ assert!(patch(&raw.replace("custom=yes","OR={custom=yes}"),&change("focus","t","a","script_group.available.OR","remove")).is_err());
+ assert!(patch(&raw.replace("custom=yes","OR={{} has_war=yes}"),&change("focus","t","a","script_group.available.OR","remove")).is_err());
+ }
  #[test]fn modifier_lifecycle_and_existing_logic_groups(){
  let idea="ideas={country={s={picture=old modifier={stability_factor=0.1 # keep\n unknown=2}}}}";
  let add=change("idea","country","s","modifier.research_speed_factor","0.2");
