@@ -1,5 +1,6 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
+import {focusLayout} from './focus-layout.ts';
 export type ContentChange={kind:'focus'|'idea';container:string;id:string;field:string;value:string};
 export type ContentDraft={path:string;original:string;modified:string;changes:ContentChange[]};
 const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
@@ -21,8 +22,28 @@ export function patchFocusCost(raw:string,tree:string,id:string,value:string){
  if(cost.children||!number(raw.slice(cost.valueStart,cost.valueEnd),true))throw Error('Existing literal focus cost required');
  return raw.slice(0,cost.valueStart)+value+raw.slice(cost.valueEnd);
 }
+function coordinatePair(value:string):[string,string]{
+ const parts=value.split(',');if(parts.length!==2||parts.some(p=>!/^[-+]?\d+$/.test(p)||!Number.isSafeInteger(Number(p))||Math.abs(Number(p))>10000))throw Error('Invalid focus coordinate pair');
+ return [parts[0],parts[1]];
+}
+function completeLayout(raw:string){
+ const layout=focusLayout(raw);if(!layout.nodes.length||layout.nodes.length>500||layout.positions.size!==layout.nodes.length||layout.nodes.some(n=>n.issues.length))throw Error('Complete unambiguous focus layout required');
+ return layout;
+}
+export function patchFocusPosition(raw:string,tree:string,id:string,value:string){
+ const [x,y]=coordinatePair(value),root=unique(raw,parseScript(raw),'focus_tree',tree),children=plain(raw,root),focus=unique(raw,children,'focus',id),fields=plain(raw,focus),xs=unique(raw,fields,'x'),ys=unique(raw,fields,'y');
+ if(xs.children||ys.children)throw Error('Existing literal coordinate pair required');
+ coordinatePair(raw.slice(xs.valueStart,xs.valueEnd)+','+raw.slice(ys.valueStart,ys.valueEnd));
+ // All nodes must be supported direct focus definitions; do not infer external/shared placement.
+ const check=(text:string)=>{const layout=completeLayout(text);const roots=parseScript(text),nodes=roots[0].children!.filter(n=>n.key?.toLowerCase()==='focus');if(nodes.length!==layout.nodes.length||nodes.some(n=>n.key!=='focus'||!n.children||n.operator!=='='))throw Error('Unsupported focus definition');for(const n of nodes){const f=plain(text,n);for(const k of ['id','x','y']){const field=unique(text,f,k);if(field.children)throw Error('Unsupported focus field');}if(f.some(c=>c.key?.toLowerCase()==='relative_position_id')){const rel=unique(text,f,'relative_position_id');if(rel.children)throw Error('Unsupported relative position');}}return layout;};
+ const oldTree=raw.slice(root.start,root.end);check(oldTree);
+ let next=raw;
+ for(const [n,v] of ([[xs,x],[ys,y]] as [ScriptNode,string][]).sort((a,b)=>b[0].valueStart-a[0].valueStart))next=next.slice(0,n.valueStart)+v+next.slice(n.valueEnd);
+ const nextRoot=unique(next,parseScript(next),'focus_tree',tree);check(next.slice(nextRoot.start,nextRoot.end));return next;
+}
 export function patchContent(raw:string,change:ContentChange){
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>32)throw Error('Invalid content change');
+ if(change.kind==='focus'&&change.field==='position')return patchFocusPosition(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='cost')return patchFocusCost(raw,change.container,change.id,change.value);
  if(change.kind==='idea'&&/^(?:cost|removal_cost|modifier\.[A-Za-z0-9_]+)$/.test(change.field))return previewIdeaChange(raw,change.container,change.id,change.field,change.value);
  throw Error('Unsupported content change');

@@ -42,8 +42,47 @@ fn numeric(v:&str,limit:f64,allow_minus:bool,positive:bool)->bool{
  v.parse::<f64>().is_ok_and(|n|n.is_finite()&&n.abs()<=limit&&(!positive||n>0.0)&&(allow_minus||n>=0.0))
 }
 fn metadata(s:&str)->bool{matches!(s,"allowed"|"available"|"visible"|"modifier"|"ai_will_do"|"cancel"|"on_add"|"on_remove"|"allowed_civil_war"|"allowed_to_remove")}
+fn coordinate(v:&str)->Result<i32,String>{
+ let digits=v.strip_prefix('+').or_else(||v.strip_prefix('-')).unwrap_or(v);
+ if digits.is_empty()||!digits.bytes().all(|b|b.is_ascii_digit()){return Err("Invalid focus coordinate".into());}
+ v.parse::<i32>().ok().filter(|n|(-10000..=10000).contains(n)).ok_or("Invalid focus coordinate".into())
+}
+fn layout(tree:&str)->Result<(),String>{
+ let mut nodes=BTreeMap::new();let mut folded=HashSet::new();
+ for n in matches(tree,"focus")?{
+  if n.key!="focus"{return Err("Unsupported focus definition".into());}
+  let(f,_)=body(tree,n)?;let name=id(f)?;
+  if !symbol(name)||!folded.insert(name.to_ascii_lowercase()){return Err("Ambiguous focus layout".into());}
+  let x=coordinate(scalar(f,unique(f,"x")?)?)?;let y=coordinate(scalar(f,unique(f,"y")?)?)?;
+  let relative=if matches(f,"relative_position_id")?.is_empty(){None}else{let v=scalar(f,unique(f,"relative_position_id")?)?;if !symbol(v){return Err("Invalid relative focus identity".into());}Some(v)};
+  nodes.insert(name,(x,y,relative));
+ }
+ if nodes.is_empty()||nodes.len()>500{return Err("Invalid focus layout size".into());}
+ fn resolve<'a>(name:&'a str,nodes:&BTreeMap<&'a str,(i32,i32,Option<&'a str>)>,done:&mut BTreeMap<&'a str,(i32,i32)>,active:&mut HashSet<&'a str>,depth:usize)->Result<(i32,i32),String>{
+  if let Some(p)=done.get(name){return Ok(*p);}
+  if depth>128||!active.insert(name){return Err("Cyclic or excessive relative focus chain".into());}
+  let (mut x,mut y,relative)=*nodes.get(name).ok_or("Missing relative focus")?;
+  if let Some(parent)=relative{let(px,py)=resolve(parent,nodes,done,active,depth+1)?;x+=px;y+=py;}
+  if !(-10000..=10000).contains(&x)||!(-10000..=10000).contains(&y){return Err("Resolved coordinate out of range".into());}
+  active.remove(name);done.insert(name,(x,y));Ok((x,y))
+ }
+ let mut done=BTreeMap::new();let mut active=HashSet::new();let mut occupied=HashSet::new();
+ for name in nodes.keys(){if !occupied.insert(resolve(name,&nodes,&mut done,&mut active,0)?){return Err("Overlapping focus coordinates".into());}}
+ Ok(())
+}
+fn patch_position(raw:&str,c:&ContentChange)->Result<String,String>{
+ let (x,y)=c.value.split_once(',').ok_or("Invalid coordinate pair")?;coordinate(x)?;coordinate(y)?;
+ let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;layout(tree)?;
+ let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;
+ let xn=unique(f,"x")?;let yn=unique(f,"y")?;coordinate(scalar(f,xn)?)?;coordinate(scalar(f,yn)?)?;
+ let mut edits=[(a+b+xn.span.0,a+b+xn.span.1,x),(a+b+yn.span.0,a+b+yn.span.1,y)];edits.sort_by_key(|e|std::cmp::Reverse(e.0));
+ let mut next=raw.to_owned();for (start,end,v) in edits{next.replace_range(start..end,v);}
+ if next==raw{return Err("Unchanged content field".into());}
+ layout(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
+}
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
  if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
+ if c.kind=="focus"&&c.field=="position"{return patch_position(raw,c); }
  let (inner,offset,key,limit,minus,positive)=match c.kind.as_str(){
  "focus" if c.field=="cost"=>{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(focus,b)=body(tree,identified(tree,"focus",&c.id)?)?;(focus,a+b,"cost",10000.0,false,true)},
  "idea" if !metadata(&c.id)=>{let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,&c.container)?)?;let(idea,d)=body(group,unique(group,&c.id)?)?;
@@ -100,5 +139,6 @@ mod tests{
  use super::*;
  fn change(kind:&str,container:&str,id:&str,field:&str,value:&str)->ContentChange{ContentChange{kind:kind.into(),container:container.into(),id:id.into(),field:field.into(),value:value.into()}}
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
+ #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
 }
