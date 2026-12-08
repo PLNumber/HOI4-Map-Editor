@@ -1,16 +1,5 @@
 name: Linux AppImage verification build
 on:
-  push:
-    branches: [main, develop, 'feature/**', 'fix/**']
-    paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package*.json'
-      - 'tsconfig*.json'
-      - 'vite.config.*'
-      - '.github/workflows/linux-appimage.yml'
   workflow_dispatch:
 permissions:
   contents: read

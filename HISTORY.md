@@ -860,3 +860,6 @@
 ## Focus and ideas verification and integration (2026-12-08)
 - Exact heads d16e9b9 and ef4ac78: frontend/native/Windows package/Linux AppImage checks passed; downloaded ZIP and AppImage SHA-256 matched. Synthetic Linux 1280x720 actual GUI: localized focus nodes and icons, adjacent inspector, x=1 to 2 and cost=10 to 7.5 preview and reset; idea category and direct BBB filter, localized names, explicit icon, modifiers and missing-icon diagnostics verified. Focus PR #6 merged at 16dd8f4. Full vanilla, Korean GUI, engine acceptance and native focus/idea editing/export remain unverified or unimplemented.
 - Merge develop into ideas feature branch; preserve both domains and fix observed inline metadata/paging layout. Exact integrated head requires CI and GUI retest before PR #7 merge. Main untouched.
+
+## Milestone-based development and CI (2026-12-08)
+- User requested larger related development batches instead of repeated per-feature packaging. Push workflow runs Linux Node model tests and TS type checks; full authoring and Linux packaging are workflow_dispatch only. Windows package depends on quick/frontend/native. Existing merge/GUI/source safety gates remain. M1 branch depends on exact pending PR #7 head 42d0c1b; do not merge ahead of that PR. New CI policy is staged on this branch, not yet merged to develop.
