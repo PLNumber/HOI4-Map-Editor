@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {entityDisplayFile,literalDisplayNames,resolveEntityDisplayName} from '../src/display-localisation.ts';
+import {traitListMatches} from '../src/studio-trait-model.ts';
+test('trait localisation uses exact literal name and description with language fallback',()=>{assert.equal(entityDisplayFile('localisation/korean/leader_traits_l_korean.yml','traits'),'korean');assert.equal(entityDisplayFile('localisation/english/traits_l_korean.yml','traits'),undefined);assert.equal(entityDisplayFile('localisation/english/countries_l_english.yml','traits'),undefined);const english=literalDisplayNames(['l_english:\n trait_a:0 "Trait A"\n trait_a_desc:0 "Description"'],'english'),korean=literalDisplayNames(['l_korean:\n trait_a:0 "특성 A"'],'korean');const names={english,korean};assert.equal(resolveEntityDisplayName('trait_a','korean',names),'특성 A');assert.equal(resolveEntityDisplayName('trait_a_desc','korean',names),'Description');assert.ok(traitListMatches('특성','all','source','trait_a',resolveEntityDisplayName('trait_a','korean',names)));});

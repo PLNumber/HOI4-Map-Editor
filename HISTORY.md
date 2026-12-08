@@ -888,3 +888,6 @@
 
 ## M1-09 localisation edit model (2026-12-08)
 - Existing plain English/Korean name/description span edits, preserving exact source BOM/comments/line endings/other keys; reject duplicate or scripted keys and unsupported paths. Synthetic tests. This commit is model-only; no project staging or native export until independent validation is connected.
+
+## M1-10 ideology and trait presentation extension (2026-12-08)
+- Original country/unit trait lists and detail panels now use literal Korean/English names and descriptions from recognised trait localisation files; search includes localised names, fallback to ID, read diagnostics preserved. Draft descriptions shown alongside source context. Ideology group/type overview shows available descriptions, including authored types and existing localisation overrides. Original trait script mutation not added. Model tests added; full GUI/native acceptance pending.
