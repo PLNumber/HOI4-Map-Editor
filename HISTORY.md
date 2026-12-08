@@ -921,3 +921,6 @@
 
 ## M1-14 imported image sprite registration (2026-12-08)
 - GFX workspace imports PNG/JPEG/TGA/DDS via existing decoder and fit controls; explicit 1–256 pixel output dimensions, canonical 32-bit TGA, preview, generated dedicated sprite and texture identity. Project generic GFX journal/checkpoint/export carries bytes and independent native SHA-256 validation, rejects original name/path collisions and emits both GFX and texture. Existing texture workflow unchanged. No direct assignment of generated sprites to focus/idea yet; no universal DDS size claimed. Synthetic tests added; native compile/GUI/export acceptance pending.
+
+## M1-15 staged sprite binding (2026-12-08)
+- Focus and idea literal icon editors select compatible staged generated sprites and show session image bytes in graph/inspector. Native preflight validates actual GFX draft plans before allowing generated names in content replay; export and checkpoint reuse integrated validation. Used sprite removal blocked; journal undo ordering remains intact. Short idea picture convention only accepts GFX_idea_ names. Model tests added. Native/GUI acceptance pending.

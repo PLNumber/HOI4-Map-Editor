@@ -960,6 +960,8 @@ fn integrated_gfx_files(source:&Path,drafts:&[GenericGfxDraft])->Result<Vec<(Str
  }
  files.extend(imported_files);Ok(files)
 }
+pub(crate) fn validated_generated_sprites(source:&Path,drafts:&[GenericGfxDraft])->Result<HashSet<String>,String>{integrated_gfx_files(source,drafts)?;Ok(generated_sprite_names(drafts))}
+fn generated_sprite_names(drafts:&[GenericGfxDraft])->HashSet<String>{drafts.iter().filter(|d|d.replacement.is_none()).map(|d|d.name.clone()).collect()}
 #[tauri::command]
 pub async fn preflight_generic_gfx_batch(drafts:Vec<GenericGfxDraft>)->Result<(),String>{
  tauri::async_runtime::spawn_blocking(move||{let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;integrated_gfx_files(&source,&drafts)?;crate::vanilla_loader::verify_export_roots(&data,&source)}).await.map_err(|e|e.to_string())?
@@ -2604,7 +2606,7 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  if let Some(raw)=definitions{files.push(("map/definition.csv".into(),raw.into_bytes()));}
  if let Some(bytes)=raster{files.push(("map/provinces.bmp".into(),bytes));}
  let generic_files=integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?;
- let content_files=crate::content_edit::prepare(&source,content_edits.as_deref().unwrap_or(&[]))?;
+ let generated_sprites=generated_sprite_names(gfx_edits.as_deref().unwrap_or(&[]));let content_files=crate::content_edit::prepare_with_gfx(&source,content_edits.as_deref().unwrap_or(&[]),&generated_sprites)?;
  files.extend(content_files.clone());files.extend(generic_files.clone());files.extend(ideology_files);files.extend(character_files);files.extend(new_country_files);files.extend(flags);files.extend(environment);
  for map in [countries,placements,transport,regions]{files.extend(map.into_iter().map(|(path,raw)|(path,raw.into_bytes())));}
  for (lang,body) in localisation{files.push((format!("localisation/{lang}/replace/{slug}_l_{lang}.yml"),body.into_bytes()));}
@@ -2614,7 +2616,7 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  crate::export_package::validate_plan(&slug,&files)?;
  if validate_only{return Ok(String::new());}
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
- crate::export_package::publish(&dir,&slug,&descriptor,files,||{prepublish()?;if integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?!=generic_files{return Err("GFX source changed during export".into());}if crate::content_edit::prepare(&source,content_edits.as_deref().unwrap_or(&[]))?!=content_files{return Err("Content source changed during export".into());}Ok(())})
+ crate::export_package::publish(&dir,&slug,&descriptor,files,||{prepublish()?;if integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?!=generic_files{return Err("GFX source changed during export".into());}if crate::content_edit::prepare_with_gfx(&source,content_edits.as_deref().unwrap_or(&[]),&generated_sprites)?!=content_files{return Err("Content source changed during export".into());}Ok(())})
 
 }
 #[tauri::command]

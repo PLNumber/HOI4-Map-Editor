@@ -130,6 +130,7 @@ const K:Record<string,string>={
  "Ambiguous or dynamic idea picture":"중복 또는 동적 이미지 참조",
  "Focus trees":"국가중점 트리",
  "Focus edit preview":"중점 편집 미리보기",
+ "Project sprites":"프로젝트 스프라이트",
  "Import new image":"신규 이미지 가져오기",
  "New sprite ID":"신규 스프라이트 ID",
  "Preview import":"가져오기 미리보기",

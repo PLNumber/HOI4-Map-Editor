@@ -317,7 +317,9 @@ fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),Str
  }
  Ok((ids,roots))
 }
-pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{
+#[cfg(test)]
+fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{prepare_with_gfx(source,drafts,&HashSet::new())}
+pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&HashSet<String>)->Result<Vec<(String,Vec<u8>)>,String>{
  if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();let mut locales:BTreeMap<String,BTreeMap<String,String>>=BTreeMap::new();let mut loc_keys=HashSet::new();
  for d in drafts{
   if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
@@ -340,11 +342,11 @@ pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,V
   }
   if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
  }
- crate::mod_export::verify_content_sprites(source,&sprites)?;Ok(out)
+ sprites.retain(|name|!generated.contains(name));crate::mod_export::verify_content_sprites(source,&sprites)?;Ok(out)
 }
 #[tauri::command]
-pub async fn preflight_content_edits(drafts:Vec<ContentDraft>)->Result<(),String>{
- tauri::async_runtime::spawn_blocking(move||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(err)?;prepare(&source,&drafts).map(|_|())}).await.map_err(err)?
+pub async fn preflight_content_edits(drafts:Vec<ContentDraft>,gfx_edits:Option<Vec<crate::mod_export::GenericGfxDraft>>)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{let source=fs::canonicalize(crate::vanilla_loader::source_root()?).map_err(err)?;let generated=crate::mod_export::validated_generated_sprites(&source,gfx_edits.as_deref().unwrap_or(&[]))?;prepare_with_gfx(&source,&drafts,&generated).map(|_|())}).await.map_err(err)?
 }
 #[cfg(test)]
 mod tests{
