@@ -909,3 +909,6 @@
 
 ## M1 native source repair (2026-12-08)
 - Static review found a replacement-template metacharacter in earlier localisation patch had injected a duplicate Rust suffix into plain_loc. Removed duplicate, restored literal character validation, retained latest trait/catalog/localisation preparation and all six existing native tests. Previous quick CI did not compile Rust. Native compile still pending; no claim of native acceptance.
+
+## M1-11b typed focus relation application (2026-12-08)
+- Existing prerequisite/exclusion reference slots may be applied/restored via project journal, checkpoint and export typed replay. Independent native graph validation checks exact local target, group structure, cycles, direct contradiction and bounds; no creation/deletion or shared-tree authoring. UI retains temporary preview separately and asks before discarding it. Model/native tests added; native compile/GUI/export gate remains pending.

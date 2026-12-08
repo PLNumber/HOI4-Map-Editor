@@ -1,6 +1,7 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
 import {focusLayout} from './focus-layout.ts';
+import {previewFocusRelation,type FocusRelationKind} from './focus-relations.ts';
 import {validateContentSpriteChange} from './content-icon.ts';
 import {isContentLoc,contentLocPath,contentLocKey,patchContentLoc} from './content-localisation.ts';
 import {patchOriginalTrait,type OriginalTraitKind} from './original-trait-edit.ts';
@@ -55,7 +56,12 @@ function patchFocusIcon(raw:string,tree:string,id:string,value:string){
 export function patchContent(raw:string,change:ContentChange){
  if(change.kind==='country_trait'||change.kind==='unit_trait'){if(change.container!=='leader_traits')throw Error('Invalid trait root');return patchOriginalTrait(raw,change.kind,change.id,change.field,change.value);}
  if(isContentLoc(change.field))return patchContentLoc(raw,change.container,change.id,change.field,change.value);
- if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)?124:32))throw Error('Invalid content change');
+ if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
+ if(change.kind==='focus'&&change.field.startsWith('relation.')){
+  const match=/^relation\.(prerequisite|mutually_exclusive)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(change.field);
+  if(!match||Number(match[2])>=64||Number(match[3])>=64)throw Error('Invalid focus relation slot');
+  return previewFocusRelation(raw,change.container,change.id,match[1] as FocusRelationKind,Number(match[2]),Number(match[3]),change.value);
+ }
  if(change.kind==='focus'&&change.field==='icon')return patchFocusIcon(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='position')return patchFocusPosition(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='cost')return patchFocusCost(raw,change.container,change.id,change.value);

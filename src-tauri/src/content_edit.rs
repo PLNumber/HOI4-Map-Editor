@@ -170,10 +170,57 @@ fn patch_trait(raw:&str,c:&ContentChange)->Result<String,String>{
  let mut next=raw.to_owned();next.replace_range(a+b+n.span.0..a+b+n.span.1,&c.value);Ok(next)
 }
 
+fn relation_groups<'a>(focus:&'a str,kind:&str)->Result<Vec<Vec<&'a str>>,String>{
+ let mut out=Vec::new();for n in matches(focus,kind)?{
+  if n.key!=kind||!n.assigned{return Err("Unsupported focus relation".into());}
+  let(group,_)=body(focus,n)?;let mut targets=Vec::new();let mut seen=HashSet::new();
+  for row in direct(group)?{if row.key!="focus"{return Err("Unsupported relation member".into());}let v=scalar(group,row)?;if !symbol(v)||!seen.insert(v){return Err("Invalid or duplicate relation target".into());}targets.push(v);}
+  if targets.is_empty()||targets.len()>64{return Err("Invalid relation group size".into());}out.push(targets);
+ }
+ if out.len()>64{return Err("Too many relation groups".into());}Ok(out)
+}
+fn validate_relations(tree:&str)->Result<(),String>{
+ if !matches(tree,"shared_focus")?.is_empty()||!matches(tree,"joint_focus")?.is_empty(){return Err("Shared or joint focus relation unsupported".into());}
+ let mut nodes=BTreeMap::new();let mut folded=HashSet::new();
+ for n in matches(tree,"focus")?{
+  if n.key!="focus"||!n.assigned{return Err("Unsupported focus definition".into());}
+  let(f,_)=body(tree,n)?;let name=id(f)?;
+  if !symbol(name)||!folded.insert(name.to_ascii_lowercase()){return Err("Invalid or duplicate focus identity".into());}
+  nodes.insert(name,(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?));
+ }
+ if nodes.is_empty()||nodes.len()>500{return Err("Unsupported focus tree size".into());}
+ for (&name,(p,e)) in &nodes{
+  let exclusive:HashSet<_>=e.iter().flatten().copied().collect();
+  if p.iter().chain(e).flatten().any(|&v|v==name||!nodes.contains_key(v))||p.iter().flatten().any(|&v|exclusive.contains(v)){return Err("External, self or conflicting focus relation".into());}
+ }
+ fn visit<'a>(name:&'a str,nodes:&BTreeMap<&'a str,(Vec<Vec<&'a str>>,Vec<Vec<&'a str>>)>,done:&mut HashSet<&'a str>,active:&mut HashSet<&'a str>,depth:usize)->Result<(),String>{
+  if done.contains(name){return Ok(());}if depth>128||!active.insert(name){return Err("Cyclic or excessive prerequisite chain".into());}
+  for &parent in nodes.get(name).ok_or("Missing focus relation")?.0.iter().flatten(){visit(parent,nodes,done,active,depth+1)?;}
+  active.remove(name);done.insert(name);Ok(())
+ }
+ let mut done=HashSet::new();let mut active=HashSet::new();for &name in nodes.keys(){visit(name,&nodes,&mut done,&mut active,0)?;}Ok(())
+}
+fn relation_index(v:&str)->Result<usize,String>{
+ if v.is_empty()||v.len()>2||!v.bytes().all(|b|b.is_ascii_digit())||(v.len()>1&&v.starts_with('0')){return Err("Invalid relation slot".into());}
+ v.parse::<usize>().ok().filter(|n|*n<64).ok_or("Invalid relation slot".into())
+}
+fn patch_relation(raw:&str,c:&ContentChange)->Result<String,String>{
+ let parts:Vec<_>=c.field.split('.').collect();if parts.len()!=4||parts[0]!="relation"||!matches!(parts[1],"prerequisite"|"mutually_exclusive")||!symbol(&c.value){return Err("Invalid focus relation edit".into());}
+ let gi=relation_index(parts[2])?;let ri=relation_index(parts[3])?;
+ let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relations(tree)?;
+ let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;
+ let groups=matches(f,parts[1])?;let(group,d)=body(f,*groups.get(gi).ok_or("Missing relation group")?)?;
+ let refs=direct(group)?;let n=*refs.get(ri).ok_or("Missing relation member")?;
+ if n.key!="focus"||scalar(group,n)?==c.value.as_str(){return Err("Unsupported or unchanged relation".into());}
+ let mut next=raw.to_owned();next.replace_range(a+b+d+n.span.0..a+b+d+n.span.1,&c.value);
+ validate_relations(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
+}
+
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
  if trait_kind(&c.kind){return patch_trait(raw,c);}
  if is_loc(&c.field){return patch_loc(raw,c);}
  if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
+ if c.kind=="focus"&&c.field.starts_with("relation."){return patch_relation(raw,c);}
  if c.kind=="focus"&&c.field=="position"{return patch_position(raw,c); }
  if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){return patch_icon(raw,c);}
  let (inner,offset,key,limit,minus,positive)=match c.kind.as_str(){
@@ -242,6 +289,7 @@ mod tests{
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
+ #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
 }
