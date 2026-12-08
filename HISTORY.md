@@ -876,3 +876,6 @@
 
 ## M1-05 native export and checkpoint connection (2026-12-08)
 - Added optional contentEdits to the native integrated package request and checkpoint envelope; validated replay bytes enter the existing collision-checked publication plan and are revalidated immediately before publication. Mixed-domain restore validation retains existing gates. Updated all direct export test call sites. Native compile, export round-trip and GUI checks pending milestone gate; frontend staging still to connect.
+
+## M1-06 project content editor integration (2026-12-08)
+- Focus cost and idea cost/removal_cost/direct numeric modifiers can be staged through native preflight into the common session journal; per-field restore, undo/redo, staged source rehydration and optional contentEdits checkpoint/export payload added. Temporary coordinate and idea previews remain separate; staging confirms discarding temporary previews for that file. Mixed checkpoint slices preserve content and GFX optional fields and round-trip validation. Added model regression. Lightweight CI pending; native/GUI/export acceptance not yet run.

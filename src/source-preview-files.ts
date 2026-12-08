@@ -22,6 +22,7 @@ export class SourcePreviewFiles{
  dirty(path:string){return this.edited.has(path);}
  count(){return this.edited.size;}
  update(path:string,expected:string,next:string){if(this.current(path)!==expected)throw Error('Stale preview source');parseScript(next);if(next===this.originals.get(path))this.edited.delete(path);else this.edited.set(path,next);}
+ rebase(path:string,raw:string){if(!this.originals.has(path))throw Error('Missing preview source');parseScript(raw);this.originals.set(path,raw);this.edited.delete(path);}
  reset(path:string){this.edited.delete(path);}
  clear(){this.originals.clear();this.edited.clear();}
 }
