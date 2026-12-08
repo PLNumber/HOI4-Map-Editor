@@ -2484,6 +2484,53 @@ pub(crate) fn validate_output_paths(paths:&[String])->Result<(),String>{
  }
  Ok(())
 }
+// Validate changed content keys against the complete planned package, including
+// generated outputs from other authoring domains. Existing untouched vanilla
+// localisation duplicates are not interpreted as newly introduced conflicts.
+fn validate_content_package_conflicts(files:&[(String,Vec<u8>)],authored:&[(String,String,String)],sprites:&HashSet<String>)->Result<(),String>{
+ let mut keys:BTreeMap<(String,String),String>=BTreeMap::new();
+ for(lang,key,path)in authored{
+  if keys.insert((lang.clone(),key.clone()),path.clone()).is_some(){return Err(format!("Duplicate authored localisation key: {lang}/{key}"));}
+ }
+ let mut seen=HashSet::new();
+ let mut sprite_counts:BTreeMap<String,usize>=sprites.iter().map(|n|(n.to_ascii_lowercase(),0)).collect();
+ if sprite_counts.len()!=sprites.len(){return Err("Case-conflicting generated sprites".into());}
+ for(path,bytes)in files{
+  if let Some(rest)=path.strip_prefix("localisation/"){
+   if let Some((lang,_))=rest.split_once('/'){
+    if keys.keys().any(|(l,_)|l==lang)&&path.to_ascii_lowercase().ends_with(".yml"){
+     let raw=std::str::from_utf8(bytes).map_err(|_|format!("Invalid localisation UTF-8: {path}"))?;
+     for line in raw.lines(){
+      let line=line.trim_start_matches('\u{feff}').trim_start();
+      if line.starts_with('#'){continue;}
+      if let Some((key,_))=line.split_once(':'){
+       let key=key.trim_end().to_ascii_lowercase();let identity=(lang.to_owned(),key.clone());
+       if let Some(owner)=keys.get(&identity){
+        if path!=owner||!seen.insert(identity){return Err(format!("Content localisation collision: {lang}/{key} in {path} (expected {owner})"));}
+       }
+      }
+     }
+    }
+   }
+  }
+  if !sprite_counts.is_empty()&&path.starts_with("interface/")&&path.to_ascii_lowercase().ends_with(".gfx"){
+   let raw=std::str::from_utf8(bytes).map_err(|_|format!("Invalid GFX UTF-8: {path}"))?;
+   let folded=raw.to_ascii_lowercase();
+   if !sprite_counts.keys().any(|n|folded.contains(n)){continue;}
+   let spans=crate::province_create::spans(raw)?;
+   for row in spans.windows(3){
+    let tok=|i:usize|&raw[row[i].0..row[i].1];
+    if tok(0).eq_ignore_ascii_case("name")&&tok(1)=="="{
+     let name=tok(2).trim_matches('"').to_ascii_lowercase();
+     if let Some(count)=sprite_counts.get_mut(&name){*count+=1;if *count>1{return Err(format!("Generated sprite collision: {name} in {path}"));}}
+    }
+   }
+  }
+ }
+ if seen.len()!=keys.len(){return Err("Missing authored localisation in export plan".into());}
+ if let Some((name,_))=sprite_counts.iter().find(|(_,n)|**n!=1){return Err(format!("Missing generated sprite in export plan: {name}"));}
+ Ok(())
+}
 fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->Result<(),String>,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>)->Result<String,String>{
  if (content_edits.as_ref().map_or(true,|p|p.is_empty())&&gfx_edits.as_ref().map_or(true,|p|p.is_empty())&&changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&advisor_category.is_none()&&original_character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
@@ -2613,6 +2660,8 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
  if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
  if replace_regions{descriptor.push_str("replace_path=\"map/strategicregions\"\n");}
+ let authored_content_keys=crate::content_edit::authored_loc_keys(content_edits.as_deref().unwrap_or(&[]))?;
+ validate_content_package_conflicts(&files,&authored_content_keys,&generated_sprites)?;
  crate::export_package::validate_plan(&slug,&files)?;
  if validate_only{return Ok(String::new());}
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
@@ -3331,4 +3380,27 @@ mod multi_gfx_tests{use super::*;
 #[cfg(test)]
 mod malformed_generic_gfx_tests{use super::*;
  #[test]fn unrelated_malformed_gfx_does_not_prevent_exact_replacement(){let root=std::env::temp_dir().join(format!("hoi4-malformed-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("gfx/b.dds"),b"b").unwrap();let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={spriteType={name=GFX_A texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let malformed=root.join("interface/malformed.gfx");fs::write(&malformed,"spriteTypes={spriteType={name=GFX_other texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_ok());fs::write(&malformed,"spriteTypes={spriteType={name=GFX_A texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_err());fs::remove_dir_all(root).unwrap();}
+}
+
+#[cfg(test)]
+mod content_package_conflict_tests{
+ use super::*;
+ fn file(path:&str,raw:&str)->(String,Vec<u8>){(path.into(),raw.as_bytes().to_vec())}
+ #[test]fn content_package_conflicts_are_scoped_to_changed_keys_and_generated_sprites(){
+  let loc="localisation/english/test_focus_l_english.yml";
+  let other="localisation/english/replace/editor_l_english.yml";
+  let gfx="interface/editor.gfx";
+  let keys=vec![("english".into(),"new_focus".into(),loc.into())];
+  let sprites=HashSet::from(["GFX_new".into()]);
+  let files=vec![file(loc,"\u{feff}l_english:\n new_focus:0 \"New\"\n unrelated:0 \"Old\"\n"),file(other,"l_english:\n unrelated:0 \"Other\"\n"),file(gfx,"spriteTypes={spriteType={name=\"GFX_new\" texturefile=\"gfx/a.dds\"}}")];
+  assert!(validate_content_package_conflicts(&files,&keys,&sprites).is_ok());
+  let mut bad=files.clone();bad[1]=file(other,"l_english:\n NEW_FOCUS:0 \"Collision\"\n");
+  assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut bad=files.clone();bad.push(file("interface/other.gfx","spriteTypes={spriteType={name=\"gfx_NEW\" texturefile=\"gfx/b.dds\"}}"));
+  assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut bad=files.clone();bad.pop();assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut bad=files.clone();bad[0]=file(loc,"l_english:\n unrelated:0 \"Old\"\n");assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut other_language=files.clone();other_language.push(file("localisation/korean/test_l_korean.yml","l_korean:\n new_focus:0 \"새로운 중점\"\n"));
+  assert!(validate_content_package_conflicts(&other_language,&keys,&sprites).is_ok());
+ }
 }

@@ -550,6 +550,13 @@ fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),Str
 }
 #[cfg(test)]
 fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{prepare_with_gfx(source,drafts,&HashSet::new())}
+// Cross-domain export checks use only explicitly authored localisation keys,
+// not every untouched key copied from a vanilla source file.
+pub(crate) fn authored_loc_keys(drafts:&[ContentDraft])->Result<Vec<(String,String,String)>,String>{
+ let mut keys=Vec::new();
+ for d in drafts{for c in &d.changes{if is_loc(&c.field){keys.push((c.container.clone(),loc_key(c)?.to_ascii_lowercase(),d.path.clone()));}}}
+ Ok(keys)
+}
 pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&HashSet<String>)->Result<Vec<(String,Vec<u8>)>,String>{
  if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();let mut locales:BTreeMap<String,BTreeMap<String,String>>=BTreeMap::new();let mut loc_keys=HashSet::new();
  let mut new_focus_ids=HashSet::new();

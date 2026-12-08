@@ -964,3 +964,6 @@
 
 ## M1-21a ordered replay and mixed checkpoint regression coverage (2026-12-08)
 - Preserve existing journal operation and file order on updates, so structural parents replay before dependants. Add mixed content/GFX/localisation checkpoint round-trip tests and independent Rust preflight fixture for generated sprites, reordered changes, orphan localisation and cross-file collisions. Reject differing checkpoint field sets. Prior quick CI passed; new tests and full native/GUI/game validation pending.
+
+## M1-21b integrated package conflict preflight (2026-12-08)
+- Validate explicitly authored focus/idea localisation keys against the full planned output, including other domains' generated localisation files. Reject cross-domain duplicate/missing keys and duplicate/missing newly generated generic sprite definitions, without treating unrelated copied vanilla keys as new conflicts. Reuse the same export validation in checkpoint composite preflight; add synthetic Rust regression coverage. Previous quick CI passed; this commit's native/build/GUI acceptance pending.
