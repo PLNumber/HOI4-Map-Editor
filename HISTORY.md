@@ -934,3 +934,6 @@
 
 ## M1-16b structural insertion replay (2026-12-08)
 - Connect bounded focus create/duplicate to TypeScript draft replay and independent Rust source-span replay, catalog collision checks and sprite dependency validation. Permit ordered field edits on inserted focus IDs within the same file. Duplicate requires a literal icon; deletion remains preview-only. Added synthetic journal and native tests. Full build/native/GUI/engine acceptance deferred; no test result claimed for this commit.
+
+## M1-16c structural focus authoring UI (2026-12-08)
+- Connect create/duplicate controls to the existing native-preflight project journal, select newly inserted focus in graph, support staged sprites and refresh search/counts from staged files. Korean labels added. Existing structural deletion remains disabled pending external-reference validation. Full native/GUI/engine acceptance deferred.
