@@ -840,3 +840,11 @@
 ## Character portrait workspace matrix (2026-12-07)
 - Feature-first character browser: display the six exact civilian/army/navy large/small portrait slots together, distinguish missing and ambiguous references, retain other literal references, jump from a uniquely editable original slot to the existing validated portrait editor. Preserve the active country/role/search filters after original portrait apply/restore and queued apply. Existing native journal/export and validation gates unchanged.
 - Added synthetic slot model regression. Exact-head CI and GUI acceptance pending; no vanilla files or assets committed.
+
+## National focus visual layout (2026-12-07)
+- Read-only first slice: literal x/y and relative_position_id offsets, unique local prerequisite and mutual-exclusion links, bounded scrollable schematic, selection-linked raw focus, cost, conditions, rewards and existing icon preview. Dynamic icons/coordinates, ambiguous IDs, cycles, overlaps and external references remain explicit source evidence; no simulated availability or inferred coordinates. No focus mutations or export claimed.
+- Added synthetic graph model tests. Exact-head CI and Linux GUI acceptance pending. No game assets committed.
+
+## Character and focus Linux GUI verification (2026-12-07)
+- Character head a76aace and focus head 23cb2d2: frontend/native/Windows package/Linux AppImage checks passed. Both downloaded artifact and AppImage SHA-256 matched. Real 1280x720 Linux GUI with synthetic two-country source: six portrait slots, direct army-large editor navigation, PNG replacement, original/draft comparison, restore and preserved AAA filter verified. Focus four-node tree with relative coordinates, required/alternative/exclusive links, selected GFX icon and detail, BBB filter verified. No full vanilla or game-engine acceptance; character export and multi-portrait batch not retested. At 720p both detail/edit areas require vertical scroll.
+- Character PR #4 merged into develop at 0e8bcc0. Focus integration retains both histories and disjoint feature source changes. Integrated exact-head CI and GUI still pending; main unchanged.
