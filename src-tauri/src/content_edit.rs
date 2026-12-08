@@ -123,7 +123,7 @@ fn plain_loc(s:&str)->bool{!s.is_empty()&&s.trim()==s&&s.chars().count()<=1000&&
  if old==c.value{return Err("Unchanged content field".into());}
  let mut next=raw.to_owned();next.replace_range(offset+n.span.0..offset+n.span.1,&c.value);Ok(next)
 }
-fn folder(kind:&str)->Result<&'static str,String>{match kind{"focus"=>Ok("common/national_focus"),"idea"=>Ok("common/ideas"),_=>Err("Unsupported content domain".into())}}
+fn folder(kind:&str)->Result<&'static str,String>{match kind{"focus"=>Ok("common/national_focus"),"idea"=>Ok("common/ideas"),"country_trait"=>Ok("common/country_leader"),"unit_trait"=>Ok("common/unit_leader"),_=>Err("Unsupported content domain".into())}}
 fn filename<'a>(path:&'a str,kind:&str)->Result<&'a str,String>{
  let name=path.strip_prefix(folder(kind)?).and_then(|s|s.strip_prefix('/')).ok_or("Wrong content folder")?;
  if !name.ends_with(".txt")||!name.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'.'|b' '|b'-')){return Err("Invalid content filename".into());}Ok(name)
@@ -135,6 +135,7 @@ fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),Str
  for raw in files.values(){
   if kind=="focus"{for n in direct(raw)?{if n.key.eq_ignore_ascii_case("focus_tree"){if n.key!="focus_tree"{return Err("Unsupported focus tree root".into());}let(tree,_)=body(raw,n)?;add(&mut roots,id(tree)?);for f in matches(tree,"focus")?{if f.key!="focus"{return Err("Unsupported focus root".into());}add(&mut ids,id(body(tree,f)?.0)?);}}
    else if n.key.eq_ignore_ascii_case("shared_focus")||n.key.eq_ignore_ascii_case("joint_focus"){add(&mut ids,id(body(raw,n)?.0)?);}}}
+  else if trait_kind(kind){if matches(raw,"leader_traits")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"leader_traits")?)?;for n in direct(root)?{if !n.assigned||n.body.is_none()||!symbol(n.key){return Err("Unsupported trait definition".into());}add(&mut ids,n.key);}}
   else{if matches(raw,"ideas")?.is_empty(){continue;}let(root,_)=body(raw,unique(raw,"ideas")?)?;for g in direct(root)?{if !g.assigned||g.body.is_none(){continue;}let(group,_)=body(root,g)?;for n in direct(group)?{if n.assigned&&n.body.is_some()&&!metadata(n.key){add(&mut ids,n.key);}}}}
  }
  Ok((ids,roots))
@@ -174,6 +175,7 @@ mod tests{
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
+ #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
 }
@@ -224,7 +226,25 @@ fn verify_loc(files:&BTreeMap<String,String>,path:&str,c:&ContentChange)->Result
  Ok(())
 }
 
+fn trait_kind(kind:&str)->bool{matches!(kind,"country_trait"|"unit_trait")}
+fn trait_number(kind:&str,key:&str,v:&str)->bool{
+ let skill=key.strip_suffix("_factor").unwrap_or(key);
+ if kind=="country_trait"&&!matches!(key,"political_power_factor"|"political_power_gain"|"stability_factor"|"war_support_factor"|"research_speed_factor"|"consumer_goods_factor"|"conscription_factor"|"industrial_capacity_factory"|"production_speed_buildings_factor"|"political_advisor_cost_factor"|"drift_defence_factor"|"justify_war_goal_time"){return false;}
+ if kind=="unit_trait"&&!matches!(skill,"attack_skill"|"defense_skill"|"planning_skill"|"logistics_skill"|"maneuvering_skill"|"coordination_skill"){return false;}
+ if kind=="unit_trait"&&!key.ends_with("_factor"){let t=v.strip_prefix('-').unwrap_or(v);return !t.is_empty()&&t.len()<=3&&t.bytes().all(|b|b.is_ascii_digit())&&v.parse::<i32>().is_ok_and(|n|(-100..=100).contains(&n));}
+ let t=v.strip_prefix('-').unwrap_or(v);let (whole,fraction)=t.split_once('.').map_or((t,None),|(a,b)|(a,Some(b)));
+ whole.len()<=5&&whole.bytes().all(|b|b.is_ascii_digit())&&fraction.map_or(!whole.is_empty(),|f|!f.is_empty()&&f.len()<=6&&f.bytes().all(|b|b.is_ascii_digit()))&&v.parse::<f64>().is_ok_and(|n|n.is_finite()&&n.abs()<=10000.0)
+}
+fn patch_trait(raw:&str,c:&ContentChange)->Result<String,String>{
+ if c.container!="leader_traits"||!symbol(&c.id){return Err("Invalid trait identity".into());}
+ let(root,a)=body(raw,unique(raw,"leader_traits")?)?;let(tr,b)=body(root,unique(root,&c.id)?)?;
+ let n=unique(tr,&c.field)?;let old=scalar(tr,n)?;
+ if !trait_number(&c.kind,&c.field,old)||!trait_number(&c.kind,&c.field,&c.value)||old==c.value{return Err("Unsupported or unchanged trait value".into());}
+ let mut next=raw.to_owned();next.replace_range(a+b+n.span.0..a+b+n.span.1,&c.value);Ok(next)
+}
+
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if trait_kind(&c.kind){return patch_trait(raw,c);}
  if is_loc(&c.field){return patch_loc(raw,c);}
  if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
  if c.kind=="focus"&&c.field=="position"{return patch_position(raw,c); }

@@ -3,11 +3,13 @@ import {previewIdeaChange} from './idea-preview-edit.ts';
 import {focusLayout} from './focus-layout.ts';
 import {validateContentSpriteChange} from './content-icon.ts';
 import {isContentLoc,contentLocPath,contentLocKey,patchContentLoc} from './content-localisation.ts';
-export type ContentChange={kind:'focus'|'idea';container:string;id:string;field:string;value:string};
+import {patchOriginalTrait,type OriginalTraitKind} from './original-trait-edit.ts';
+export type ContentChange={kind:'focus'|'idea'|OriginalTraitKind;container:string;id:string;field:string;value:string};
 export type ContentDraft={path:string;original:string;modified:string;changes:ContentChange[]};
 const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
 const number=(s:string,positive:boolean)=>/^[+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)&&Number.isFinite(Number(s))&&Number(s)<=10000&&(!positive||Number(s)>0);
 export function contentPath(path:string,kind:ContentChange['kind'],field='',container=''){
+ if(kind==='country_trait'||kind==='unit_trait')return container==='leader_traits'&&(kind==='country_trait'?/^common\/country_leader\/[A-Za-z0-9_. -]+\.txt$/:/^common\/unit_leader\/[A-Za-z0-9_. -]+\.txt$/).test(path);
  if(isContentLoc(field))return contentLocPath(path,kind,container);
  return (kind==='focus'?/^common\/national_focus\/[A-Za-z0-9_. -]+\.txt$/:/^common\/ideas\/[A-Za-z0-9_. -]+\.txt$/).test(path)&&!path.split('/').some(p=>p==='.'||p==='..'||/[. ]$/.test(p));
 }
@@ -51,6 +53,7 @@ function patchFocusIcon(raw:string,tree:string,id:string,value:string){
  return raw.slice(0,icon.valueStart)+value+raw.slice(icon.valueEnd);
 }
 export function patchContent(raw:string,change:ContentChange){
+ if(change.kind==='country_trait'||change.kind==='unit_trait'){if(change.container!=='leader_traits')throw Error('Invalid trait root');return patchOriginalTrait(raw,change.kind,change.id,change.field,change.value);}
  if(isContentLoc(change.field))return patchContentLoc(raw,change.container,change.id,change.field,change.value);
  if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)?124:32))throw Error('Invalid content change');
  if(change.kind==='focus'&&change.field==='icon')return patchFocusIcon(raw,change.container,change.id,change.value);
@@ -66,7 +69,7 @@ export function validateContentDrafts(input:readonly ContentDraft[]):ContentDraf
   if(!d||typeof d.path!=='string'||typeof d.original!=='string'||typeof d.modified!=='string'||!Array.isArray(d.changes)||!d.changes.length||d.changes.length>128||paths.has(d.path.toLowerCase())||d.original===d.modified)throw Error('Invalid content draft');
   paths.add(d.path.toLowerCase());size+=new TextEncoder().encode(d.original).length+new TextEncoder().encode(d.modified).length;if(size>32*1024*1024)throw Error('Content draft size limit');
   let raw=d.original;const seen=new Set<string>();
-  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
+  for(const c of d.changes){if(!c||Object.keys(c).length!==5||!['focus','idea','country_trait','unit_trait'].includes(c.kind)||!contentPath(d.path,c.kind,c.field,c.container)||[c.container,c.id,c.field,c.value].some(s=>typeof s!=='string')||seen.has(identity(c)))throw Error('Invalid or duplicate content change');seen.add(identity(c));if(c.kind!==d.changes[0].kind)throw Error('Mixed content domain');if(isContentLoc(c.field)){const key=c.container+'\0'+contentLocKey(c.id,c.field).toLowerCase();if(locKeys.has(key))throw Error('Duplicate localisation key');locKeys.add(key);}const next=patchContent(raw,c);if(next===raw)throw Error('Unchanged content field');raw=next;}
   if(raw!==d.modified)throw Error('Content draft replay mismatch');
  }
  return [...input];
