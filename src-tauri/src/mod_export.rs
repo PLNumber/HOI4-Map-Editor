@@ -723,8 +723,8 @@ fn original_icon_slots(source:&Path)->Result<(BTreeMap<String,String>,BTreeMap<S
   if bad||balance!=0{diagnostics.push(format!("{path}: Unbalanced GFX script"));continue;}
   let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0usize;let mut root=false;let mut digest=None;
   for(i,&(a,b))in ts.iter().enumerate(){let value=&raw[a..b];
-   match value{"{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},"}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX script")?;if depth==0{root=false;}},
-    "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")&&tok(i+9)==Some("}")&&tok(i+4)==Some("=")&&tok(i+7)==Some("=")=>{
+   match value{"{"=>{if depth==0{root=i>=2&&tok(i-2).is_some_and(|t|t.eq_ignore_ascii_case("spriteTypes"))&&tok(i-1)==Some("=");}depth+=1;},"}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX script")?;if depth==0{root=false;}},
+    kind if kind.eq_ignore_ascii_case("spriteType")&&depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")&&tok(i+9)==Some("}")&&tok(i+4)==Some("=")&&tok(i+7)==Some("=")=>{
      let (name_index,texture_index)=match(tok(i+3),tok(i+6)){(Some("name"),Some(t)) if t.eq_ignore_ascii_case("texturefile")=>(i+5,i+8),(Some(t),Some("name")) if t.eq_ignore_ascii_case("texturefile")=>(i+8,i+5),_=>continue};
      let Some(name)=tok(name_index).and_then(|s|s.strip_prefix('"')).and_then(|s|s.strip_suffix('"'))else{continue};let key=name.to_ascii_lowercase();let Some((domain,id))=names.get(&key)else{continue};
      let expected=format!("GFX_ideology_{}{}",id,if domain=="ideology"{"_group"}else{""});if name!=expected{continue;}
@@ -830,9 +830,9 @@ fn generic_replacement_span(raw:&str,name:&str)->Result<Option<(usize,usize)>,St
  let mut depth=0usize;let mut root=false;let mut result=None;
  for(i,&(a,b))in ts.iter().enumerate(){
   match &raw[a..b]{
-   "{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},
+   "{"=>{if depth==0{root=i>=2&&tok(i-2).is_some_and(|t|t.eq_ignore_ascii_case("spriteTypes"))&&tok(i-1)==Some("=");}depth+=1;},
    "}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX source")?;if depth==0{root=false;}},
-   "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")=>{
+   kind if kind.eq_ignore_ascii_case("spriteType")&&depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")=>{
     let mut j=i+3;let mut fields=BTreeMap::new();let mut plain=true;
     while let Some(t)=tok(j){if t=="}"{break;}if !matches!(t,"name"|"texturefile"|"noOfFrames")||tok(j+1)!=Some("=")||matches!(tok(j+2),None|Some("{"|"}"|"=")){plain=false;break;}if fields.insert(t,j+2).is_some(){plain=false;break;}j+=3;}
     if !plain||tok(j)!=Some("}")||fields.get("noOfFrames").is_some_and(|k|tok(*k)!=Some("1")){continue;}
@@ -3386,6 +3386,18 @@ mod malformed_generic_gfx_tests{use super::*;
 mod content_package_conflict_tests{
  use super::*;
  fn file(path:&str,raw:&str)->(String,Vec<u8>){(path.into(),raw.as_bytes().to_vec())}
+
+ #[test]fn mixed_case_sprite_declarations_resolve_and_preserve_replacement_spans(){
+  let root=std::env::temp_dir().join(format!("hoi4-mixed-case-sprite-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();
+  let raw="SpriteTypes={ SpriteType={ name=\"GFX_focus_example\" texturefile=\"gfx/a.dds\" } }";
+  fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("interface/mixed.gfx"),raw).unwrap();
+  let root=fs::canonicalize(root).unwrap();
+  let (a,b)=generic_replacement_span(raw,"GFX_focus_example").unwrap().unwrap();assert_eq!(&raw[a..b],"\"gfx/a.dds\"");
+  let names=HashSet::from(["GFX_focus_example".to_owned()]);verify_content_sprites(&root,&names).unwrap();
+  fs::write(root.join("interface/duplicate.gfx"),"spriteTypes={spriteType={name=GFX_focus_example texturefile=\"gfx/a.dds\"}}").unwrap();
+  assert!(verify_content_sprites(&root,&names).is_err());fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn content_package_conflicts_are_scoped_to_changed_keys_and_generated_sprites(){
   let loc="localisation/english/test_focus_l_english.yml";
   let other="localisation/english/replace/editor_l_english.yml";

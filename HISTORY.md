@@ -999,3 +999,6 @@
 
 ## Verification scope policy (2026-12-08)
 - User requests change-scoped actual vanilla verification to reduce redundant context usage. Preserve baseline evidence, test changed areas and affected dependencies, extend for concrete defects/regression risk, retain quick CI and milestone acceptance. Document in AGENTS and existing verification guides. Documentation only; no app change or repeated package/GUI checks.
+
+## M1-23a vanilla GFX casing fix (2026-12-08)
+- Inspected actual attached vanilla archive's extracted source. goals.gfx contains 3,242 SpriteType blocks, _leader_portraits.gfx 78, ideas.gfx 94. Previous exact lowercase-initial matching excluded them from preview and native bounded sprite verification. AFG telegraph and ARG join-the-allies each have a single literal definition in goals.gfx and corresponding actual DDS. Case-fold only spriteTypes/spriteType structural keys across TS preview/replacement and Rust replacement/ideology slot lookup; preserve raw spellings, field limits, exact texture/name and collision safety. Add focused regression tests and native-only CI marker without packaging. Actual source lexical scan also confirmed unbalanced TSR focus and SOV/persia/switzerland ideas; no safety gate bypass or source repairs. Updated GUI not yet rebuilt or run; CI pending.
