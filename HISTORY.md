@@ -927,3 +927,7 @@
 
 ## M1-15b idea-specific image import (2026-12-08)
 - Add dedicated idea import namespace and distinct texture filename in the GFX workspace; short picture field binds to editor_import_<id> while native sprite identity remains GFX_idea_editor_import_<id>. Preserve existing explicit versus short naming convention. General imports remain backward compatible. No automatic resizing based on source dimensions; native/engine/GUI checks pending.
+
+
+## M1-16/17a focus structural preview foundation (2026-12-08)
+- Add isolated TypeScript previews for new direct focus, source-span duplication and conservative removal, with layout/relation validation, case-insensitive identity collision checks, and literal reference blocking. Synthetic model tests added. The preview is not exposed in the UI or accepted by native replay/export; complete external-reference inventory, native validation, journal integration and GUI checks remain pending. No native or engine verification performed.
