@@ -976,3 +976,6 @@
 
 ## M1-22b grouped visual acceptance (2026-12-08)
 - Linux AppImage CI #34 passed packaged startup and screenshot capture. Add opt-in [ui-check] batch on actual application frontend with synthetic source inventory, vector map, countries, ideology, character, focus, idea, image, checkpoint and export request checks. Capture each stage and failures in one artifact. Tauri IPC is mocked explicitly; no game files and no claim of actual native game load or export. Reuse previous successful native build; new batch results pending.
+
+## M1-22b runner compatibility (2026-12-08)
+- Batch #386 failed before UI execution: Playwright 1.58.2 does not support ubuntu26.04-x64. Quick CI passed. Pin only the screenshot batch to ubuntu-24.04; wait for select options to attach rather than be visually rendered and retain dialog screenshots before closure. Rerun whole batch; application code unchanged.
