@@ -973,3 +973,6 @@
 
 ## M1-22 Linux executable startup verification (2026-12-08)
 - Windows full CI #385: 565 TS tests, typecheck, frontend build/browser smoke, 162 Rust tests (1 ignored), Windows executable and NSIS package all passed. Downloaded Windows artifact and matched ZIP and both executable SHA-256 digests. Linux execution environment lacks Wine; Windows native GUI remains unverified. Add explicit Linux feature-branch build opt-in and Xvfb window/startup screenshot evidence without original game data. Linux results pending; no branch merge.
+
+## M1-22b grouped visual acceptance (2026-12-08)
+- Linux AppImage CI #34 passed packaged startup and screenshot capture. Add opt-in [ui-check] batch on actual application frontend with synthetic source inventory, vector map, countries, ideology, character, focus, idea, image, checkpoint and export request checks. Capture each stage and failures in one artifact. Tauri IPC is mocked explicitly; no game files and no claim of actual native game load or export. Reuse previous successful native build; new batch results pending.

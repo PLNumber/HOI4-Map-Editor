@@ -107,3 +107,26 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
+  studio-batch:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') && contains(github.event.head_commit.message, '[ui-check]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Integrated application fixture verification
+        run: node scripts/studio-batch-qa.mjs
+      - name: Upload all screenshots and acceptance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoi4-studio-batch-evidence
+          path: studio-batch-evidence/
+          if-no-files-found: warn
+          retention-days: 14
