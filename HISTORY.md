@@ -985,3 +985,6 @@
 
 ## M1-22b application entry and diagnostic repair (2026-12-08)
 - Batch #388 reached browser startup but timed out because Load vanilla is inside a closed File menu. Quick CI passed. Open the actual startup File menu, wait for source indexing, wait for authoring transactions to finish, and capture fatal DOM/error evidence and IPC calls even if setup fails. Re-run UI batch only; Windows and Linux application packages remain unchanged.
+
+## M1-22c actual vanilla acceptance boundary (2026-12-08)
+- UI batch #389 passed all 16 synthetic application scenarios; this is mock-IPC regression only. Private reference tree inspected at c9eb31688a9de5f74e3a581f79b57e3fe4f24741: 1,119 files, including 232 character, 4 country leader, 13 unit leader scripts and 162 interface GFX definitions; no map originals, focus/idea/history/ideology/localisation folders or DDS/TGA images. Actual JAP character source contains audited Okada identity and literal portrait references. Add explicit partial-reference parser mode and regression tests; installed-game gate unchanged. No game files copied, packages unchanged. New parser execution against full original installation not performed in hosted runner.
