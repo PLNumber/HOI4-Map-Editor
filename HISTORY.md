@@ -900,3 +900,6 @@
 
 ## M1-10b original trait numeric authoring foundation (2026-12-08)
 - Existing unique direct country trait modifier and unit skill/factor values may use the typed content draft and independent native full-file replay. Preserve all other source text and require exact baseline and catalog identity. Dynamic, duplicate, nested and missing fields excluded; unit skills integral and bounded. Model/native tests added. UI follows; native/GUI/export acceptance pending.
+
+## M1-10c original trait numeric editor UI (2026-12-08)
+- Separate bounded original-trait panel in both country and unit trait workspaces; lazy complete flat source load, unique identity, original/current numeric comparison, apply and per-field restore through existing content journal and native preflight. Existing draft creation forms unchanged. GUI/native/export acceptance pending; lightweight checks only.
