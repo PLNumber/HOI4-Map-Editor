@@ -295,3 +295,34 @@ button.v-primary:disabled{cursor:default}
 .focus-link-exclusive{stroke:#747b70;stroke-width:1.5}
 .focus-exclusive-fallback{fill:#e5b09a;font-size:20px;dominant-baseline:central;text-anchor:middle;paint-order:stroke;stroke:#211f1b;stroke-width:3px}
 .focus-graph{border-image-source:var(--focus-source-frame,none);border-image-slice:495; border-image-width:10px;border-image-repeat:stretch}
+
+/* Focus-only editor shell: graph and inspector are independent scroll regions.
+   Keep the catalog and inspector collapsible without recreating controls. */
+.focus-workspace-shell{container-type:inline-size;min-width:0}
+.focus-workspace-actions{display:flex;align-items:center;gap:8px;margin:0 0 5px}
+.focus-workspace-actions h3{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+.focus-panel-toggle{flex:none;min-width:34px;min-height:32px;padding:4px 8px}
+.focus-panel-toggle[data-active=true]{background:#3b4c59;border-color:#8397a5}
+.focus-editor-grid[data-catalog-hidden=true]{grid-template-columns:minmax(0,1fr)}
+.focus-editor-grid>.studio-editor-list[hidden],.focus-workspace>.focus-inspector[hidden]{display:none!important}
+.focus-workspace{grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}
+.focus-workspace[data-inspector-hidden=true]{grid-template-columns:minmax(0,1fr)}
+.focus-inspector{border:1px solid #45545e;border-radius:4px;padding:9px;background:#202d36;align-content:start;overflow-wrap:anywhere}
+.focus-selected-head{display:flex;align-items:center;gap:8px;min-width:0}
+.focus-selected-head h3{flex:1;min-width:0;margin:0;overflow-wrap:anywhere;font-size:14px}
+.focus-selected-head .entity-image-preview{margin:0;flex:none;max-width:96px}
+.focus-selected-head .entity-image-preview canvas{width:76px;height:76px;background:transparent}
+.focus-selected-head .entity-image-preview small,.focus-selected-head .entity-image-preview figcaption{font-size:10px}
+.focus-inspector .studio-searchable-select{min-width:0;width:100%}
+.focus-inspector .studio-searchable-select select{width:100%;height:96px}
+.focus-inspector details{min-width:0;margin:0;padding:7px;border:1px solid #435460;border-radius:3px}
+.focus-inspector details>summary{cursor:pointer;font-size:12px;font-weight:600}
+.focus-inspector details input,.focus-inspector details select{min-width:0;max-width:100%}
+.focus-inspector details label{display:block;margin:4px 0}
+.focus-inspector details pre{max-height:180px;overflow:auto}
+.focus-inspector dl{margin:5px 0;display:grid;gap:3px;font-size:12px}
+.focus-inspector dd{margin:0 0 5px;min-width:0}
+@container (min-width:740px){
+ .focus-workspace:not([data-inspector-hidden=true]){grid-template-columns:minmax(0,1fr) minmax(248px,300px)}
+ .focus-workspace:not([data-inspector-hidden=true]) .focus-inspector{max-height:calc(clamp(300px,58vh,650px) + 48px);overflow:auto;overscroll-behavior:contain}
+}
