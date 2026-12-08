@@ -912,3 +912,6 @@
 
 ## M1-11b typed focus relation application (2026-12-08)
 - Existing prerequisite/exclusion reference slots may be applied/restored via project journal, checkpoint and export typed replay. Independent native graph validation checks exact local target, group structure, cycles, direct contradiction and bounds; no creation/deletion or shared-tree authoring. UI retains temporary preview separately and asks before discarding it. Model/native tests added; native compile/GUI/export gate remains pending.
+
+## M1-12 original unit trait nested modifier editing (2026-12-08)
+- Existing unique literal properties in modifier, non_shared_modifier, field_marshal_modifier and corps_commander_modifier blocks are now exposed in the same original-trait editor. Reuse 40 known modifier fields, preserve existing trait scope and block membership; enforce integer-only fields and numeric bounds in both replay layers. No creation of missing modifiers or change of trait scope. Model/native tests added. Lightweight CI pending, native and GUI acceptance deferred.

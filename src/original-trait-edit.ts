@@ -2,6 +2,7 @@ import {parseScript,type ScriptNode} from './script-document.ts';
 import {COUNTRY_TRAIT_MODIFIERS} from './country-trait-create.ts';
 import {UNIT_TRAIT_SKILLS} from './unit-trait-create.ts';
 import {validModifierValue} from './ideology-modifiers.ts';
+import {UNIT_MODIFIER_FIELDS} from './unit-trait-modifiers.ts';
 export type OriginalTraitKind='country_trait'|'unit_trait';
 export function traitSourceFolder(kind:OriginalTraitKind){return kind==='country_trait'?'common/country_leader':'common/unit_leader';}
 function unique(nodes:readonly ScriptNode[],key:string){
@@ -18,10 +19,12 @@ export function originalTraitIds(raw:string):string[]{
  return children.map(n=>n.key!);
 }
 function keys(kind:OriginalTraitKind):readonly string[]{return kind==='country_trait'?COUNTRY_TRAIT_MODIFIERS:UNIT_TRAIT_SKILLS.flatMap(k=>[k,k+'_factor']);}
-function numeric(kind:OriginalTraitKind,key:string,value:string){return kind==='unit_trait'&&!key.endsWith('_factor')?/^-?\d{1,3}$/.test(value)&&Math.abs(Number(value))<=100:validModifierValue(value);}
+function numeric(kind:OriginalTraitKind,key:string,value:string){if(kind==='unit_trait'&&key.includes('.')){const spec=UNIT_MODIFIER_FIELDS.find(f=>f.block+'.'+f.key===key);return !!spec&&validModifierValue(value)&&(!spec.integer||/^-?\d+$/.test(value));}return kind==='unit_trait'&&!key.endsWith('_factor')?/^-?\d{1,3}$/.test(value)&&Math.abs(Number(value))<=100:validModifierValue(value);}
 function fields(raw:string,kind:OriginalTraitKind,id:string){
  const nodes=block(raw,unique(block(raw,unique(parseScript(raw),'leader_traits')),id));
- return keys(kind).flatMap(key=>{try{const n=unique(nodes,key);if(n.children)return [];const value=raw.slice(n.valueStart,n.valueEnd);return numeric(kind,key,value)?[{key,value,node:n}]:[];}catch{return [];}});
+ const direct=keys(kind).flatMap(key=>{try{const n=unique(nodes,key);if(n.children)return [];const value=raw.slice(n.valueStart,n.valueEnd);return numeric(kind,key,value)?[{key,value,node:n}]:[];}catch{return [];}});
+ if(kind==='country_trait')return direct;
+ const nested=UNIT_MODIFIER_FIELDS.flatMap(spec=>{try{const key=spec.block+'.'+spec.key,n=unique(block(raw,unique(nodes,spec.block)),spec.key);if(n.children)return [];const value=raw.slice(n.valueStart,n.valueEnd);return numeric(kind,key,value)?[{key,value,node:n}]:[];}catch{return [];}});return [...direct,...nested];
 }
 export function originalTraitFields(raw:string,kind:OriginalTraitKind,id:string){return fields(raw,kind,id).map(({key,value})=>({key,value}));}
 export function patchOriginalTrait(raw:string,kind:OriginalTraitKind,id:string,key:string,value:string){

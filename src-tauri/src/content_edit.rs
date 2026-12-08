@@ -154,20 +154,65 @@ fn verify_loc(files:&BTreeMap<String,String>,path:&str,c:&ContentChange)->Result
 }
 
 fn trait_kind(kind:&str)->bool{matches!(kind,"country_trait"|"unit_trait")}
+fn nested_trait_integer(key:&str)->Option<bool>{match key{
+  "modifier.planning_speed"=>Some(false),
+  "modifier.wounded_chance_factor"=>Some(false),
+  "modifier.out_of_supply_factor"=>Some(false),
+  "modifier.equipment_capture"=>Some(false),
+  "modifier.max_dig_in"=>Some(false),
+  "modifier.recon_factor"=>Some(false),
+  "modifier.army_morale_factor"=>Some(false),
+  "modifier.terrain_penalty_reduction"=>Some(false),
+  "modifier.winter_attrition_factor"=>Some(false),
+  "modifier.army_artillery_attack_factor"=>Some(false),
+  "modifier.army_armor_attack_factor"=>Some(false),
+  "modifier.army_armor_speed_factor"=>Some(false),
+  "modifier.army_infantry_defence_factor"=>Some(false),
+  "modifier.acclimatization_cold_climate_gain_factor"=>Some(false),
+  "modifier.acclimatization_hot_climate_gain_factor"=>Some(false),
+  "modifier.naval_retreat_chance"=>Some(false),
+  "modifier.naval_damage_factor"=>Some(false),
+  "modifier.navy_submarine_attack_factor"=>Some(false),
+  "modifier.spotting_chance"=>Some(false),
+  "modifier.sortie_efficiency"=>Some(false),
+  "modifier.navy_capital_ship_attack_factor"=>Some(false),
+  "modifier.critical_receive_chance"=>Some(false),
+  "modifier.navy_anti_air_attack_factor"=>Some(false),
+  "modifier.shore_bombardment_bonus"=>Some(false),
+  "modifier.experience_gain_factor"=>Some(false),
+  "non_shared_modifier.promote_cost_factor"=>Some(false),
+  "non_shared_modifier.reassignment_duration_factor"=>Some(false),
+  "non_shared_modifier.experience_gain_factor"=>Some(false),
+  "non_shared_modifier.army_morale_factor"=>Some(false),
+  "field_marshal_modifier.supply_consumption_factor"=>Some(false),
+  "field_marshal_modifier.org_loss_when_moving"=>Some(false),
+  "field_marshal_modifier.max_dig_in_factor"=>Some(false),
+  "field_marshal_modifier.planning_speed"=>Some(false),
+  "field_marshal_modifier.max_planning"=>Some(false),
+  "field_marshal_modifier.defence"=>Some(false),
+  "field_marshal_modifier.breakthrough_factor"=>Some(false),
+  "field_marshal_modifier.land_reinforce_rate"=>Some(false),
+  "field_marshal_modifier.army_morale_factor"=>Some(false),
+  "field_marshal_modifier.max_army_group_size"=>Some(true),
+  "corps_commander_modifier.max_commander_army_size"=>Some(true),
+  _=>None
+}}
 fn trait_number(kind:&str,key:&str,v:&str)->bool{
+ let nested=if kind=="unit_trait"&&key.contains('.') {let Some(integer)=nested_trait_integer(key)else{return false;};if integer{let digits=v.strip_prefix('-').unwrap_or(v);if digits.is_empty()||!digits.bytes().all(|b|b.is_ascii_digit()){return false;}}true}else{false};
  let skill=key.strip_suffix("_factor").unwrap_or(key);
  if kind=="country_trait"&&!matches!(key,"political_power_factor"|"political_power_gain"|"stability_factor"|"war_support_factor"|"research_speed_factor"|"consumer_goods_factor"|"conscription_factor"|"industrial_capacity_factory"|"production_speed_buildings_factor"|"political_advisor_cost_factor"|"drift_defence_factor"|"justify_war_goal_time"){return false;}
- if kind=="unit_trait"&&!matches!(skill,"attack_skill"|"defense_skill"|"planning_skill"|"logistics_skill"|"maneuvering_skill"|"coordination_skill"){return false;}
- if kind=="unit_trait"&&!key.ends_with("_factor"){let t=v.strip_prefix('-').unwrap_or(v);return !t.is_empty()&&t.len()<=3&&t.bytes().all(|b|b.is_ascii_digit())&&v.parse::<i32>().is_ok_and(|n|(-100..=100).contains(&n));}
+ if kind=="unit_trait"&&!nested&&!matches!(skill,"attack_skill"|"defense_skill"|"planning_skill"|"logistics_skill"|"maneuvering_skill"|"coordination_skill"){return false;}
+ if kind=="unit_trait"&&!nested&&!key.ends_with("_factor"){let t=v.strip_prefix('-').unwrap_or(v);return !t.is_empty()&&t.len()<=3&&t.bytes().all(|b|b.is_ascii_digit())&&v.parse::<i32>().is_ok_and(|n|(-100..=100).contains(&n));}
  let t=v.strip_prefix('-').unwrap_or(v);let (whole,fraction)=t.split_once('.').map_or((t,None),|(a,b)|(a,Some(b)));
  whole.len()<=5&&whole.bytes().all(|b|b.is_ascii_digit())&&fraction.map_or(!whole.is_empty(),|f|!f.is_empty()&&f.len()<=6&&f.bytes().all(|b|b.is_ascii_digit()))&&v.parse::<f64>().is_ok_and(|n|n.is_finite()&&n.abs()<=10000.0)
 }
 fn patch_trait(raw:&str,c:&ContentChange)->Result<String,String>{
  if c.container!="leader_traits"||!symbol(&c.id){return Err("Invalid trait identity".into());}
  let(root,a)=body(raw,unique(raw,"leader_traits")?)?;let(tr,b)=body(root,unique(root,&c.id)?)?;
- let n=unique(tr,&c.field)?;let old=scalar(tr,n)?;
+ let(inner,offset,key)=if c.kind=="unit_trait"&&c.field.contains('.') {if nested_trait_integer(&c.field).is_none(){return Err("Unsupported nested trait modifier".into());}let (block,key)=c.field.split_once('.').ok_or("Missing nested trait key")?;let(inner,d)=body(tr,unique(tr,block)?)?;(inner,a+b+d,key)}else{(tr,a+b,c.field.as_str())};
+ let n=unique(inner,key)?;let old=scalar(inner,n)?;
  if !trait_number(&c.kind,&c.field,old)||!trait_number(&c.kind,&c.field,&c.value)||old==c.value{return Err("Unsupported or unchanged trait value".into());}
- let mut next=raw.to_owned();next.replace_range(a+b+n.span.0..a+b+n.span.1,&c.value);Ok(next)
+ let mut next=raw.to_owned();next.replace_range(offset+n.span.0..offset+n.span.1,&c.value);Ok(next)
 }
 
 fn relation_groups<'a>(focus:&'a str,kind:&str)->Result<Vec<Vec<&'a str>>,String>{
@@ -288,6 +333,7 @@ mod tests{
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
+ #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
