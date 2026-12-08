@@ -257,6 +257,8 @@ const K:Record<string,string>={
  "Focus tree viewport":"중점 트리 보기",
  "Actual size":"원래 크기",
  "Locate selected focus":"선택 중점 위치 찾기",
+ "Move focus nodes":"중점 이동 모드",
+ "Focus position previewed":"중점 위치 미리보기 적용",
  "Show focus tree list":"중점트리 목록 보기",
  "Hide focus tree list":"중점트리 목록 숨기기",
  "Selected focus source":"선택 중점 원본",

@@ -326,3 +326,5 @@ button.v-primary:disabled{cursor:default}
  .focus-workspace:not([data-inspector-hidden=true]){grid-template-columns:minmax(0,1fr) minmax(248px,300px)}
  .focus-workspace:not([data-inspector-hidden=true]) .focus-inspector{max-height:calc(clamp(300px,58vh,650px) + 48px);overflow:auto;overscroll-behavior:contain}
 }
+
+.focus-graph[data-move-mode=true] .focus-graph-node{cursor:grab;touch-action:none}.focus-graph-node[data-dragging=true]{cursor:grabbing;z-index:5;opacity:.8}.focus-graph-toolbar button[aria-pressed=true]{border-color:#e1c586;background:#63563c;color:#fff1c7}
