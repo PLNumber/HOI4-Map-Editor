@@ -979,3 +979,6 @@
 
 ## M1-22b runner compatibility (2026-12-08)
 - Batch #386 failed before UI execution: Playwright 1.58.2 does not support ubuntu26.04-x64. Quick CI passed. Pin only the screenshot batch to ubuntu-24.04; wait for select options to attach rather than be visually rendered and retain dialog screenshots before closure. Rerun whole batch; application code unchanged.
+
+## M1-22b test runner repair (2026-12-08)
+- Batch #387 installed Chromium successfully on Ubuntu 24.04, but stopped at a malformed test helper from the previous textual replacement. Restore the original batch script and reapply limited locator/capture changes without replacement-string interpolation. Add explicit node --check before browser execution. Quick CI #387 passed; UI results pending. No application source changes.

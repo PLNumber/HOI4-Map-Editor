@@ -120,6 +120,8 @@ jobs:
       - run: npm ci
       - run: npm install --no-save --package-lock=false playwright@1.58.2
       - run: npm exec -- playwright install --with-deps chromium
+      - name: Verify batch script syntax
+        run: node --check scripts/studio-batch-qa.mjs
       - name: Integrated application fixture verification
         run: node scripts/studio-batch-qa.mjs
       - name: Upload all screenshots and acceptance results
