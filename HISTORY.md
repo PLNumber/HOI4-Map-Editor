@@ -967,3 +967,6 @@
 
 ## M1-21b integrated package conflict preflight (2026-12-08)
 - Validate explicitly authored focus/idea localisation keys against the full planned output, including other domains' generated localisation files. Reject cross-domain duplicate/missing keys and duplicate/missing newly generated generic sprite definitions, without treating unrelated copied vanilla keys as new conflicts. Reuse the same export validation in checkpoint composite preflight; add synthetic Rust regression coverage. Previous quick CI passed; this commit's native/build/GUI acceptance pending.
+
+## M1-22 integration verification gate (2026-12-08)
+- Quick CI #384 on 283ae13: all 565 model tests pass, TypeScript type check and npm lock check pass. The existing full frontend/browser, Rust and Windows package jobs were skipped by design on push. Add explicit [full-check] commit opt-in on feature branches only, preserving workflow_dispatch and ordinary quick-only pushes. Request one full run for accumulated M1 changes. Actual native/browser/package results and real Windows/HOI4 acceptance remain pending.

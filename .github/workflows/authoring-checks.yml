@@ -37,7 +37,7 @@ jobs:
       - name: Verify lock unchanged
         run: git diff --exit-code -- package-lock.json
   frontend:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') && contains(github.event.head_commit.message, '[full-check]'))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -61,7 +61,7 @@ jobs:
       - name: Verify lock unchanged
         run: git diff --exit-code -- package-lock.json
   native:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') && contains(github.event.head_commit.message, '[full-check]'))
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -76,7 +76,7 @@ jobs:
       - name: Native compile and tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
   windows-package:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') && contains(github.event.head_commit.message, '[full-check]'))
     needs: [quick, frontend, native]
     runs-on: windows-latest
     timeout-minutes: 45
