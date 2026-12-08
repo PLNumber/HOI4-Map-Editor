@@ -1017,3 +1017,6 @@
 
 ## M1-23f focus link obstacle avoidance (2026-12-08)
 - M1-23e quick CI 48025598786 passed. Inspect previous geometry: long inter-column links can cross wide intermediate captions; same-row exclusion can cross another icon. Retain clear original paths, otherwise try row-gap routes and shortest clear column corridors, including outer lanes. Test icon/caption obstacles separately, keep source positions and edge types unchanged; report unresolved routes in graph diagnostic tooltip rather than inventing positions. Added three focused synthetic model tests. Overlapping links and exact engine routing still not guaranteed; new actual vanilla GUI and quick CI pending. No rebuild or unrelated review.
+
+## M1-23g grouped focus visual package (2026-12-08)
+- M1-23f quick CI 48026330937 completed successfully, including the new focus-board obstacle tests and TypeScript. Request one Linux package of the accumulated M1-23e/f rendering changes. No Rust code changed since successful native checks in 48019726040, so skip repeating those targeted native tests on frontend-only [linux-check] pushes; retain them for manual workflow dispatch or explicit [native-check] marker. Tauri compilation, package checksum, and startup gate remain mandatory. Actual-source visual focus tree acceptance pending; no merge.
