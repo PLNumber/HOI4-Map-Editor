@@ -40,7 +40,7 @@ export function mountIdeaBrowser(anchor:HTMLElement,o:Options){
   for(const choice of stagedSpriteOptions(o.gfxDrafts(),'idea','GFX_'))authorSprites.append(new Option(choice.name,choice.value));
   authorSprites.hidden=authorSprites.options.length<=1;
  }
- function refreshRecords(){const effective=[...originals].map(([path,raw])=>({path,raw:draft(path)?.modified??raw}));const scan=scanIdeas(effective);if(!scan.complete)throw Error('Incomplete staged idea catalog');records=scan.value;}
+ function refreshRecords(){const base=[...originals].map(([path,raw])=>({path,raw}));const baseline=scanIdeas(base);const effective=base.map(({path,raw})=>({path,raw:draft(path)?.modified??raw}));const scan=scanIdeas(effective);if(scan.diagnostics.some(x=>!baseline.diagnostics.includes(x))||baseline.diagnostics.some(x=>effective.some(s=>x.startsWith(s.path+': ')&&s.raw!==originals.get(s.path))))throw Error('Incomplete staged idea catalog');records=scan.value;}
  async function saveInsertion(duplicate:boolean){
   const r=selectedRecord();if(!r||r.category!=='country'||!previewReady||!o.editable()||busy||r.issues.includes('Duplicate idea identity'))return;
   const base=originals.get(r.path);if(base===undefined)return;
@@ -99,7 +99,7 @@ export function mountIdeaBrowser(anchor:HTMLElement,o:Options){
  button.addEventListener('click',async()=>{dialog.show();const ticket=++generation;const active=()=>ticket===generation&&dialog.open;records=[];references.clear();previews.clear();originals.clear();previewReady=false;names=emptyEntityDisplayCatalog();search.value='';filters();render(true);status.textContent=o.label('Loading source catalog…');try{
   const paths=o.paths(),ideaPaths=paths.filter(p=>/^common\/ideas\/.+\.txt$/i.test(p)),historyPaths=paths.filter(p=>/^history\/countries\/.+\.txt$/i.test(p));if(!ideaPaths.length||ideaPaths.length>2000||historyPaths.length>4000)throw Error('Idea source inventory unavailable or exceeds limits');
   const read=await readCatalogSources(ideaPaths,o.read,160*1024*1024,active),scan=scanIdeas(read.value),history=await readCatalogSources(historyPaths,o.read,80*1024*1024,active),refs=scanCatalogRecords(history.value,directIdeaReferences);if(!active())return;
-  records=scan.value;loadPreviews(read.value);previewReady=read.complete&&scan.complete;if(previewReady)refreshRecords();for(const ref of refs.value){const list=references.get(ref.id)??[];list.push(ref);references.set(ref.id,list);}let nameDiagnostics:string[]=[];try{const found=await o.loadNames();if(!active())return;names=found.catalog;nameDiagnostics=found.diagnostics;}catch(e){nameDiagnostics=[String(e)];}if(!active())return;
+  records=scan.value;loadPreviews(read.value);previewReady=read.complete;if(previewReady)refreshRecords();for(const ref of refs.value){const list=references.get(ref.id)??[];list.push(ref);references.set(ref.id,list);}let nameDiagnostics:string[]=[];try{const found=await o.loadNames();if(!active())return;names=found.catalog;nameDiagnostics=found.diagnostics;}catch(e){nameDiagnostics=[String(e)];}if(!active())return;
   filters();render(true);const diagnostics=[...read.diagnostics,...scan.diagnostics,...history.diagnostics,...refs.diagnostics,...nameDiagnostics];status.textContent=records.length+' · '+o.label(previewReady&&o.editable()?'Bounded content editing':'Read only')+(!read.complete||!scan.complete||!history.complete||!refs.complete||diagnostics.length?' · '+o.label('Incomplete source inventory'):'');status.title=diagnostics.join('\n');
  }catch(e){if(active())status.textContent=String(e);}});
 }

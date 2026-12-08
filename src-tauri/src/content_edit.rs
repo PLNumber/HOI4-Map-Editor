@@ -548,6 +548,36 @@ fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),Str
  }
  Ok((ids,roots))
 }
+
+// Keep complete reads mandatory. A malformed unrelated file is not evidence of
+// an absent identity unless its entire original text lacks every requested ID.
+// Case-folded substring checks deliberately over-block comments/references.
+// Never skip the file that will be patched, or relax trait catalog validation.
+fn scoped_catalog(kind:&str,files:&BTreeMap<String,String>,drafts:&[ContentDraft])->Result<(Counts,Counts),String>{
+ if !matches!(kind,"focus"|"idea"){return catalog(kind,files);}
+ let mut requested=HashSet::new();let mut edited=HashSet::new();
+ for d in drafts{for c in d.changes.iter().filter(|c|c.kind==kind){
+  if !symbol(&c.id){return Err("Invalid requested content identity".into());}
+  requested.insert(c.id.to_lowercase());
+  if !is_loc(&c.field){
+   edited.insert(filename(&d.path,kind)?.to_ascii_lowercase());
+   if kind=="focus"{if !symbol(&c.container){return Err("Invalid requested focus tree identity".into());}requested.insert(c.container.to_lowercase());}
+   if c.field=="focus_duplicate"{let id=c.value.split(',').next().ok_or("Missing clone source")?;if !symbol(id){return Err("Invalid clone source".into());}requested.insert(id.to_lowercase());}
+   if c.field=="idea_duplicate"{if !symbol(&c.value){return Err("Invalid clone source".into());}requested.insert(c.value.to_lowercase());}
+   if c.field.starts_with("relation."){if !symbol(&c.value){return Err("Invalid relation target".into());}requested.insert(c.value.to_lowercase());}
+   if let Some(target)=c.field.strip_prefix("relation_structure.").and_then(|s|s.split_once('.').map(|(_,t)|t)){if !symbol(target){return Err("Invalid relation target".into());}requested.insert(target.to_lowercase());}
+  }
+ }}
+ let(mut ids,mut roots)=(Counts::new(),Counts::new());
+ for(path,raw)in files{
+  match catalog(kind,&BTreeMap::from([(path.clone(),raw.clone())])){
+   Ok((local_ids,local_roots))=>{for(k,n)in local_ids{*ids.entry(k).or_default()+=n;}for(k,n)in local_roots{*roots.entry(k).or_default()+=n;}},
+   Err(e)=>{let folded=raw.to_lowercase();if edited.contains(&path.to_ascii_lowercase())||requested.iter().any(|key|folded.contains(key)){return Err(format!("Unresolved content identity in {path}: {e}"));}}
+  }
+ }
+ Ok((ids,roots))
+}
+
 #[cfg(test)]
 fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{prepare_with_gfx(source,drafts,&HashSet::new())}
 // Cross-domain export checks use only explicitly authored localisation keys,
@@ -565,7 +595,7 @@ pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&Ha
   if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());if total>32*1024*1024{return Err("Content draft size limit".into());}
   let kind=d.changes[0].kind.as_str();let loc=is_loc(&d.changes[0].field);let lang=d.changes[0].container.as_str();
-  if !domains.contains_key(kind){let dir=source.join(folder(kind)?);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected content source".into());}let files=crate::mod_export::flat_country_texts(source,folder(kind)?)?;if files.is_empty()||files.len()>2000||files.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Invalid content catalog size".into());}let counts=catalog(kind,&files)?;domains.insert(kind.to_owned(),(files,counts));}
+  if !domains.contains_key(kind){let dir=source.join(folder(kind)?);if fs::canonicalize(&dir).map_err(err)?!=dir{return Err("Redirected content source".into());}let files=crate::mod_export::flat_country_texts(source,folder(kind)?)?;if files.is_empty()||files.len()>2000||files.values().map(String::len).sum::<usize>()>160*1024*1024{return Err("Invalid content catalog size".into());}let counts=scoped_catalog(kind,&files,drafts)?;domains.insert(kind.to_owned(),(files,counts));}
   let(files,(ids,roots))=domains.get(kind).ok_or("Content catalog unavailable")?;
   if loc{
    if !loc_path(&d.path,kind,lang){return Err("Invalid localisation path".into());}
@@ -598,6 +628,25 @@ mod tests{
  use super::*;
  fn change(kind:&str,container:&str,id:&str,field:&str,value:&str)->ContentChange{ContentChange{kind:kind.into(),container:container.into(),id:id.into(),field:field.into(),value:value.into()}}
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
+
+ #[test]fn scoped_catalog_requires_complete_requested_identity_evidence(){
+  let good="focus_tree={id=tree_good focus={id=GOOD_focus cost=5}}";
+  let edit=change("focus","tree_good","GOOD_focus","cost","7");
+  let d=ContentDraft{path:"common/national_focus/good.txt".into(),original:good.into(),modified:patch(good,&edit).unwrap(),changes:vec![edit]};
+  let mut files=BTreeMap::from([("good.txt".into(),good.into()),("broken.txt".into(),"focus_tree={id=other_tree focus={id=OTHER_focus}".into())]);
+  let (ids,roots)=scoped_catalog("focus",&files,std::slice::from_ref(&d)).unwrap();assert_eq!(ids["good_focus"],1);assert_eq!(roots["tree_good"],1);
+  files.insert("broken.txt".into(),"focus_tree={id=other_tree focus={id=good_FOCUS}".into());assert!(scoped_catalog("focus",&files,std::slice::from_ref(&d)).is_err());
+  files.insert("broken.txt".into(),"focus_tree={id=TREE_GOOD".into());assert!(scoped_catalog("focus",&files,std::slice::from_ref(&d)).is_err());
+  files.insert("broken.txt".into(),"focus_tree={id=other".into());files.insert("good.txt".into(),"focus_tree={id=unrelated".into());assert!(scoped_catalog("focus",&files,std::slice::from_ref(&d)).is_err());
+ }
+ #[test]fn scoped_idea_catalog_blocks_hidden_new_identity_and_preserves_other_counts(){
+  let good="ideas={country={GOOD_spirit={picture=example}}}";
+  let c=change("idea","country","NEW_spirit","idea_create","example");
+  let d=ContentDraft{path:"common/ideas/good.txt".into(),original:good.into(),modified:patch(good,&c).unwrap(),changes:vec![c]};
+  let mut files=BTreeMap::from([("good.txt".into(),good.into()),("broken.txt".into(),"ideas={country={OTHER_spirit={}".into())]);
+  assert_eq!(scoped_catalog("idea",&files,std::slice::from_ref(&d)).unwrap().0["good_spirit"],1);
+  files.insert("broken.txt".into(),"ideas={country={new_SPIRIT={}".into());assert!(scoped_catalog("idea",&files,std::slice::from_ref(&d)).is_err());
+ }
  #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn localisation_preserves_bom_comments_and_other_lines(){let raw="\u{feff}l_english:\r\n a:0 \"Old\" # keep\r\n a_desc:0 \"Description\"\r\n";let c=change("focus","english","a","name","New");assert_eq!(patch(raw,&c).unwrap(),raw.replace("\"Old\"","\"New\""));assert!(patch(&format!("{raw} A:0 \"Duplicate\"\n"),&c).is_err());assert!(patch(raw,&change("focus","english","a","name","$OTHER$")).is_err());}
  #[test]fn inserts_missing_localisation_and_checks_global_conflicts(){
