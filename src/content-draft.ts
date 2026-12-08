@@ -1,6 +1,7 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
 import {focusLayout} from './focus-layout.ts';
+import {validateContentSpriteChange} from './content-icon.ts';
 export type ContentChange={kind:'focus'|'idea';container:string;id:string;field:string;value:string};
 export type ContentDraft={path:string;original:string;modified:string;changes:ContentChange[]};
 const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
@@ -41,11 +42,18 @@ export function patchFocusPosition(raw:string,tree:string,id:string,value:string
  for(const [n,v] of ([[xs,x],[ys,y]] as [ScriptNode,string][]).sort((a,b)=>b[0].valueStart-a[0].valueStart))next=next.slice(0,n.valueStart)+v+next.slice(n.valueEnd);
  const nextRoot=unique(next,parseScript(next),'focus_tree',tree);check(next.slice(nextRoot.start,nextRoot.end));return next;
 }
+function patchFocusIcon(raw:string,tree:string,id:string,value:string){
+ const root=unique(raw,parseScript(raw),'focus_tree',tree),focus=unique(raw,plain(raw,root),'focus',id),icon=unique(raw,plain(raw,focus),'icon');
+ if(icon.children)throw Error('Existing literal focus icon required');
+ validateContentSpriteChange('focus',raw.slice(icon.valueStart,icon.valueEnd),value);
+ return raw.slice(0,icon.valueStart)+value+raw.slice(icon.valueEnd);
+}
 export function patchContent(raw:string,change:ContentChange){
- if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>32)throw Error('Invalid content change');
+ if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)?124:32))throw Error('Invalid content change');
+ if(change.kind==='focus'&&change.field==='icon')return patchFocusIcon(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='position')return patchFocusPosition(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='cost')return patchFocusCost(raw,change.container,change.id,change.value);
- if(change.kind==='idea'&&/^(?:cost|removal_cost|modifier\.[A-Za-z0-9_]+)$/.test(change.field))return previewIdeaChange(raw,change.container,change.id,change.field,change.value);
+ if(change.kind==='idea'&&/^(?:cost|removal_cost|picture|modifier\.[A-Za-z0-9_]+)$/.test(change.field))return previewIdeaChange(raw,change.container,change.id,change.field,change.value);
  throw Error('Unsupported content change');
 }
 const identity=(c:ContentChange)=>[c.kind,c.container,c.id,c.field].map(s=>s.toLowerCase()).join('\0');

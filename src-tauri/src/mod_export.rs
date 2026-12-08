@@ -844,6 +844,25 @@ fn generic_replacement_span(raw:&str,name:&str)->Result<Option<(usize,usize)>,St
  }
  if depth!=0{return Err("Unbalanced GFX source".into());}Ok(result)
 }
+// Content edits may reference only an existing exact, unique, simple single-frame sprite.
+pub(crate) fn verify_content_sprites(source:&Path,names:&HashSet<String>)->Result<(),String>{
+ if names.is_empty(){return Ok(());}if names.len()>32{return Err("Too many content sprite references".into());}
+ let dir=source.join("interface");let canonical=fs::canonicalize(&dir).map_err(|e|e.to_string())?;if canonical!=dir{return Err("Redirected interface source".into());}
+ let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
+ let mut paths=HashSet::new();for path in raws.keys(){if !paths.insert(path.to_ascii_lowercase()){return Err("Ambiguous GFX path".into());}}
+ for name in names{
+  let folded=name.to_ascii_lowercase();let mut count=0usize;let mut texture=None;
+  for raw in raws.values(){
+   if !raw.to_ascii_lowercase().contains(&folded){continue;}
+   for(a,b)in crate::province_create::spans(raw)?{if raw[a..b].trim_matches('"').eq_ignore_ascii_case(name){count+=1;}}
+   if let Some((a,b))=generic_replacement_span(raw,name)?{if texture.is_some(){return Err("Ambiguous content sprite".into());}texture=Some(raw[a..b].trim_matches('"').to_owned());}
+  }
+  if count!=1{return Err(format!("Missing or ambiguous content sprite: {name}"));}
+  let path=texture.ok_or("Unsupported content sprite definition")?;if !safe_original_icon_texture(source,&path){return Err("Invalid content sprite texture".into());}
+  crate::asset_sources::exact_gfx_texture(source,&path)?;
+ }
+ Ok(())
+}
 fn prepare_generic_replacement(source:&Path,name:&str,texture:&str,path:&str,original:&str)->Result<(String,String),String>{
  let suffix=name.strip_prefix("GFX_").ok_or("Invalid GFX name")?;
  if suffix.is_empty()||suffix.len()>120||!suffix.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Invalid GFX name".into());}

@@ -80,9 +80,24 @@ fn patch_position(raw:&str,c:&ContentChange)->Result<String,String>{
  if next==raw{return Err("Unchanged content field".into());}
  layout(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
 }
+fn sprite(kind:&str,v:&str)->Result<String,String>{
+ if v.is_empty()||v.len()>124||!v.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return Err("Unsupported literal sprite reference".into());}
+ if let Some(suffix)=v.strip_prefix("GFX_"){if suffix.is_empty(){return Err("Invalid sprite name".into());}return Ok(v.into());}
+ if kind=="idea"&&v.len()<=115{return Ok(format!("GFX_idea_{v}"));}
+ Err("Focus icon requires GFX reference".into())
+}
+fn patch_icon(raw:&str,c:&ContentChange)->Result<String,String>{
+ let(inner,offset,key)=if c.kind=="focus"{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;(f,a+b,"icon")}
+ else{if metadata(&c.id){return Err("Unsupported idea identity".into());}let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,&c.container)?)?;let(idea,d)=body(group,unique(group,&c.id)?)?;(idea,a+b+d,"picture")};
+ let n=unique(inner,key)?;let old=scalar(inner,n)?;sprite(&c.kind,old)?;sprite(&c.kind,&c.value)?;
+ if c.kind=="idea"&&old.starts_with("GFX_")!=c.value.starts_with("GFX_"){return Err("Preserve idea picture convention".into());}
+ if old==c.value{return Err("Unchanged content field".into());}
+ let mut next=raw.to_owned();next.replace_range(offset+n.span.0..offset+n.span.1,&c.value);Ok(next)
+}
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
  if !symbol(&c.container)||!symbol(&c.id){return Err("Invalid content identity".into());}
  if c.kind=="focus"&&c.field=="position"{return patch_position(raw,c); }
+ if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){return patch_icon(raw,c);}
  let (inner,offset,key,limit,minus,positive)=match c.kind.as_str(){
  "focus" if c.field=="cost"=>{let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;let(focus,b)=body(tree,identified(tree,"focus",&c.id)?)?;(focus,a+b,"cost",10000.0,false,true)},
  "idea" if !metadata(&c.id)=>{let(root,a)=body(raw,unique(raw,"ideas")?)?;let(group,b)=body(root,unique(root,&c.container)?)?;let(idea,d)=body(group,unique(group,&c.id)?)?;
@@ -113,7 +128,7 @@ fn catalog(kind:&str,files:&BTreeMap<String,String>)->Result<(Counts,Counts),Str
  Ok((ids,roots))
 }
 pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,Vec<u8>)>,String>{
- if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();
+ if drafts.len()>32{return Err("Too many content files".into());}let mut seen=HashSet::new();let mut total=0usize;let mut domains=BTreeMap::new();let mut out=Vec::new();let mut sprites=HashSet::new();
  for d in drafts{
   if d.changes.is_empty()||d.changes.len()>128||d.original==d.modified||!seen.insert(d.path.to_ascii_lowercase()){return Err("Invalid content draft".into());}
   total=total.saturating_add(d.original.len()).saturating_add(d.modified.len());if total>32*1024*1024{return Err("Content draft size limit".into());}
@@ -124,11 +139,12 @@ pub(crate) fn prepare(source:&Path,drafts:&[ContentDraft])->Result<Vec<(String,V
   let mut raw=d.original.clone();let mut fields=HashSet::new();
   for c in &d.changes{
    if c.kind!=kind||ids.get(&c.id.to_lowercase())!=Some(&1)||kind=="focus"&&roots.get(&c.container.to_lowercase())!=Some(&1)||!fields.insert((c.container.to_lowercase(),c.id.to_lowercase(),c.field.to_lowercase())){return Err("Ambiguous or duplicate content identity".into());}
+   if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
    raw=patch(&raw,c)?;
   }
   if raw!=d.modified{return Err("Content replay mismatch".into());}out.push((d.path.clone(),raw.into_bytes()));
  }
- Ok(out)
+ crate::mod_export::verify_content_sprites(source,&sprites)?;Ok(out)
 }
 #[tauri::command]
 pub async fn preflight_content_edits(drafts:Vec<ContentDraft>)->Result<(),String>{
@@ -139,6 +155,7 @@ mod tests{
  use super::*;
  fn change(kind:&str,container:&str,id:&str,field:&str,value:&str)->ContentChange{ContentChange{kind:kind.into(),container:container.into(),id:id.into(),field:field.into(),value:value.into()}}
  #[test]fn preserves_bytes_and_rejects_ambiguous_or_dynamic(){let raw="\u{feff}# header\r\nfocus_tree={id=t focus={id=a cost=5 x=@x completion_reward={foo=1}}}";let c=change("focus","t","a","cost","7.5");assert_eq!(patch(raw,&c).unwrap(),raw.replace("cost=5","cost=7.5"));assert!(patch(&raw.replace("cost=5","cost=@x"),&c).is_err());assert!(patch(&raw.replace("cost=5","cost=5 COST=6"),&c).is_err());let idea="ideas={country={s={cost=10 modifier={a=-0.1 b=2 b=3}} other={cost=5}}}";assert_eq!(patch(idea,&change("idea","country","s","modifier.a","0.2")).unwrap(),idea.replace("-0.1","0.2"));assert!(patch(idea,&change("idea","country","s","modifier.b","2")).is_err());assert!(patch(idea,&change("idea","country","s","cost","-1")).is_err());}
+ #[test]fn literal_icon_references_preserve_convention(){let f="focus_tree={id=t focus={id=a icon=GFX_old}}";assert_eq!(patch(f,&change("focus","t","a","icon","GFX_new")).unwrap(),f.replace("GFX_old","GFX_new"));assert!(patch(f,&change("focus","t","a","icon","bad")).is_err());let i="ideas={country={s={picture=old}}}";assert_eq!(patch(i,&change("idea","country","s","picture","new")).unwrap(),i.replace("old","new"));assert!(patch(i,&change("idea","country","s","picture","GFX_new")).is_err());assert_eq!(sprite("idea","new").unwrap(),"GFX_idea_new");}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
  #[test]fn validates_catalog_baseline_and_replay(){let root=std::env::temp_dir().join(format!("hoi4-content-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let dir=root.join("common/national_focus");fs::create_dir_all(&dir).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");let raw="focus_tree={id=t focus={id=a cost=5}}";fs::write(dir.join("a.txt"),raw).unwrap();let mut d=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:raw.replace("cost=5","cost=6"),changes:vec![change("focus","t","a","cost","6")]};assert_eq!(prepare(&root,&[d.clone()]).unwrap()[0].1,d.modified.as_bytes());d.modified.push_str(" injected=yes");assert!(prepare(&root,&[d.clone()]).is_err());d.modified=raw.replace("cost=5","cost=6");fs::write(dir.join("b.txt"),"shared_focus={id=A cost=3}").unwrap();assert!(prepare(&root,&[d.clone()]).is_err());fs::remove_file(dir.join("b.txt")).unwrap();fs::write(dir.join("a.txt"),format!("{raw} # changed")).unwrap();assert!(prepare(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
 }

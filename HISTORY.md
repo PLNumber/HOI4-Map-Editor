@@ -882,3 +882,6 @@
 
 ## M1-07 focus coordinate authoring (2026-12-08)
 - Added atomic x/y pair as a typed content change, strict fully resolved direct local tree, bounded coordinates and relative chains, reject overlap/cycles/external placement; frontend and independent native replay, project apply/restore controls and synthetic regressions. Cost stays independent. Existing partially unresolved or shared layouts remain preview-only. Lightweight CI pending; native build and GUI/export acceptance deferred.
+
+## M1-08 literal focus and idea sprite reference authoring (2026-12-08)
+- Existing unquoted literal focus icon and idea picture fields can be changed/restored through the project journal; preserve explicit GFX versus idea naming convention. Native preflight resolves exact unique existing simple single-frame sprites and texture paths, rejects ambiguity/missing assets, rechecks during export. No image import, sprite creation, complex icon variants or new picture fields yet. Model/native tests added; lightweight CI pending, native and GUI gate deferred.
