@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {patchContentLoc,findContentLocSlot,contentLocPath} from '../src/content-localisation.ts';
+const raw='\uFEFFl_english:\r\n a:0 "Old" # keep\r\n a_desc:0 "Description"\r\n other:0 "$DYNAMIC$"\r\n',path='localisation/english/test_focus_l_english.yml';
+test('localisation edits preserve exact BOM, comments, other keys and CRLF',()=>{const next=patchContentLoc(raw,'english','a','name','New');assert.equal(next,raw.replace('"Old"','"New"'));assert.equal(patchContentLoc(next,'english','a','description','New description'),next.replace('"Description"','"New description"'));});
+test('localisation rejects dynamic text, duplicate keys and wrong paths',()=>{assert.throws(()=>patchContentLoc(raw,'english','a','name','$OTHER$'));assert.throws(()=>patchContentLoc(raw,'english','other','name','New'));assert.throws(()=>patchContentLoc(raw+' A:0 "Duplicate"\n','english','a','name','New'));assert.throws(()=>findContentLocSlot([{path,raw},{path:'b',raw}],'english','a','name'));assert.equal(contentLocPath(path,'idea','english'),false);assert.equal(contentLocPath(path,'focus','english'),true);assert.equal(contentLocPath('localisation/english/../test_focus_l_english.yml','focus','english'),false);});

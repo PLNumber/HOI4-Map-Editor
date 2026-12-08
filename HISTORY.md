@@ -885,3 +885,6 @@
 
 ## M1-08 literal focus and idea sprite reference authoring (2026-12-08)
 - Existing unquoted literal focus icon and idea picture fields can be changed/restored through the project journal; preserve explicit GFX versus idea naming convention. Native preflight resolves exact unique existing simple single-frame sprites and texture paths, rejects ambiguity/missing assets, rechecks during export. No image import, sprite creation, complex icon variants or new picture fields yet. Model/native tests added; lightweight CI pending, native and GUI gate deferred.
+
+## M1-09 localisation edit model (2026-12-08)
+- Existing plain English/Korean name/description span edits, preserving exact source BOM/comments/line endings/other keys; reject duplicate or scripted keys and unsupported paths. Synthetic tests. This commit is model-only; no project staging or native export until independent validation is connected.
