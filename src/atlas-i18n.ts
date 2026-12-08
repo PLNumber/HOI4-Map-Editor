@@ -259,7 +259,6 @@ const K:Record<string,string>={
  "Locate selected focus":"선택 중점 위치 찾기",
  "Move focus nodes":"중점 이동 모드",
  "Focus position previewed":"중점 위치 미리보기 적용",
- "Add OR alternative":"OR 대안 추가",
  "Existing prerequisite group":"기존 선행조건 그룹",
  "Show focus tree list":"중점트리 목록 보기",
  "Hide focus tree list":"중점트리 목록 숨기기",

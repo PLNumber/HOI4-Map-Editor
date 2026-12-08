@@ -1,0 +1,18 @@
+# Dynamic focus authoring research
+Date: 2026-12-08. Source: private PLNumber/HOI4-Mod-References, selected files read at HEAD. Counts are scoped to inspected text, not complete mod coverage. No game runtime executed.
+
+## Observed patterns
+- TNO (2438003901), common/national_focus/TNO_USA.txt: 31 tree roots and 105 shared_focus assignments in the inspected file. Initial USA tree and candidate trees such as USA_LBJ_64. Definitions and selection weights are separate from evidence of actual runtime transitions.
+- TNO, events/TNO_Germany_Base.txt: around lines 519,535,551,567, flag-guarded choices load GER_bormann_successor, GER_goring_successor, GER_speer_successor and GER_heydrich_successor. common/scripted_effects/TNO_GER_Germany_GCW_scripted_effects.txt: around 579,590,601 country-scoped civil-war tree loading; around 1267,1602 block-form loading of postwar trees with keep_completed=no.
+- TFR (3350890356), common/national_focus/TFR_national_focus_USA.txt: seven allow_branch and two offset assignments; Trump/resistance and inauguration conditions. TFR_national_focus_USA_post_civil_war.txt: 15 shared-focus definitions; USA_back_in_business includes country-dependent icon alternatives, four tag-dependent offsets, and allow_branch with USA_american_civil_war_over_global and further exclusions. No claim that the inspected USA event file directly calls load_focus_tree.
+- Red Flood (2815832636), events/RF_Russia.txt: seven layout-dirty assignments and one load_focus_tree assignment; around 1133 load RF_Russia, mark layout dirty and set a flag. common/national_focus/RF_Russia.txt includes eleven allow_branch assignments, five layout-dirty effects and one offset. RF_USA_COX.txt imports five shared roots into USA_Cox_path.
+- Kaiserreich (2076426030), common/scripted_effects/American_Civil_War_scripted_effects.txt: five load_focus_tree assignments (generic_focus) in inspected file.
+- TWR (2204739234), events/TWR_Germany.txt: 15 complete_national_focus assignments. TGWR (3365515312), events/WW1_Germany.txt: six complete_national_focus assignments. These indicate forced completion, not proof of a full tree replacement.
+- Pax Britannica: inspected events/PB_Imperial_Civil_War.txt, but no direct load_focus_tree or layout-dirty assignment matched in that file. Other files/mods require further sampling.
+
+## Required editor architecture
+1. Global source-aware tree/shared/joint definition index with duplicate/missing diagnostics, import closure, provenance and reference-only records. Keep one-to-many country associations; distinguish static country selection evidence from actual assignment.
+2. Separate scenario/transition graph: source tree, destination tree, triggering focus/event/decision/scripted effect/on_action, scope, conditions, completion retention, literal vs dynamic references. Record unknown scope, don't infer runtime execution.
+3. Conditional branch visibility and offset preview with explicit scenario assumptions; preserve all variants and raw conditional icons. Never hide source content by default.
+4. Author new tree and shared roots/files, validated imports, cross-file references, load_focus_tree scalar/block, mark_focus_tree_layout_dirty, complete_national_focus, flag/trigger and scripted-effect editing. Independent native replay, reference integrity, source preservation and undo/export. Do not claim full engine parity.
+5. Actual original-data checks with a TNO multi-tree source, TFR conditional postwar shared branch, Red Flood refresh sequence, then separate engine acceptance. Private source files remain out of editor Git.
