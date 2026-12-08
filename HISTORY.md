@@ -863,3 +863,7 @@
 
 ## Milestone-based development and CI (2026-12-08)
 - User requested larger related development batches instead of repeated per-feature packaging. Push workflow runs Linux Node model tests and TS type checks; full authoring and Linux packaging are workflow_dispatch only. Windows package depends on quick/frontend/native. Existing merge/GUI/source safety gates remain. M1 branch depends on exact pending PR #7 head 42d0c1b; do not merge ahead of that PR. New CI policy is staged on this branch, not yet merged to develop.
+
+## M1-01 / M1-02 full-file editing previews (2026-12-08)
+- Full-file focus span preview preserves sibling focus trees/shared roots, BOM, comments and line endings; multiple source files retain independent temporary changes when changing filters. Reset explicitly resets the selected file. Complete source scan required for focus previews.
+- Idea preview edits existing unique literal cost/removal_cost and direct numeric modifier fields only, preserving unrelated text; reject dynamic/duplicate fields, invalid numbers and stale preview baselines. Show effective preview data in the idea inspector. Temporary source previews are not integrated with project journal, checkpoint or native export. Added synthetic tests for full-file composition, validation, and preview lifetime. Lightweight checks pending; no package build requested.
