@@ -873,3 +873,6 @@
 
 ## M1-04 native content preflight foundation (2026-12-08)
 - Added independent Rust numeric field span replay, exact source-file baseline, global case-folded identity counts and duplicate/ambiguous/dynamic rejection, bounded content catalog and payload replay equality. Registered preflight command and synthetic native tests. Integrated journal, checkpoint and package export remain disconnected; no claim of native compile/GUI acceptance. Native checks deferred to milestone gate.
+
+## M1-05 native export and checkpoint connection (2026-12-08)
+- Added optional contentEdits to the native integrated package request and checkpoint envelope; validated replay bytes enter the existing collision-checked publication plan and are revalidated immediately before publication. Mixed-domain restore validation retains existing gates. Updated all direct export test call sites. Native compile, export round-trip and GUI checks pending milestone gate; frontend staging still to connect.

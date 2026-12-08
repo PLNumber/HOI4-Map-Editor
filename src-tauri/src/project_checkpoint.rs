@@ -22,7 +22,8 @@ fn validate_payload(payload:&str)->Result<(),String>{
  let arrays=["changes","definitionChanges","pixelChanges","regionChanges","transportChanges","environmentChanges","placementChanges","countryChanges","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences","newCountry","ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyIcons","ideologyAttributeEdits","ideologyFactionNames","characterDrafts","countryTraitDrafts","unitTraitDrafts","originalCharacterDrafts"];
  let optional=["newProvince","mergedProvince","countryColor","advisorCategory"];
  let gfx=map.get("gfxEdits");if gfx.is_some_and(|v|!v.as_array().is_some_and(|a|!a.is_empty()&&a.len()<=16&&a.iter().all(Value::is_object))){return Err("Invalid GFX checkpoint shape".into());}
- if map.len()!=arrays.len()+optional.len()+(if gfx.is_some(){1}else{0})||arrays.iter().any(|k|!map.get(*k).is_some_and(Value::is_array))||optional.iter().any(|k|!map.get(*k).is_some_and(|v|v.is_null()||v.is_object())){return Err("Unsupported checkpoint payload shape".into());}
+ let content=map.get("contentEdits");if content.is_some_and(|v|!v.as_array().is_some_and(|a|!a.is_empty()&&a.len()<=32&&a.iter().all(Value::is_object))){return Err("Invalid content checkpoint shape".into());}
+ if map.len()!=arrays.len()+optional.len()+(if gfx.is_some(){1}else{0})+(if content.is_some(){1}else{0})||arrays.iter().any(|k|!map.get(*k).is_some_and(Value::is_array))||optional.iter().any(|k|!map.get(*k).is_some_and(|v|v.is_null()||v.is_object())){return Err("Unsupported checkpoint payload shape".into());}
  Ok(())
 }
 fn valid_id(id:&str)->bool{
@@ -88,6 +89,7 @@ pub async fn read_project_checkpoint(id:String)->Result<String,String>{
 // raster topology and baseline placement files. Never exports or writes a mod.
 fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
  let v:Value=serde_json::from_str(payload).map_err(err)?;
+ if v.get("contentEdits").is_some(){let mut base=v.clone();base.as_object_mut().ok_or("Invalid checkpoint")?.remove("contentEdits");if base.as_object().unwrap().values().any(|v|!v.is_null()&&!v.as_array().is_some_and(|a|a.is_empty())){validate_restore_map_files(source,&base.to_string())?;}return crate::mod_export::validate_checkpoint_composite(source,&v);}
  if v.get("gfxEdits").is_some(){let mut base=v.clone();base.as_object_mut().ok_or("Invalid checkpoint")?.remove("gfxEdits");if base.as_object().unwrap().values().any(|v|!v.is_null()&&!v.as_array().is_some_and(|a|a.is_empty())){validate_restore_map_files(source,&base.to_string())?;}return crate::mod_export::validate_checkpoint_composite(source,&v);}
  let country_keys=["countryChanges","countryColor","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences"];
  let active=|value:&Value|!value.is_null()&&!value.as_array().is_some_and(|a|a.is_empty());
