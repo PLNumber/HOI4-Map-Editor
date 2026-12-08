@@ -894,3 +894,6 @@
 
 ## M1-09b typed localisation replay (2026-12-08)
 - Connect existing plain name and description slots to content drafts and independent native source replay, with global language key uniqueness, exact path/baseline, domain identity and duplicate generated draft rejection. Full-file output preserves source text outside the edited spans. Native compile and acceptance not yet tested. UI connection follows.
+
+## M1-09c localisation editor UI (2026-12-08)
+- Shared focus/idea localisation panel: English/Korean, name/description, original/current value, lazy bounded source load, apply/restore via existing project content journal. Staged names displayed in node/inspector labels. Missing or scripted keys remain unavailable. Lightweight CI pending; native build and actual GUI/export tests remain at milestone gate.
