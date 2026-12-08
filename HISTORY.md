@@ -903,3 +903,6 @@
 
 ## M1-10c original trait numeric editor UI (2026-12-08)
 - Separate bounded original-trait panel in both country and unit trait workspaces; lazy complete flat source load, unique identity, original/current numeric comparison, apply and per-field restore through existing content journal and native preflight. Existing draft creation forms unchanged. GUI/native/export acceptance pending; lightweight checks only.
+
+## M1-11 focus relation preview (2026-12-08)
+- Existing prerequisite and mutually_exclusive reference slot replacement in fully local direct trees, preserve exact group structure and source spans, block external/self/duplicate/cyclic and direct contradictory relations. Graph refresh and same-file preview reset reuse existing temporary preview store. No relationship creation, deletion, native commit or engine semantics verification. Model tests added; lightweight CI pending.

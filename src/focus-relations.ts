@@ -1,0 +1,48 @@
+import {parseScript,type ScriptNode} from './script-document.ts';
+export type FocusRelationKind='prerequisite'|'mutually_exclusive';
+const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
+function exact(nodes:readonly ScriptNode[],key:string){const found=nodes.filter(n=>n.key?.toLowerCase()===key.toLowerCase());if(found.length!==1||found[0].key!==key||found[0].operator!=='=')throw Error('Ambiguous focus field: '+key);return found[0];}
+function block(raw:string,n:ScriptNode){if(!n.children||raw[n.valueStart]!=='{')throw Error('Expected plain focus block');return n.children;}
+function value(raw:string,n:ScriptNode){if(n.children||n.operator!=='=')throw Error('Expected literal focus ID');const v=raw.slice(n.valueStart,n.valueEnd);if(!symbol.test(v))throw Error('Invalid focus reference');return v;}
+function tree(raw:string,id:string){
+ const roots=parseScript(raw).filter(n=>n.key?.toLowerCase()==='focus_tree').map(n=>{if(n.key!=='focus_tree'||n.operator!=='=')throw Error('Unsupported focus tree');const body=block(raw,n);return {n,body,id:value(raw,exact(body,'id'))};});
+ const matches=roots.filter(r=>r.id.toLowerCase()===id.toLowerCase());if(matches.length!==1||matches[0].id!==id)throw Error('Unique exact focus tree required');return matches[0];
+}
+function inspect(raw:string,treeId:string){
+ const t=tree(raw,treeId),byId=new Map<string,{id:string;groups:Record<FocusRelationKind,{refs:ScriptNode[];ids:string[]}[]>}>(),folded=new Set<string>();
+ if(t.body.some(n=>['shared_focus','joint_focus'].includes(n.key?.toLowerCase()??'')))throw Error('Shared or joint references require separate validation');
+ for(const n of t.body.filter(n=>n.key?.toLowerCase()==='focus')){
+  if(n.key!=='focus'||n.operator!=='=')throw Error('Unsupported focus definition');
+  const body=block(raw,n),id=value(raw,exact(body,'id'));if(folded.has(id.toLowerCase()))throw Error('Duplicate focus ID');folded.add(id.toLowerCase());
+  const groups={prerequisite:[],mutually_exclusive:[]} as {prerequisite:{refs:ScriptNode[];ids:string[]}[];mutually_exclusive:{refs:ScriptNode[];ids:string[]}[]};
+  for(const kind of ['prerequisite','mutually_exclusive'] as const){
+   for(const g of body.filter(n=>n.key?.toLowerCase()===kind)){
+    if(g.key!==kind||g.operator!=='=')throw Error('Unsupported relation group');
+    const refs=block(raw,g);if(!refs.length||refs.length>64||refs.some(r=>r.key!=='focus'))throw Error('Unsupported relation group');
+    const ids=refs.map(r=>value(raw,r));if(new Set(ids).size!==ids.length)throw Error('Duplicate relation target');groups[kind].push({refs,ids});
+   }
+   if(groups[kind].length>64)throw Error('Too many relation groups');
+  }
+  byId.set(id,{id,groups});
+ }
+ if(!byId.size||byId.size>500)throw Error('Unsupported focus tree size');
+ for(const n of byId.values()){
+  const prereqs=n.groups.prerequisite.flatMap(g=>g.ids),exclusive=n.groups.mutually_exclusive.flatMap(g=>g.ids);
+  if([...prereqs,...exclusive].some(id=>id===n.id||!byId.has(id)))throw Error('External or self focus relation');
+  if(prereqs.some(id=>exclusive.includes(id)))throw Error('Conflicting direct relation');
+ }
+ const done=new Set<string>(),active=new Set<string>();
+ function visit(id:string,depth=0){if(done.has(id))return;if(depth>128||active.has(id))throw Error('Cyclic or excessive prerequisite chain');active.add(id);for(const parent of byId.get(id)!.groups.prerequisite.flatMap(g=>g.ids))visit(parent,depth+1);active.delete(id);done.add(id);}
+ for(const id of byId.keys())visit(id);
+ return byId;
+}
+export function focusRelationSlots(raw:string,treeId:string,id:string){
+ const nodes=inspect(raw,treeId),selected=nodes.get(id);if(!selected)throw Error('Missing selected focus');
+ return {targets:[...nodes.keys()].filter(x=>x!==id),slots:(['prerequisite','mutually_exclusive'] as const).flatMap(kind=>selected.groups[kind].flatMap((g,group)=>g.ids.map((target,index)=>({kind,group,index,target}))))};
+}
+// Replace a single existing reference, preserving OR alternatives, AND groups, comments and all other text.
+export function previewFocusRelation(raw:string,treeId:string,id:string,kind:FocusRelationKind,group:number,index:number,target:string){
+ const nodes=inspect(raw,treeId);if(!nodes.has(target)||target===id||!Number.isInteger(group)||!Number.isInteger(index)||!['prerequisite','mutually_exclusive'].includes(kind))throw Error('Invalid relation target');
+ const row=nodes.get(id)?.groups[kind][group]?.refs[index];if(!row)throw Error('Missing relation slot');
+ const next=raw.slice(0,row.valueStart)+target+raw.slice(row.valueEnd);inspect(next,treeId);return next;
+}
