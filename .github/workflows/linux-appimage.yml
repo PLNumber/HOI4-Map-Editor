@@ -1,6 +1,10 @@
 name: Linux AppImage verification build
 on:
   workflow_dispatch:
+  push:
+    branches: ['feature/**']
+    paths:
+      - '.github/workflows/linux-appimage.yml'
 permissions:
   contents: read
 concurrency:
@@ -8,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux-appimage:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[linux-check]')
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     env:
@@ -21,7 +26,7 @@ jobs:
       - name: Install Linux Tauri build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libfuse2 patchelf build-essential curl wget file
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libfuse2 patchelf build-essential curl wget file xvfb xauth xdotool imagemagick
       - name: Install Rust stable
         run: |
           rustup update stable
@@ -51,4 +56,42 @@ jobs:
           name: hoi4-map-editor-linux-x86_64
           path: linux-verification/
           if-no-files-found: error
+          retention-days: 14
+      - name: Launch packaged application in virtual display
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-gui-evidence
+          export APPIMAGE="$(realpath linux-verification/HOI4-Map-Editor-linux-x86_64.AppImage)"
+          export EVIDENCE="$(realpath linux-gui-evidence)"
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          export XDG_DATA_HOME="$(mktemp -d)"
+          export XDG_CACHE_HOME="$(mktemp -d)"
+          timeout 80s xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -euo pipefail
+            "$APPIMAGE" >"$EVIDENCE/startup.log" 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            for i in $(seq 1 45); do
+              if ! kill -0 "$app" 2>/dev/null; then cat "$EVIDENCE/startup.log"; exit 1; fi
+              if wid=$(xdotool search --onlyvisible --name "hoi4-map-editor" 2>/dev/null | head -n1) && [ -n "$wid" ]; then
+                sleep 5
+                kill -0 "$app"
+                xdotool getwindowname "$wid" >"$EVIDENCE/window-title.txt"
+                import -window "$wid" "$EVIDENCE/startup.png"
+                test -s "$EVIDENCE/startup.png"
+                exit 0
+              fi
+              sleep 1
+            done
+            cat "$EVIDENCE/startup.log"
+            exit 1
+          '
+      - name: Upload GUI startup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoi4-linux-gui-evidence
+          path: linux-gui-evidence/
+          if-no-files-found: warn
           retention-days: 14

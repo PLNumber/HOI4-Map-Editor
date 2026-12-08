@@ -970,3 +970,6 @@
 
 ## M1-22 integration verification gate (2026-12-08)
 - Quick CI #384 on 283ae13: all 565 model tests pass, TypeScript type check and npm lock check pass. The existing full frontend/browser, Rust and Windows package jobs were skipped by design on push. Add explicit [full-check] commit opt-in on feature branches only, preserving workflow_dispatch and ordinary quick-only pushes. Request one full run for accumulated M1 changes. Actual native/browser/package results and real Windows/HOI4 acceptance remain pending.
+
+## M1-22 Linux executable startup verification (2026-12-08)
+- Windows full CI #385: 565 TS tests, typecheck, frontend build/browser smoke, 162 Rust tests (1 ignored), Windows executable and NSIS package all passed. Downloaded Windows artifact and matched ZIP and both executable SHA-256 digests. Linux execution environment lacks Wine; Windows native GUI remains unverified. Add explicit Linux feature-branch build opt-in and Xvfb window/startup screenshot evidence without original game data. Linux results pending; no branch merge.
