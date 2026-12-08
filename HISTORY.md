@@ -982,3 +982,6 @@
 
 ## M1-22b test runner repair (2026-12-08)
 - Batch #387 installed Chromium successfully on Ubuntu 24.04, but stopped at a malformed test helper from the previous textual replacement. Restore the original batch script and reapply limited locator/capture changes without replacement-string interpolation. Add explicit node --check before browser execution. Quick CI #387 passed; UI results pending. No application source changes.
+
+## M1-22b application entry and diagnostic repair (2026-12-08)
+- Batch #388 reached browser startup but timed out because Load vanilla is inside a closed File menu. Quick CI passed. Open the actual startup File menu, wait for source indexing, wait for authoring transactions to finish, and capture fatal DOM/error evidence and IPC calls even if setup fails. Re-run UI batch only; Windows and Linux application packages remain unchanged.

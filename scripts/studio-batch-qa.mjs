@@ -42,12 +42,12 @@ const bundle={schema:'hoi4-vanilla-map/1',width:100,height:60,political_status:'
 const files=Object.entries(sources).map(([path,raw])=>({path,category:path.startsWith('common/resources/')?'Resources':path.startsWith('common/buildings/')?'Buildings':path.startsWith('common/state_category/')?'State categories':'Synthetic fixture',bytes:Buffer.byteLength(raw),text:true}));
 const img=[0,0,2,0,0,0,0,0,0,0,0,0,2,0,2,0,24,32,0,140,230,0,140,230,190,80,30,190,80,30];
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4180','--strictPort'],{stdio:'inherit'});
-const results=[];let browser;
+const results=[];let browser,page;const errors=[];
 try{
  for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:4180/')).ok)break;}catch{}if(i===99)throw Error('Vite unavailable');await delay(200);}
  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(8000);
- const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(12000);
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.addInitScript(({sources,bundle,files,img})=>{
   window.isTauri=true;window.__TAURI__={};window.__qa={calls:[],drafts:[],saved:null,exported:null};
   window.__TAURI_INTERNALS__={invoke:async(cmd,args={})=>{
@@ -74,14 +74,20 @@ try{
  },{sources,bundle,files,img});
  const screenshot=async(name)=>{await page.screenshot({path:out+'/'+name+'.png',fullPage:false});};
  const step=async(name,fn)=>{let error;try{await fn();}catch(e){error=String(e);}try{if(!['13-graphics','15-checkpoint-browser','16-export-preview'].includes(name)||error)await screenshot(name);}catch(e){error??=String(e);}results.push({name,pass:!error,error});console.log(name,error??'PASS');};
- const menu=async(name,id)=>{await page.locator('.studio-menu').filter({has:page.locator('summary',{hasText:new RegExp('^'+name+'$')})}).locator('summary').click();await page.locator(id).click();};
+ const menu=async(name,id)=>{const m=page.locator('.studio-menu').filter({has:page.locator('summary',{hasText:new RegExp('^'+name+'$')})});if(!await m.evaluate(e=>e.open))await m.locator('summary').click();await page.locator(id).click();};
  const open=async(id)=>{await page.locator('.studio-navigation button[data-studio-domain="'+id+'"]').click();const d=page.locator('dialog[data-studio-domain="'+id+'"]');await d.waitFor({state:'visible'});return d;};
  const options=async(d,label)=>{const l=d.getByLabel(label,{exact:true});await l.locator('option').first().waitFor({state:'attached'});return l;};
  const detail=(d,name)=>d.locator('details').filter({has:page.locator('summary',{hasText:new RegExp('^'+name+'$')})}).last();
- const draftHas=(field)=>page.waitForFunction(f=>window.__qa.drafts.some(d=>d.changes.some(c=>c.field===f)),field);
- await page.goto('http://127.0.0.1:4180/');await screenshot('00-startup');await page.locator('#vanilla-default').click();
+ const draftHas=async(field)=>{await page.waitForFunction(f=>window.__qa.drafts.some(d=>d.changes.some(c=>c.field===f)),field);await page.waitForFunction(()=>!document.querySelector('#v-language')?.disabled);};
+ await page.goto('http://127.0.0.1:4180/');
+ await page.waitForFunction(()=>window.__qa.calls.includes('get_vanilla_root'));
+ await screenshot('00-startup');
+ await page.locator('header > details.studio-menu > summary').click();
+ await screenshot('00-file-menu');
+ await page.locator('#vanilla-default').click();
  await page.locator('#studio-page-map').waitFor({state:'visible'});
  await page.waitForFunction(()=>window.__qa.calls.includes('list_vanilla_sources'));
+ await page.waitForFunction(()=>document.querySelector('#v-source-status')?.textContent?.includes('Indexed source files'));
  await delay(300);
  await step('01-map-provinces',async()=>{await page.locator('#v-mode').selectOption('province');await page.locator('#v-query').fill('1');await page.locator('#v-find button').click();assert.ok((await page.locator('#v-inspect').innerText()).length>0);});
  await step('02-map-states',async()=>{await page.locator('#v-mode').selectOption('state');await page.locator('#v-query').fill('2');await page.locator('#v-find button').click();});
@@ -95,11 +101,18 @@ try{
  await step('10-national-spirit',async()=>{const d=await open('ideas');const list=await options(d,'Ideas and national spirits');assert.ok((await list.locator('option').allTextContents()).some(s=>/AAA_spirit/.test(s)));});
  await step('11-spirit-create',async()=>{const d=await open('ideas');const box=detail(d,'Create or duplicate national spirit');await box.locator('summary').click();await box.getByLabel('New national spirit ID',{exact:true}).fill('AAA_new_spirit');await box.getByLabel('Picture reference',{exact:true}).fill('fixture');await box.getByRole('button',{name:'Create national spirit',exact:true}).click();await draftHas('idea_create');});
  await step('12-spirit-modifier',async()=>{const d=await open('ideas');const box=detail(d,'Conditions and effects');await box.locator('summary').first().click();await box.getByLabel('Script block',{exact:true}).first().selectOption('modifier');await box.getByLabel('Script field',{exact:true}).selectOption('research_speed_factor');await box.locator('input[type=number]').first().fill('0.15');await box.getByRole('button',{name:'Apply to project',exact:true}).click();await draftHas('modifier.research_speed_factor');});
- await step('13-graphics',async()=>{await menu('File','#v-assets');const d=page.locator('#v-asset-browser');await d.waitFor();await d.locator('select').first().selectOption('gfx/fixture.tga');await delay(200);assert.ok(await d.locator('canvas').count());await screenshot('13-graphics');await d.getByRole('button',{name:'Close',exact:true}).click();});
+ await step('13-graphics',async()=>{await menu('File','#v-assets');const d=page.locator('#v-asset-browser');await d.waitFor();await d.getByLabel('Image assets',{exact:true}).selectOption('gfx/fixture.tga');await delay(200);assert.ok(await d.locator('canvas').count());await screenshot('13-graphics');await d.getByRole('button',{name:'Close',exact:true}).click();});
  await step('14-save-checkpoint',async()=>{await menu('File','#v-save-project');await page.waitForFunction(()=>window.__qa.saved!==null);const saved=await page.evaluate(()=>window.__qa.saved);assert.ok(saved.contentEdits?.length>=2,'checkpoint must contain both content domains');});
  await step('15-checkpoint-browser',async()=>{await menu('File','#v-open-project');await page.locator('#v-checkpoint-dialog').waitFor();await page.locator('#v-checkpoint-dialog select option').first().waitFor({state:'attached'});await screenshot('15-checkpoint-browser');await page.evaluate(()=>document.querySelector('#v-checkpoint-dialog').close());});
  await step('16-export-preview',async()=>{await menu('File','#v-export');await page.locator('#v-export-dialog').waitFor();await screenshot('16-export-preview');await page.locator('#v-export-confirm').click();await page.waitForFunction(()=>window.__qa.exported!==null);assert.ok((await page.evaluate(()=>window.__qa.exported)).contentEdits?.length>=2);});
- await writeFile(out+'/browser-errors.json',JSON.stringify(errors,null,2));await writeFile(out+'/ipc-calls.json',JSON.stringify(await page.evaluate(()=>window.__qa.calls),null,2));
+  }catch(e){
+ results.push({name:'fatal setup or execution',pass:false,error:String(e)});
+ console.error(e);
+ if(page){try{await page.screenshot({path:out+'/fatal.png'});await writeFile(out+'/fatal-dom.txt',await page.locator('body').innerText({timeout:2000}));}catch{}}
+ }finally{
  if(errors.length)results.push({name:'page errors',pass:false,error:errors.join('\n')});
-}finally{await writeFile(out+'/results.json',JSON.stringify(results,null,2));await browser?.close();server.kill();}
+ await writeFile(out+'/browser-errors.json',JSON.stringify(errors,null,2));
+ if(page){try{await writeFile(out+'/ipc-calls.json',JSON.stringify(await page.evaluate(()=>window.__qa.calls),null,2));}catch{}}
+ await writeFile(out+'/results.json',JSON.stringify(results,null,2));await browser?.close();server.kill();
+ }
 if(results.length<16||results.some(r=>!r.pass))process.exitCode=1;
