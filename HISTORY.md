@@ -940,3 +940,6 @@
 
 ## M1-18a national spirit structural replay (2026-12-08)
 - Add bounded country-category idea creation/duplication with ordered TypeScript/native draft replay, global identity and sprite validation, and tests. Preserve short/explicit picture conventions and block self-reference duplication. No new category or source file creation. Fix unnecessary script replay in sprite-reference checks for nonstructural drafts (previous quick CI 553/554; one failure in content-gfx-links fixture). UI and full native checks pending. Original focus/idea deletion remains disabled until external reference scope is validated.
+
+## M1-18b national spirit structural UI (2026-12-08)
+- Add create/duplicate panel for existing country-category source groups, project sprite selection, native-preflight journal integration, staged catalog reload and selection of inserted spirit. Restore staged records after checkpoint reload. Korean labels added. New source files/groups and destructive original deletion are not enabled. Full acceptance deferred.
