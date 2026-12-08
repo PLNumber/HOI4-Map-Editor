@@ -93,3 +93,7 @@ cargo run --release --locked --manifest-path src-tauri/Cargo.toml --example audi
 - 실제 원본 + native GUI/출력 검수: 위 1–4단계. 호스팅 러너에 사용자 PC의 Steam 폴더가 자동으로 연결되지 않으므로 실제 접근 가능한 비공개 환경을 이용한다.
 
 단순 문서 또는 검수 스크립트 변경 때문에 전체 패키지를 반복 빌드하지 않는다. 실제 원본 접근 불가/검수 차단을 가상 자료의 PASS로 바꾸지 않는다.
+
+### 2026-12-08 실제 Linux 재현 성공
+
+사용자가 `FULL(ACTUALLY NOT).zip`으로 재첨부한 9개 중첩 원본 ZIP(32,709파일)을 분리된 검수 루트에 해제했다. 기존 AppImage의 SHA256SUMS 확인 후 Xvfb 1440×900에서 실행했다. 앱 로컬 데이터 아래 com.plnumber.hoi4-map-editor/settings.json에 원본 루트의 JSON 문자열을 저장하는 방법으로 실제 원본 연결을 확인했다. WebGL 초기 로딩에서 libGLESv2.so.2가 없어 멈췄으므로 이전 제공 libgles2_1.7.0-1+b2_amd64.deb를 별도 의존성 폴더에 dpkg-deb -x로 해제하고 그 usr/lib/x86_64-linux-gnu를 LD_LIBRARY_PATH에 추가해 재실행했다. 시스템 설치나 재패키징 없이 작동했다. 실제 지도·국가·국기·이념·인물·중점·국민정신·특성 조회 결과와 남은 문제는 HISTORY.md의 M1-22e 참조. 캡처는 비공개 검수 환경에만 보관한다. Windows/게임 엔진/실제 편집 및 출력 검수는 별도다.
