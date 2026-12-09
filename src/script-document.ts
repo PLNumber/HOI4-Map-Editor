@@ -51,6 +51,16 @@ export function parseScript(source: string): ScriptNode[] {
   }
   return list(0, false);
 }
+// Read-only recovery for exactly one superfluous final closing brace. Never
+// synthesize missing text or change source spans, and never use in write replay.
+export function recoverScriptTrailingBrace(source:string):ScriptNode[] {
+  try{return parseScript(source);}catch(error){
+    if(!(error instanceof Error)||error.message!=='Unexpected closing brace')throw error;
+    const last=tokens(source).at(-1);
+    if(last?.text!=='}')throw error;
+    return parseScript(source.slice(0,last.start));
+  }
+}
 function find(nodes: ScriptNode[], key: string): ScriptNode|undefined {
   const matches = nodes.filter(n => n.key === key);
   if (matches.length > 1) throw Error('Ambiguous repeated key: ' + key);

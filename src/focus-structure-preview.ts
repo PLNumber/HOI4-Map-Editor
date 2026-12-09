@@ -1,7 +1,7 @@
 // Structural focus source-span previews. Removal is preview-only until complete
 // external-reference checks and native deletion replay exist.
 import {parseScript,type ScriptNode} from './script-document.ts';
-import {focusLayout} from './focus-layout.ts';
+import {focusLayout,FOCUS_NODE_LIMIT} from './focus-layout.ts';
 import {focusRelationSlots} from './focus-relations.ts';
 
 const symbol=/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
@@ -43,7 +43,7 @@ function inspect(raw:string,treeId:string){
   for(const k of ['x','y'])literal(raw,exact(block(raw,n),k));
   if(block(raw,n).some(f=>f.key?.toLowerCase()==='relative_position_id'))literal(raw,exact(block(raw,n),'relative_position_id'));
  }
- if(!nodes.size||nodes.size>500)throw Error('Unsupported focus tree size');
+ if(!nodes.size||nodes.size>FOCUS_NODE_LIMIT)throw Error('Unsupported focus tree size');
  const layout=focusLayout(raw.slice(root.start,root.end));
  if(layout.nodes.length!==nodes.size||layout.positions.size!==nodes.size||layout.nodes.some(n=>n.issues.length))throw Error('Complete non-overlapping focus layout required');
  // The existing relation validator checks all local nodes, not just this ID.

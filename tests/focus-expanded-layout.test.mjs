@@ -47,3 +47,8 @@ test('large source preview retains 950 nodes and unique edges beyond old resourc
  const result=focusExpandedLayout(tree,records);
  assert.equal(result.imported,949);assert.equal(result.layout.nodes.length,950);assert.equal(result.layout.positions.size,950);assert.equal(result.layout.edges.length,948);
 });
+
+
+test('imported definitions use their own file constants, not the importing tree constants',()=>{
+ const [tree]=focusCountryRecords({path:'t.txt',raw:'@x=1 focus_tree={id=t shared_focus=s focus={id=a x=@x y=0}}'});const defs=focusCountryRecords({path:'s.txt',raw:'@x=7 shared_focus={id=s x=@x y=0}'});const l=focusExpandedLayout(tree.raw,[tree,...defs],undefined,tree.constants).layout;assert.deepEqual(l.positions.get(0),{x:1,y:0});assert.deepEqual(l.positions.get(1),{x:7,y:0});
+});

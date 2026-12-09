@@ -1,7 +1,7 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 export type FocusImportedSource={path:string;kind:'shared'|'joint';root:string};
 export type FocusOffsetVariant={x?:number;y?:number;trigger?:string;raw:string;supported:boolean};
-export type FocusLayoutNode={offsets:FocusOffsetVariant[];branchConditions:string[];assumedOffset?:number;imported?:FocusImportedSource;id:string;raw:string;x?:number;y?:number;relative?:string;relativeInvalid:boolean;icon?:string;iconsRaw:string[];cost?:string;prerequisites:string[][];exclusive:string[][];conditions:string[];rewards:string[];issues:string[]};
+export type FocusLayoutNode={offsets:FocusOffsetVariant[];branchConditions:string[];assumedOffset?:number;imported?:FocusImportedSource;id:string;raw:string;x?:number;y?:number;relative?:string;relativeInvalid:boolean;icon?:string;iconsRaw:string[];cost?:string;resolvedCost?:string;prerequisites:string[][];exclusive:string[][];conditions:string[];rewards:string[];issues:string[]};
 export type FocusPosition={x:number;y:number};
 // Resource guard, not an engine rule. Reference mods exceed the previous 500-node cap.
 export const FOCUS_NODE_LIMIT=2048;
@@ -9,20 +9,21 @@ const scalar=(raw:string,n:ScriptNode|undefined)=>n&&n.operator==='='&&!n.childr
 function direct(raw:string,nodes:ScriptNode[],key:string){const hits=nodes.filter(n=>n.key===key);return hits.length===1?scalar(raw,hits[0]):undefined;}
 function integer(value:string|undefined){return value&&/^[+-]?\d+$/.test(value)&&Number.isSafeInteger(Number(value))&&Math.abs(Number(value))<=10000?Number(value):undefined;}
 function groups(raw:string,nodes:ScriptNode[],key:string){return nodes.filter(n=>n.key===key).map(n=>n.operator==='='&&n.children&&raw[n.valueStart]==='{'?n.children.filter(c=>c.key==='focus').map(c=>scalar(raw,c)??'').filter(Boolean):[]);}
-function rawFields(raw:string,nodes:ScriptNode[],keys:string[]){return nodes.filter(n=>n.key!==null&&keys.includes(n.key)).map(n=>raw.slice(n.start,n.end));}
-function offsets(raw:string,fields:ScriptNode[]):FocusOffsetVariant[]{
+function rawFields(raw:string,nodes:ScriptNode[],keys:string[]){return nodes.filter(n=>n.key!==null&&keys.includes(n.key.toLowerCase())).map(n=>raw.slice(n.start,n.end));}
+function offsets(raw:string,fields:ScriptNode[],constants:ReadonlyMap<string,string>):FocusOffsetVariant[]{
  return fields.filter(n=>n.key?.toLowerCase()==='offset').map(n=>{
   const source=raw.slice(n.start,n.end);
   if(n.key!=='offset'||n.operator!=='='||!n.children||raw[n.valueStart]!=='{')return {raw:source,supported:false};
   const rows=n.children;
   const xs=rows.filter(r=>r.key?.toLowerCase()==='x'),ys=rows.filter(r=>r.key?.toLowerCase()==='y'),triggers=rows.filter(r=>r.key?.toLowerCase()==='trigger');
-  const axis=(key:string,items:ScriptNode[])=>items.length===0?0:items.length===1&&items[0].key===key?integer(scalar(raw,items[0])):undefined;
+  const axis=(key:string,items:ScriptNode[])=>items.length===0?0:items.length===1&&items[0].key===key?integer(resolveConstant(scalar(raw,items[0]),constants)):undefined;
   const x=axis('x',xs),y=axis('y',ys),trigger=triggers.length===1&&triggers[0].key==='trigger'&&triggers[0].operator==='='&&triggers[0].children&&raw[triggers[0].valueStart]==='{'?raw.slice(triggers[0].valueStart,triggers[0].valueEnd):undefined;
   const supported=x!==undefined&&y!==undefined&&!!trigger&&xs.length+ys.length>0&&rows.length===xs.length+ys.length+triggers.length;
   return {raw:source,x,y,trigger,supported};
  });
 }
-export function focusLayoutNodes(raw:string){
+function resolveConstant(value:string|undefined,constants:ReadonlyMap<string,string>){return value?.startsWith('@')?constants.get(value):value;}
+export function focusLayoutNodes(raw:string,constants:ReadonlyMap<string,string>=new Map()){
  const roots=parseScript(raw),root=roots[0];
  if(roots.length!==1||!root?.children||!['focus_tree','shared_focus','joint_focus'].includes(root.key??'')||root.operator!=='='||raw[root.valueStart]!=='{')throw Error('Unsupported focus layout root');
  const entries=root.key==='focus_tree'?root.children.filter(n=>n.key==='focus'):[root];
@@ -30,16 +31,16 @@ export function focusLayoutNodes(raw:string){
  for(const n of entries){
   if(!n.children||n.operator!=='='||raw[n.valueStart]!=='{')continue;
   const fields=n.children,id=direct(raw,fields,'id');if(!id)continue;
-  const x=integer(direct(raw,fields,'x')),y=integer(direct(raw,fields,'y')),relative=direct(raw,fields,'relative_position_id');
+  const x=integer(resolveConstant(direct(raw,fields,'x'),constants)),y=integer(resolveConstant(direct(raw,fields,'y'),constants)),relative=direct(raw,fields,'relative_position_id');
   const relativeInvalid=fields.some(n=>n.key==='relative_position_id')&&(!relative||! /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]{0,127}$/u.test(relative));
-  const icon=direct(raw,fields,'icon');
-  nodes.push({id,offsets:offsets(raw,fields),branchConditions:rawFields(raw,fields,['allow_branch']),raw:raw.slice(n.start,n.end),x,y,relative,relativeInvalid,icon:icon&&/^(?:"?GFX_|"?gfx\/)/i.test(icon)?icon:undefined,iconsRaw:rawFields(raw,fields,['icon']),cost:direct(raw,fields,'cost'),prerequisites:groups(raw,fields,'prerequisite'),exclusive:groups(raw,fields,'mutually_exclusive'),conditions:rawFields(raw,fields,['available','bypass','allow_branch','available_if_capitulated','cancel_if_invalid']),rewards:rawFields(raw,fields,['completion_reward','select_effect']),issues:[]});
+  const icon=direct(raw,fields,'icon'),cost=direct(raw,fields,'cost');
+  nodes.push({id,offsets:offsets(raw,fields,constants),branchConditions:rawFields(raw,fields,['allow_branch']),raw:raw.slice(n.start,n.end),x,y,relative,relativeInvalid,icon:icon&&/^(?:"?GFX_|"?gfx\/)/i.test(icon)?icon:undefined,iconsRaw:rawFields(raw,fields,['icon']),cost,resolvedCost:cost?.startsWith('@')?constants.get(cost):undefined,prerequisites:groups(raw,fields,'prerequisite'),exclusive:groups(raw,fields,'mutually_exclusive'),conditions:rawFields(raw,fields,['available','bypass','allow_branch','available_if_capitulated','cancel_if_invalid']),rewards:rawFields(raw,fields,['completion_reward','select_effect']),issues:[]});
  }
  return nodes;
 }
-export function focusLayout(raw:string,imports:readonly {raw:string;source:FocusImportedSource}[]=[],assumptions:ReadonlyMap<string,number>=new Map()){
- const nodes=focusLayoutNodes(raw);
- for(const entry of imports)for(const node of focusLayoutNodes(entry.raw))nodes.push({...node,imported:entry.source});
+export function focusLayout(raw:string,imports:readonly {raw:string;source:FocusImportedSource;constants?:ReadonlyMap<string,string>}[]=[],assumptions:ReadonlyMap<string,number>=new Map(),constants:ReadonlyMap<string,string>=new Map()){
+ const nodes=focusLayoutNodes(raw,constants);
+ for(const entry of imports)for(const node of focusLayoutNodes(entry.raw,entry.constants))nodes.push({...node,imported:entry.source});
  const byId=new Map<string,number[]>();for(const [i,n] of nodes.entries()){const key=n.id.toLowerCase(),list=byId.get(key)??[];list.push(i);byId.set(key,list);}
  // One explicitly chosen offset per unique node. No trigger evaluation or native mutation.
  for(const n of nodes){const chosen=assumptions.get(n.id);if(chosen===undefined)continue;

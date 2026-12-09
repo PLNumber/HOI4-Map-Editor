@@ -225,3 +225,7 @@
 
 ## Focus tree visual contract (2026-12-08, user directive)
 - Reproduce the HOI4 national focus presentation using the actual local nationalfocusview GUI and GFX as reference: original focus grid, icon-centered nodes with metal caption plates, and orthogonal-only dependency links. Use local original texture assets at runtime without bundling them. Preserve focus coordinates, zoom, selection and editing; do not invent completed/available/locked runtime states in the editor. Test changed focus rendering only during iteration.
+
+
+## Native HOI4 mod compatibility (2026-12-09, user directive)
+- Build a faithful authoring IDE for ordinary HOI4 mods using the game's native mod directory, descriptors, script, localisation, GUI and asset formats. Do not alter game executables, memory, original installation, or require a modified engine. Feature completeness means expressing actual supported mod mechanics, including ordinary total conversions, not implementing a separate game or substituting editor-specific formats for native exports. Keep original game and dependency layers immutable; use project overlays, validate exports and distinguish static previews from engine behavior. Research vanilla and representative mods before deciding grammar, and preserve unsupported syntax rather than dropping or inventing it.

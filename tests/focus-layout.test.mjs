@@ -13,3 +13,9 @@ test('cycles, dynamic coordinates, duplicates, overlap and dynamic icons remain 
  assert.equal(l.positions.size,0);assert.equal(l.nodes.length,7);assert.equal(l.nodes[2].icon,undefined);assert.equal(l.nodes[2].iconsRaw.length,1);
  assert.ok(l.nodes[0].issues.length);assert.ok(l.nodes[3].issues.includes('Duplicate focus ID'));assert.ok(l.nodes[6].issues.includes('Overlapping focus coordinates'));
 });
+
+
+test('display file constants without rewriting raw coordinates, cost or offset',()=>{
+ const raw='focus_tree={id=t focus={id=a x=@x y=0 cost=@cost Bypass={always=yes} offset={x=@shift trigger={always=yes}}} focus={id=b relative_position_id=a x=1 y=1}}';const constants=new Map([['@x','-3'],['@cost','7.5'],['@shift','2']]);
+ const l=focusLayout(raw,[],new Map([['a',0]]),constants);assert.deepEqual(l.positions.get(0),{x:-1,y:0});assert.deepEqual(l.positions.get(1),{x:0,y:1});assert.equal(l.nodes[0].cost,'@cost');assert.equal(l.nodes[0].resolvedCost,'7.5');assert.ok(l.nodes[0].raw.includes('x=@x'));assert.ok(l.nodes[0].conditions[0].startsWith('Bypass'));assert.equal(focusLayout(raw).positions.size,0);
+});

@@ -738,6 +738,7 @@ const K:Record<string,string>={
  "Image preview unavailable":"이미지 미리보기 불가",
  "Original image":"원본 이미지",
  "Incomplete source inventory":"일부 원본 목록 누락",
+ "Recovered source — read only":"복구된 원본 — 조회 전용",
  "View exported mod":"내보낸 모드 보기",
  "Refresh packages":"목록 새로고침",
  "Package location":"패키지 위치",

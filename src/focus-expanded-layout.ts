@@ -3,16 +3,16 @@ import {focusLayout,focusLayoutNodes,FOCUS_NODE_LIMIT,type FocusImportedSource} 
 import type {FocusTreeRecord} from './focus-country-catalog.ts';
 // Static, directed prerequisite reachability from explicit roots only.
 // This is a candidate source view, not evaluation of allow_branch or game state.
-export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[],assumptions:ReadonlyMap<string,number>=new Map()){
+export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[],assumptions:ReadonlyMap<string,number>=new Map(),constants:ReadonlyMap<string,string>=new Map()){
  const index=focusImportIndex(records),direct=focusDirectImports(raw,index);
- const local=focusLayoutNodes(raw);if(local.length>FOCUS_NODE_LIMIT)throw Error('Expanded focus preview exceeds '+FOCUS_NODE_LIMIT+' nodes');const localIds=new Set(local.map(n=>n.id.toLowerCase()));
+ const local=focusLayoutNodes(raw,constants);if(local.length>FOCUS_NODE_LIMIT)throw Error('Expanded focus preview exceeds '+FOCUS_NODE_LIMIT+' nodes');const localIds=new Set(local.map(n=>n.id.toLowerCase()));
  const candidates=new Map<string,{record:FocusTreeRecord;parents:string[]}>();
  const diagnostics:string[]=[];
  for(const record of records){
   if(record.kind==='tree')continue;
   const matches=index.get(record.id.toLowerCase());
   if(matches?.length!==1||matches[0].id!==record.id||record.issues.length||localIds.has(record.id.toLowerCase()))continue;
-  const nodes=focusLayoutNodes(record.raw);
+  const nodes=focusLayoutNodes(record.raw,record.constants);
   if(nodes.length!==1||nodes[0].id!==record.id){diagnostics.push('Unsupported definition: '+record.id);continue;}
   candidates.set(record.id,{record,parents:nodes[0].prerequisites.flat()});
  }
@@ -35,7 +35,7 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
    add(id,source.root);
   }
  }
- const layout=focusLayout(raw,[...included].map(([id,source])=>({raw:candidates.get(id)!.record.raw,source})),assumptions);
+ const layout=focusLayout(raw,[...included].map(([id,source])=>({raw:candidates.get(id)!.record.raw,constants:candidates.get(id)!.record.constants,source})),assumptions,constants);
  const exact=new Set(layout.nodes.map(n=>n.id));
  for(const node of layout.nodes){
   for(const ref of new Set([...node.prerequisites.flat(),...node.exclusive.flat(),...(node.relative?[node.relative]:[])])){
