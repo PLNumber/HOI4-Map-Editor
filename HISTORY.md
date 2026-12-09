@@ -1099,3 +1099,7 @@
 
 ## M1-26a/b native continuous-focus source inventory and inspection (2026-12-09)
 - M1-25f quick CI 48284409553 passed. Directly inspected private supplied FULL(ACTUALLY NOT).zip nested 02-Common.zip and 06-Interface.zip: common/continuous_focus/generic.txt declares one continuous_focus_palette, 14 ordered focus entries; palette-level position, country/default/reset fields, per-focus icon, daily_cost, available/enable, modifier/idea, select/cancel_effect and AI fields. nationalfocusview.gui contains continuous_focus_window and continuous_national_focus_item, separate from ordinary focus graph. Add native source inventory scope, separate continuous catalog filter and source inspector with original image references, daily cost and raw grouped fields. Do not invent x/y, connection lines, palette visibility or grid layout. Continuous records excluded from ordinary shared import lookup, read-only; no game resources committed. Added synthetic catalog/source regressions and native path-scope assertion. Exact GUI reproduction, native editing/export and engine selection semantics still pending; quick CI pending, full native/GUI/package not run.
+
+
+## Product goal documentation (user directive)
+- Added README.md and PROJECT_GOALS.md with the five explicit user goals, native HOI4 system fidelity, full modding scope and acceptance criteria; linked the requirements in AGENTS.md. Previous M1-26a/b quick CI 48329402435 passed. Documentation only; no application changes, new runtime tests, or main merge.
