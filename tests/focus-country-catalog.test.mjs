@@ -12,3 +12,6 @@ test('recover only one trailing brace for read-only inventory; strict parse unch
 test('file constants are preceding, exact and unambiguous; original raw retained',()=>{
  const raw='@x = -2 @dupe=1 focus_tree={id=t focus={id=a x=@x y=@later cost=@dupe}} @later=3 @DUPE=2 shared_focus={id=b x=@later y=@x}';const [t,b]=focusCountryRecords({path:'f.txt',raw});assert.equal(t.constants.get('@x'),'-2');assert.equal(t.constants.has('@later'),false);assert.equal(t.constants.has('@dupe'),false);assert.equal(b.constants.get('@later'),'3');assert.ok(t.raw.includes('x=@x'));
 });
+
+
+test('continuous focus palette is a separate catalog kind, never a shared definition',()=>{const [r]=focusCountryRecords({path:'common/continuous_focus/example.txt',raw:'continuous_focus_palette={id=p default=yes position={x=50 y=1000} focus={id=a daily_cost=1} focus={id=b daily_cost=1}}'});assert.equal(r.kind,'continuous');assert.deepEqual(r.focusIds,['a','b']);assert.ok(focusCountryMatches(r,'continuous'));assert.ok(!focusCountryMatches(r,'shared'));});

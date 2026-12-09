@@ -9,7 +9,7 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
  const candidates=new Map<string,{record:FocusTreeRecord;parents:string[]}>();
  const diagnostics:string[]=[];
  for(const record of records){
-  if(record.kind==='tree')continue;
+  if(record.kind!=='shared'&&record.kind!=='joint')continue;
   const matches=index.get(record.id.toLowerCase());
   if(matches?.length!==1||matches[0].id!==record.id||record.issues.length||localIds.has(record.id.toLowerCase()))continue;
   const nodes=focusLayoutNodes(record.raw,record.constants);
@@ -19,7 +19,7 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
  const children=new Map<string,string[]>();
  for(const [id,{parents}] of candidates)for(const parent of new Set(parents)){const rows=children.get(parent)??[];rows.push(id);children.set(parent,rows);}
  const included=new Map<string,FocusImportedSource>(),queue:string[]=[];
- function add(id:string,root:string){if(included.has(id))return;const item=candidates.get(id);if(!item||item.record.kind==='tree')return;
+ function add(id:string,root:string){if(included.has(id))return;const item=candidates.get(id);if(!item||(item.record.kind!=='shared'&&item.record.kind!=='joint'))return;
   if(local.length+included.size>=FOCUS_NODE_LIMIT)throw Error('Expanded focus preview exceeds '+FOCUS_NODE_LIMIT+' nodes');
   included.set(id,{path:item.record.path,kind:item.record.kind,root});queue.push(id);
  }

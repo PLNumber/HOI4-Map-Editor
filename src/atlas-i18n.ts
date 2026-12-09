@@ -18,6 +18,8 @@ const K:Record<string,string>={
  "Destination not in unique source catalog":"고유한 원본 대상 트리를 찾을 수 없음",
  "Conditional layout assumptions":"조건부 배치 가정",
  "Conditional layout source":"조건부 배치 원본",
+ "Continuous focuses":"지속 중점",
+ "Daily cost":"일일 비용",
  "Offset variant":"좌표 변형 선택",
  "Reset offset assumptions":"좌표 가정 초기화",
  "Base coordinates":"기본 좌표",

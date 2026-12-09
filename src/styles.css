@@ -351,3 +351,5 @@ button.v-primary:disabled{cursor:default}
 .focus-transition-panel[hidden]{display:none!important}.focus-transition-panel select,.focus-transition-panel button{width:100%;min-width:0;margin:4px 0}.focus-transition-panel pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.focus-transition-panel p{font-size:12px;overflow-wrap:anywhere}
 
 .focus-all-source-fields[hidden]{display:none!important}.focus-all-source-fields details{margin:4px 0 4px 8px}.focus-all-source-fields pre{max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.focus-workspace[data-continuous=true]{grid-template-columns:minmax(0,1fr)!important}.focus-workspace[data-continuous=true] .focus-graph{display:none!important}

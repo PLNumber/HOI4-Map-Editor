@@ -1,6 +1,6 @@
 import {parseScript,recoverScriptTrailingBrace,type ScriptNode} from './script-document.ts';
 import {scanCatalogRecords,type CatalogSource} from './source-catalog-scan.ts';
-export type FocusTreeRecord={id:string;path:string;kind:'tree'|'shared'|'joint';tags:string[];originalTags:string[];complex:boolean;focusIds:string[];raw:string;issues:string[];constants?:ReadonlyMap<string,string>;recovered?:boolean};
+export type FocusTreeRecord={id:string;path:string;kind:'tree'|'shared'|'joint'|'continuous';tags:string[];originalTags:string[];complex:boolean;focusIds:string[];raw:string;issues:string[];constants?:ReadonlyMap<string,string>;recovered?:boolean};
 const scalar=(raw:string,n:ScriptNode|undefined)=>n&&n.operator==='='&&!n.children?raw.slice(n.valueStart,n.valueEnd):undefined;
 const exact=(raw:string,nodes:ScriptNode[],key:string)=>{const hits=nodes.filter(n=>n.key===key);return hits.length===1?scalar(raw,hits[0]):undefined;};
 const tagPattern=/^[A-Z0-9]{3}$/;
@@ -34,13 +34,13 @@ function recordsFromRoots(source:CatalogSource,roots:ScriptNode[],recovered=fals
  for(const n of roots){
   // Only unique, preceding literal file constants. No expression evaluation.
   if(n.key?.startsWith('@')){const v=scalar(raw,n);if(counts.get(n.key.toLowerCase())===1&&/^@[A-Za-z0-9_]+$/.test(n.key)&&v!==undefined&&/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)&&Number.isFinite(Number(v)))constants.set(n.key,v);continue;}
-  if(!['focus_tree','shared_focus','joint_focus'].includes(n.key??''))continue;
+  if(!['focus_tree','shared_focus','joint_focus','continuous_focus_palette'].includes(n.key??''))continue;
   if(n.operator!=='='||!n.children||raw[n.valueStart]!=='{')throw Error('Unsupported focus root');
   const id=exact(raw,n.children,'id');if(!id||! /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]{0,127}$/u.test(id))throw Error('Invalid focus root ID');
-  const kind=n.key==='focus_tree'?'tree':n.key==='shared_focus'?'shared':'joint';
-  const {tags,originalTags,complex}=kind==='tree'?selection(raw,n.children):{tags:[],originalTags:[],complex:false};
+  const kind=n.key==='focus_tree'?'tree':n.key==='shared_focus'?'shared':n.key==='joint_focus'?'joint':'continuous';
+  const {tags,originalTags,complex}=kind==='tree'||kind==='continuous'?selection(raw,n.children):{tags:[],originalTags:[],complex:false};
   const focusIds:string[]=[],issues:string[]=[];
-  if(kind==='tree')for(const f of n.children.filter(x=>x.key==='focus')){const key=f.children&&exact(raw,f.children,'id');if(key)focusIds.push(key);else issues.push('Missing or ambiguous focus ID');}
+  if(kind==='tree'||kind==='continuous')for(const f of n.children.filter(x=>x.key==='focus')){const key=f.children&&exact(raw,f.children,'id');if(key)focusIds.push(key);else issues.push('Missing or ambiguous focus ID');}
   else focusIds.push(id);
   if(new Set(focusIds.map(s=>s.toLowerCase())).size!==focusIds.length)issues.push('Duplicate focus IDs');
   if(recovered)issues.push('Recovered source — read only');
@@ -62,4 +62,4 @@ export function scanFocusCountries(sources:readonly CatalogSource[]){
  for(const r of scan.value)if(counts.get(r.kind+'\0'+r.id.toLowerCase())!==1)r.issues.push('Duplicate root ID');
  return scan;
 }
-export function focusCountryMatches(row:FocusTreeRecord,country:string){return !country||country==='shared'&&row.kind!=='tree'||country==='unresolved'&&row.kind==='tree'&&(row.complex||(!row.tags.length&&!row.originalTags.length))||row.tags.includes(country)||row.originalTags.includes(country);}
+export function focusCountryMatches(row:FocusTreeRecord,country:string){return !country||country==='shared'&&(row.kind==='shared'||row.kind==='joint')||country==='continuous'&&row.kind==='continuous'||country==='unresolved'&&row.kind==='tree'&&(row.complex||(!row.tags.length&&!row.originalTags.length))||row.tags.includes(country)||row.originalTags.includes(country);}

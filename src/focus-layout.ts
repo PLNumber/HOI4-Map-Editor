@@ -1,7 +1,7 @@
 import {parseScript,type ScriptNode} from './script-document.ts';
 export type FocusImportedSource={path:string;kind:'shared'|'joint';root:string};
 export type FocusOffsetVariant={x?:number;y?:number;trigger?:string;raw:string;supported:boolean};
-export type FocusLayoutNode={offsets:FocusOffsetVariant[];branchConditions:string[];assumedOffset?:number;imported?:FocusImportedSource;id:string;raw:string;x?:number;y?:number;relative?:string;relativeInvalid:boolean;icon?:string;iconsRaw:string[];cost?:string;resolvedCost?:string;prerequisites:string[][];exclusive:string[][];conditions:string[];rewards:string[];issues:string[]};
+export type FocusLayoutNode={offsets:FocusOffsetVariant[];branchConditions:string[];assumedOffset?:number;imported?:FocusImportedSource;id:string;raw:string;x?:number;y?:number;relative?:string;relativeInvalid:boolean;icon?:string;iconsRaw:string[];cost?:string;resolvedCost?:string;dailyCost?:string;prerequisites:string[][];exclusive:string[][];conditions:string[];rewards:string[];issues:string[]};
 export type FocusPosition={x:number;y:number};
 // Resource guard, not an engine rule. Reference mods exceed the previous 500-node cap.
 export const FOCUS_NODE_LIMIT=2048;
@@ -25,8 +25,8 @@ function offsets(raw:string,fields:ScriptNode[],constants:ReadonlyMap<string,str
 function resolveConstant(value:string|undefined,constants:ReadonlyMap<string,string>){return value?.startsWith('@')?constants.get(value):value;}
 export function focusLayoutNodes(raw:string,constants:ReadonlyMap<string,string>=new Map()){
  const roots=parseScript(raw),root=roots[0];
- if(roots.length!==1||!root?.children||!['focus_tree','shared_focus','joint_focus'].includes(root.key??'')||root.operator!=='='||raw[root.valueStart]!=='{')throw Error('Unsupported focus layout root');
- const entries=root.key==='focus_tree'?root.children.filter(n=>n.key==='focus'):[root];
+ if(roots.length!==1||!root?.children||!['focus_tree','shared_focus','joint_focus','continuous_focus_palette'].includes(root.key??'')||root.operator!=='='||raw[root.valueStart]!=='{')throw Error('Unsupported focus layout root');
+ const entries=root.key==='focus_tree'||root.key==='continuous_focus_palette'?root.children.filter(n=>n.key==='focus'):[root];
  const nodes:FocusLayoutNode[]=[];
  for(const n of entries){
   if(!n.children||n.operator!=='='||raw[n.valueStart]!=='{')continue;
@@ -34,9 +34,17 @@ export function focusLayoutNodes(raw:string,constants:ReadonlyMap<string,string>
   const x=integer(resolveConstant(direct(raw,fields,'x'),constants)),y=integer(resolveConstant(direct(raw,fields,'y'),constants)),relative=direct(raw,fields,'relative_position_id');
   const relativeInvalid=fields.some(n=>n.key==='relative_position_id')&&(!relative||! /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]{0,127}$/u.test(relative));
   const icon=direct(raw,fields,'icon'),cost=direct(raw,fields,'cost');
-  nodes.push({id,offsets:offsets(raw,fields,constants),branchConditions:rawFields(raw,fields,['allow_branch']),raw:raw.slice(n.start,n.end),x,y,relative,relativeInvalid,icon:icon&&/^(?:"?GFX_|"?gfx\/)/i.test(icon)?icon:undefined,iconsRaw:rawFields(raw,fields,['icon']),cost,resolvedCost:cost?.startsWith('@')?constants.get(cost):undefined,prerequisites:groups(raw,fields,'prerequisite'),exclusive:groups(raw,fields,'mutually_exclusive'),conditions:rawFields(raw,fields,['available','bypass','allow_branch','available_if_capitulated','cancel_if_invalid']),rewards:rawFields(raw,fields,['completion_reward','select_effect']),issues:[]});
+  nodes.push({id,offsets:offsets(raw,fields,constants),branchConditions:rawFields(raw,fields,['allow_branch']),raw:raw.slice(n.start,n.end),x,y,relative,relativeInvalid,icon:icon&&/^(?:"?GFX_|"?gfx\/)/i.test(icon)?icon:undefined,iconsRaw:rawFields(raw,fields,['icon']),cost,dailyCost:direct(raw,fields,'daily_cost'),resolvedCost:cost?.startsWith('@')?constants.get(cost):undefined,prerequisites:groups(raw,fields,'prerequisite'),exclusive:groups(raw,fields,'mutually_exclusive'),conditions:rawFields(raw,fields,['available','bypass','allow_branch','available_if_capitulated','cancel_if_invalid','enable']),rewards:rawFields(raw,fields,['completion_reward','select_effect','cancel_effect','modifier','idea']),issues:[]});
  }
  return nodes;
+}
+// A continuous palette has one native position block, not per-focus x/y or a dependency graph.
+// Expose its ordered definitions without inventing board geometry or evaluating triggers.
+export function continuousFocusSource(raw:string,constants:ReadonlyMap<string,string>=new Map()){
+ const roots=parseScript(raw);if(roots.length!==1||roots[0].key!=='continuous_focus_palette')throw Error('Expected one continuous focus palette');
+ const nodes=focusLayoutNodes(raw,constants),counts=new Map<string,number>();for(const n of nodes){const key=n.id.toLowerCase();counts.set(key,(counts.get(key)??0)+1);}
+ for(const n of nodes)if(counts.get(n.id.toLowerCase())!==1)n.issues.push('Duplicate focus ID');
+ return {nodes,positions:new Map<number,FocusPosition>(),edges:[] as {from:number;to:number;kind:'required'|'alternative'|'exclusive'}[]};
 }
 export function focusLayout(raw:string,imports:readonly {raw:string;source:FocusImportedSource;constants?:ReadonlyMap<string,string>}[]=[],assumptions:ReadonlyMap<string,number>=new Map(),constants:ReadonlyMap<string,string>=new Map()){
  const nodes=focusLayoutNodes(raw,constants);

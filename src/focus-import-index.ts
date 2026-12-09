@@ -7,7 +7,7 @@ const literal=/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]{0,127}$/u;
 // Index all definition identities, including ordinary nodes, to avoid false unique imports.
 export function focusImportIndex(records:readonly FocusTreeRecord[]){
  const definitions=new Map<string,Definition[]>();
- for(const record of records)for(const id of record.focusIds){
+ for(const record of records)if(record.kind!=='continuous')for(const id of record.focusIds){
   const key=id.toLowerCase(),list=definitions.get(key)??[];
   list.push({record,id});definitions.set(key,list);
  }
