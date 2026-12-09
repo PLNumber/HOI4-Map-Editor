@@ -56,7 +56,7 @@ export function parseScript(source: string): ScriptNode[] {
 export function recoverScriptTrailingBrace(source:string):ScriptNode[] {
   try{return parseScript(source);}catch(error){
     if(!(error instanceof Error)||error.message!=='Unexpected closing brace')throw error;
-    const last=tokens(source).at(-1);
+    const all=tokens(source),last=all[all.length-1];
     if(last?.text!=='}')throw error;
     return parseScript(source.slice(0,last.start));
   }
