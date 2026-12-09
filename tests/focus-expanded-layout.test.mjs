@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {focusCountryRecords} from '../src/focus-country-catalog.ts';
+import {focusExpandedLayout} from '../src/focus-expanded-layout.ts';
+const raw='focus_tree={id=t shared_focus=s joint_focus=j focus={id=a x=0 y=0} focus={id=b x=1 y=1 prerequisite={focus=s}}}';
+const sources=(tree=raw,extra='')=>[...focusCountryRecords({path:'t.txt',raw:tree}),...focusCountryRecords({path:'shared.txt',raw:'shared_focus={id=s x=2 y=0} shared_focus={id=c x=1 y=1 relative_position_id=s prerequisite={focus=s} allow_branch={always=no}} shared_focus={id=d x=0 y=1 relative_position_id=c prerequisite={focus=c}} shared_focus={id=unrelated x=9 y=9} joint_focus={id=j x=5 y=0} joint_focus={id=k x=0 y=1 relative_position_id=j prerequisite={focus=j}} '+extra})];
+test('expand direct roots and transitive same-kind descendants, retaining source positions and edges',()=>{
+ const {layout,imported}=focusExpandedLayout(raw,sources());
+ assert.equal(imported,5);
+ assert.deepEqual(layout.nodes.map(n=>n.id),['a','b','s','j','c','k','d']);
+ const c=layout.nodes.findIndex(n=>n.id==='c'),s=layout.nodes.findIndex(n=>n.id==='s');
+ assert.deepEqual(layout.positions.get(c),{x:3,y:1});
+ assert.deepEqual(layout.nodes[c].imported,{path:'shared.txt',kind:'shared',root:'s'});
+ assert.ok(layout.edges.some(e=>e.from===s&&e.to===c));
+ assert.ok(layout.edges.some(e=>e.from===s&&e.to===1));
+ assert.equal(layout.nodes[c].conditions.length,1);
+});
+test('do not pull unrelated roots, external parents, or ambiguous definitions into preview',()=>{
+ const tree='focus_tree={id=t shared_focus=s focus={id=a x=0 y=0}}';
+ const result=focusExpandedLayout(tree,sources(tree,'shared_focus={id=S x=8 y=8}'));
+ assert.deepEqual(result.layout.nodes.map(n=>n.id),['a']);
+ assert.ok(result.diagnostics.some(d=>d.includes('ambiguous')));
+ const outside='focus_tree={id=t shared_focus=s focus={id=a x=0 y=0 prerequisite={focus=unrelated}}}';
+ const next=focusExpandedLayout(outside,sources(outside));
+ assert.ok(next.diagnostics.some(d=>d.includes('outside preview')));
+ assert.ok(!next.layout.nodes.some(n=>n.id==='unrelated'));
+});
+test('cycles terminate without adding duplicate nodes; cross-kind candidates remain diagnostic',()=>{
+ const tree='focus_tree={id=t shared_focus=s focus={id=a x=0 y=0}}';
+ const records=focusCountryRecords({path:'t.txt',raw:tree+' shared_focus={id=s x=1 y=0 prerequisite={focus=c}} shared_focus={id=c x=2 y=0 prerequisite={focus=s}} joint_focus={id=j x=3 y=0 prerequisite={focus=s}}'});
+ const result=focusExpandedLayout(tree,records);
+ assert.equal(result.imported,2);
+ assert.ok(result.diagnostics.some(d=>d.includes('Cross-kind')));
+});

@@ -1,5 +1,8 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Shared preview":"공유 중점 보기",
+ "Expanded source preview — read only, conditions not evaluated":"통합 원본 미리보기 · 읽기 전용 · 조건 미평가",
+ "Imported focuses":"가져온 중점",
  "Direct imports only — read only, no conditional layout":"직접 가져온 중점만 조회 · 읽기 전용 · 조건부 배치 미적용",
  "View imported definition":"가져온 정의 보기",
  "Focus import missing":"원본 정의 누락",
