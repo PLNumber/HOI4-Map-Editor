@@ -108,8 +108,9 @@ try{
   assert.equal(await d.locator('.focus-graph-node[data-imported]').count(),2);
   await ids.selectOption({label:'BBB_start'});
   const assumptions=d.locator('.focus-assumption-panel');await assumptions.locator('summary').click();
-  await assumptions.getByLabel('Offset variant',{exact:true}).selectOption('0');
-  assert.equal(await d.locator('.focus-graph-node[data-assumed-offset=true]').count(),1);
+  assert.match(await assumptions.locator('pre').innerText(),/offset\s*=\s*\{/);
+  assert.equal(await assumptions.locator('select,button').count(),0);
+  assert.equal(await d.locator('.focus-graph-node[data-assumed-offset=true]').count(),0);
   await d.getByRole('button',{name:'Shared preview',exact:true}).click();
   assert.equal(await ids.locator('option').count(),2);
  });

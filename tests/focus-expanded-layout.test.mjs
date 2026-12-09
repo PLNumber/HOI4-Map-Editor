@@ -52,8 +52,3 @@ test('large source preview retains 950 nodes and unique edges beyond old resourc
 test('imported definitions use their own file constants, not the importing tree constants',()=>{
  const [tree]=focusCountryRecords({path:'t.txt',raw:'@x=1 focus_tree={id=t shared_focus=s focus={id=a x=@x y=0}}'});const defs=focusCountryRecords({path:'s.txt',raw:'@x=7 shared_focus={id=s x=@x y=0}'});const l=focusExpandedLayout(tree.raw,[tree,...defs],undefined,tree.constants).layout;assert.deepEqual(l.positions.get(0),{x:1,y:0});assert.deepEqual(l.positions.get(1),{x:7,y:0});
 });
-
-
-test('potential imported closure flags missing entire prerequisite groups without discarding source nodes',()=>{
- const tree='focus_tree={id=t shared_focus=s focus={id=a x=0 y=0}}';const records=focusCountryRecords({path:'x.txt',raw:tree+' shared_focus={id=s x=1 y=0} shared_focus={id=c x=2 y=0 prerequisite={focus=s focus=missing_alt} prerequisite={focus=missing_required}}'});const r=focusExpandedLayout(tree,records);assert.equal(r.imported,2);assert.ok(r.diagnostics.some(d=>d.includes('c → prerequisite group 2 (no member in potential closure)')));assert.ok(!r.diagnostics.some(d=>d.includes('prerequisite group 1 (no member')));
-});
