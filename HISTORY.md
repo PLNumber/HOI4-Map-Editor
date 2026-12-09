@@ -1103,3 +1103,7 @@
 
 ## Product goal documentation (user directive)
 - Added README.md and PROJECT_GOALS.md with the five explicit user goals, native HOI4 system fidelity, full modding scope and acceptance criteria; linked the requirements in AGENTS.md. Previous M1-26a/b quick CI 48329402435 passed. Documentation only; no application changes, new runtime tests, or main merge.
+
+
+## Five-goal evidence review (2026-12-10)
+- Added GOAL_EVALUATION.md, linked from README and PROJECT_GOALS. Evidence review of existing audit/roadmap/history and registered native IPC/frontend restore paths at 0c19228. Maturity G1 3/4, G2 1/4, G3 2/4, G4 2/4, G5 2/4; not percentages. Prior native package and checkpoint evidence do not establish general native mod folder import/reopen. Proposed common source and project lifecycle priority. Documentation only; no fresh GUI/native/game test, application changes or main merge.

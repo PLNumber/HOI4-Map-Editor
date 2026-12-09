@@ -44,6 +44,7 @@ npm run tauri dev
 ## 문서
 
 - [PROJECT_GOALS.md](PROJECT_GOALS.md): 사용자 확정 목표, 범위 및 완료 기준
+- [GOAL_EVALUATION.md](GOAL_EVALUATION.md): 5대 목표별 현재 평가와 개발 공백
 - [AGENTS.md](AGENTS.md): 개발·검수·Git 운영 규칙
 - [HISTORY.md](HISTORY.md): 변경 이력 및 실제 검사 결과
 - [Authoring roadmap](docs/authoring-roadmap.md): 구현 계획
