@@ -95,7 +95,9 @@ export function routeFocusLink(boxes:ReadonlyMap<number,FocusNodeBox>,from:numbe
   for(const x of lanes)candidates.push([s,exit,{x,y:exit.y},{x,y:entry.y},entry,t]);
  }
  candidates.sort((p,q)=>routeLength(p)-routeLength(q));
- const clear=candidates.find(p=>focusRouteClear(p,obstacles));
+ // Limit expensive alternative-route searches on large boards. The existing
+ // obstructed diagnostic remains visible if no checked route is clear.
+ const clear=(boxes.size>500?candidates.slice(0,24):candidates).find(p=>focusRouteClear(p,obstacles));
  return clear?{points:clear,clear:true}:{points:simple,clear:false};
 }
 

@@ -2,7 +2,7 @@ import {parseScript,type ScriptNode} from './script-document.ts';
 import {previewIdeaChange} from './idea-preview-edit.ts';
 import {patchContentScript,patchContentGroup,patchConditionalEffect,patchConditionalGroup,structuralModifierKeys} from './content-script-edit.ts';
 import {previewCreateIdea,previewDuplicateIdea} from './idea-structure.ts';
-import {focusLayout} from './focus-layout.ts';
+import {focusLayout,FOCUS_NODE_LIMIT} from './focus-layout.ts';
 import {patchFocusTransition} from './focus-transition.ts';
 import {previewCreateFocus,previewDuplicateFocus,structuralFocusIcon} from './focus-structure-preview.ts';
 import {previewFocusRelation,structuralFocusRelation,type FocusRelationKind} from './focus-relations.ts';
@@ -37,7 +37,7 @@ function coordinatePair(value:string):[string,string]{
  return [parts[0],parts[1]];
 }
 function completeLayout(raw:string){
- const layout=focusLayout(raw);if(!layout.nodes.length||layout.nodes.length>500||layout.positions.size!==layout.nodes.length||layout.nodes.some(n=>n.issues.length))throw Error('Complete unambiguous focus layout required');
+ const layout=focusLayout(raw);if(!layout.nodes.length||layout.nodes.length>FOCUS_NODE_LIMIT||layout.positions.size!==layout.nodes.length||layout.nodes.some(n=>n.issues.length))throw Error('Complete unambiguous focus layout required');
  return layout;
 }
 export function patchFocusPosition(raw:string,tree:string,id:string,value:string){

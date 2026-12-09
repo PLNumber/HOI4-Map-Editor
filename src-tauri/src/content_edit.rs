@@ -1,5 +1,7 @@
 //! Independent, bounded replay of existing numeric content properties.
 use serde::Deserialize;
+// Matches the frontend resource guard; not a game-engine limit.
+const FOCUS_NODE_LIMIT:usize=2048;
 use std::{collections::{BTreeMap,HashSet},fs,path::Path};
 #[derive(Clone,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,7 +59,7 @@ fn layout(tree:&str)->Result<(),String>{
   let relative=if matches(f,"relative_position_id")?.is_empty(){None}else{let v=scalar(f,unique(f,"relative_position_id")?)?;if !symbol(v){return Err("Invalid relative focus identity".into());}Some(v)};
   nodes.insert(name,(x,y,relative));
  }
- if nodes.is_empty()||nodes.len()>500{return Err("Invalid focus layout size".into());}
+ if nodes.is_empty()||nodes.len()>FOCUS_NODE_LIMIT{return Err("Invalid focus layout size".into());}
  fn resolve<'a>(name:&'a str,nodes:&BTreeMap<&'a str,(i32,i32,Option<&'a str>)>,done:&mut BTreeMap<&'a str,(i32,i32)>,active:&mut HashSet<&'a str>,depth:usize)->Result<(i32,i32),String>{
   if let Some(p)=done.get(name){return Ok(*p);}
   if depth>128||!active.insert(name){return Err("Cyclic or excessive relative focus chain".into());}
@@ -261,7 +263,7 @@ fn validate_relation_graph<'a>(tree:&'a str,external:&BTreeMap<String,&'a str>,p
    nodes.insert(name,(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?));
   }
  }
- if nodes.len()>500{return Err("Unsupported focus tree size".into());}
+ if nodes.len()>FOCUS_NODE_LIMIT{return Err("Unsupported focus tree size".into());}
  for (&name,(p,e)) in &nodes{
   let exclusive:HashSet<_>=e.iter().flatten().copied().collect();
   if p.iter().chain(e).flatten().any(|&v|v==name||!nodes.contains_key(v))||p.iter().flatten().any(|&v|exclusive.contains(v)){return Err("External, self or conflicting focus relation".into());}
@@ -346,14 +348,18 @@ fn validate_source_relations(tree:&str,files:&BTreeMap<String,String>)->Result<(
   if (kind=="joint_focus"&&*actual!="joint_focus")||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous or wrong-kind import: {name}"));}
   external.insert(name.to_owned(),*definition);queue.push(name.to_owned());
  }
+ let mut children:BTreeMap<String,Vec<&String>>=BTreeMap::new();
+ for (name,(_,_,parents)) in &definitions{for parent in parents{children.entry(parent.to_ascii_lowercase()).or_default().push(name);}}
  let mut cursor=0;
  while cursor<queue.len(){
   let parent=queue[cursor].clone();cursor+=1;
-  for (name,(_,definition,parents)) in &definitions{
-   if external.contains_key(name)||!parents.iter().any(|p|p.eq_ignore_ascii_case(&parent)){continue;}
+  let folded=parent.to_ascii_lowercase();
+  for &name in children.get(&folded).into_iter().flatten(){
+   let (_,definition,parents)=&definitions[name];
+   if external.contains_key(name){continue;}
    if !parents.contains(&parent.as_str())||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous focus descendant: {name}"));}
    external.insert(name.clone(),*definition);queue.push(name.clone());
-   if external.len()>500{return Err("Imported focus limit".into());}
+   if external.len()>FOCUS_NODE_LIMIT{return Err("Imported focus limit".into());}
   }
  }
  let wanted:Vec<_>=external.keys().map(|s|s.to_ascii_lowercase()).collect();

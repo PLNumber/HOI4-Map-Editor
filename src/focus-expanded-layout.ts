@@ -1,11 +1,11 @@
 import {focusDirectImports,focusImportIndex} from './focus-import-index.ts';
-import {focusLayout,focusLayoutNodes,type FocusImportedSource} from './focus-layout.ts';
+import {focusLayout,focusLayoutNodes,FOCUS_NODE_LIMIT,type FocusImportedSource} from './focus-layout.ts';
 import type {FocusTreeRecord} from './focus-country-catalog.ts';
 // Static, directed prerequisite reachability from explicit roots only.
 // This is a candidate source view, not evaluation of allow_branch or game state.
 export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[],assumptions:ReadonlyMap<string,number>=new Map()){
  const index=focusImportIndex(records),direct=focusDirectImports(raw,index);
- const local=focusLayoutNodes(raw),localIds=new Set(local.map(n=>n.id.toLowerCase()));
+ const local=focusLayoutNodes(raw);if(local.length>FOCUS_NODE_LIMIT)throw Error('Expanded focus preview exceeds '+FOCUS_NODE_LIMIT+' nodes');const localIds=new Set(local.map(n=>n.id.toLowerCase()));
  const candidates=new Map<string,{record:FocusTreeRecord;parents:string[]}>();
  const diagnostics:string[]=[];
  for(const record of records){
@@ -20,7 +20,7 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
  for(const [id,{parents}] of candidates)for(const parent of new Set(parents)){const rows=children.get(parent)??[];rows.push(id);children.set(parent,rows);}
  const included=new Map<string,FocusImportedSource>(),queue:string[]=[];
  function add(id:string,root:string){if(included.has(id))return;const item=candidates.get(id);if(!item||item.record.kind==='tree')return;
-  if(local.length+included.size>=500)throw Error('Expanded focus preview exceeds 500 nodes');
+  if(local.length+included.size>=FOCUS_NODE_LIMIT)throw Error('Expanded focus preview exceeds '+FOCUS_NODE_LIMIT+' nodes');
   included.set(id,{path:item.record.path,kind:item.record.kind,root});queue.push(id);
  }
  for(const row of direct){

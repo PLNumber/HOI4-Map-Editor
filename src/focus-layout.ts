@@ -3,6 +3,8 @@ export type FocusImportedSource={path:string;kind:'shared'|'joint';root:string};
 export type FocusOffsetVariant={x?:number;y?:number;trigger?:string;raw:string;supported:boolean};
 export type FocusLayoutNode={offsets:FocusOffsetVariant[];branchConditions:string[];assumedOffset?:number;imported?:FocusImportedSource;id:string;raw:string;x?:number;y?:number;relative?:string;relativeInvalid:boolean;icon?:string;iconsRaw:string[];cost?:string;prerequisites:string[][];exclusive:string[][];conditions:string[];rewards:string[];issues:string[]};
 export type FocusPosition={x:number;y:number};
+// Resource guard, not an engine rule. Reference mods exceed the previous 500-node cap.
+export const FOCUS_NODE_LIMIT=2048;
 const scalar=(raw:string,n:ScriptNode|undefined)=>n&&n.operator==='='&&!n.children?raw.slice(n.valueStart,n.valueEnd):undefined;
 function direct(raw:string,nodes:ScriptNode[],key:string){const hits=nodes.filter(n=>n.key===key);return hits.length===1?scalar(raw,hits[0]):undefined;}
 function integer(value:string|undefined){return value&&/^[+-]?\d+$/.test(value)&&Number.isSafeInteger(Number(value))&&Math.abs(Number(value))<=10000?Number(value):undefined;}
@@ -61,8 +63,8 @@ export function focusLayout(raw:string,imports:readonly {raw:string;source:Focus
  for(let i=0;i<nodes.length;i++)resolve(i);
  const occupied=new Map<string,number[]>();for(const [i,p] of positions){const key=p.x+','+p.y,list=occupied.get(key)??[];list.push(i);occupied.set(key,list);}
  for(const ids of occupied.values())if(ids.length>1)for(const i of ids){nodes[i].issues.push('Overlapping focus coordinates');positions.delete(i);}
- const edges:{from:number;to:number;kind:'required'|'alternative'|'exclusive'}[]=[];
- const add=(from:number,to:number,kind:'required'|'alternative'|'exclusive')=>{if(from!==to&&positions.has(from)&&positions.has(to)&&!edges.some(e=>e.from===from&&e.to===to&&e.kind===kind))edges.push({from,to,kind});};
+ const edges:{from:number;to:number;kind:'required'|'alternative'|'exclusive'}[]=[],edgeKeys=new Set<string>();
+ const add=(from:number,to:number,kind:'required'|'alternative'|'exclusive')=>{const key=from+':'+to+':'+kind;if(from!==to&&positions.has(from)&&positions.has(to)&&!edgeKeys.has(key)){edgeKeys.add(key);edges.push({from,to,kind});}};
  for(const [to,n] of nodes.entries()){
   const reference=(id:string)=>{const matches=byId.get(id.toLowerCase());return matches?.length===1&&nodes[matches[0]].id===id?matches[0]:undefined;};
   for(const group of n.prerequisites)for(const id of group){const from=reference(id);if(from!==undefined)add(from,to,group.length>1?'alternative':'required');}

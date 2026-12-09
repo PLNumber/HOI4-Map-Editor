@@ -38,3 +38,12 @@ test('shared import of a joint root retains joint and shared descendants and pro
  const records=focusCountryRecords({path:'t.txt',raw:tree+' joint_focus={id=j x=1 y=0} shared_focus={id=c x=1 y=1 relative_position_id=j prerequisite={focus=j}}'});
  const result=focusExpandedLayout(tree,records);assert.equal(result.imported,2);assert.deepEqual(result.layout.positions.get(2),{x:2,y:1});assert.equal(result.layout.nodes[1].imported.kind,'joint');assert.equal(result.layout.nodes[2].imported.kind,'shared');assert.ok(result.layout.edges.some(e=>e.from===2&&e.to===0));
 });
+
+
+test('large source preview retains 950 nodes and unique edges beyond old resource cap',()=>{
+ const tree='focus_tree={id=t shared_focus=s focus={id=a x=0 y=0}}';
+ const shared=Array.from({length:949},(_,i)=>`shared_focus={id=${i===0?'s':'s'+i} x=${1+i%50} y=${Math.floor(i/50)} ${i===0?'':'prerequisite={focus=s} prerequisite={focus=s}'}}`).join('\n');
+ const records=focusCountryRecords({path:'large.txt',raw:tree+'\n'+shared});
+ const result=focusExpandedLayout(tree,records);
+ assert.equal(result.imported,949);assert.equal(result.layout.nodes.length,950);assert.equal(result.layout.positions.size,950);assert.equal(result.layout.edges.length,948);
+});

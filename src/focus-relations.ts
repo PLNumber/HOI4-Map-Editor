@@ -36,7 +36,7 @@ function inspect(raw:string,treeId:string,candidates:ExternalCandidates=[]){
   const extras=candidates==='provisional'?[...byId.values()].flatMap(n=>[...n.groups.prerequisite,...n.groups.mutually_exclusive].flatMap(g=>g.ids)):candidates;
   for(const id of extras){if(byId.has(id)||imports.has(id))continue;if(!symbol.test(id)||folded.has(id.toLowerCase()))throw Error('Ambiguous external focus identity');folded.add(id.toLowerCase());imports.add(id);}
  }
- if(!byId.size||byId.size+imports.size>500)throw Error('Unsupported focus tree size');
+ if(!byId.size||byId.size+imports.size>2048)throw Error('Unsupported focus tree size');
  for(const n of byId.values()){
   const prereqs=n.groups.prerequisite.flatMap(g=>g.ids),exclusive=n.groups.mutually_exclusive.flatMap(g=>g.ids);
   if([...prereqs,...exclusive].some(id=>id===n.id||!byId.has(id)&&!imports.has(id)))throw Error('External or self focus relation');

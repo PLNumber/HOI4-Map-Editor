@@ -1,4 +1,4 @@
-import {focusLayout} from './focus-layout.ts';
+import {focusLayout,FOCUS_NODE_LIMIT} from './focus-layout.ts';
 import {drawAssetPreview} from './asset-preview.ts';
 import type {PreviewAsset} from './entity-image-preview.ts';
 import {clampFocusZoom,fitFocusZoom,focusZoomScroll,focusVisibleScroll,FOCUS_ZOOM_MIN,FOCUS_ZOOM_MAX} from './focus-viewport.ts';
@@ -43,7 +43,7 @@ let generation=0,scale=1,width=0,height=0,selected=-1,identity='',observer:Inter
   const points=[...layout.positions.entries()];note.textContent=label('Source layout only')+' · '+points.length+'/'+layout.nodes.length;note.title=label('Solid: required · dashed: alternative · red: exclusive');
   if(!points.length)return;
   const xs=points.map(([,p])=>p.x),ys=points.map(([,p])=>p.y),left=Math.min(...xs),top=Math.min(...ys),dx=Math.max(...xs)-left,dy=Math.max(...ys)-top;
-  if(points.length>500||dx>120||dy>100){note.textContent+=' · '+label('Layout exceeds preview bounds');return;}
+  if(layout.nodes.length>FOCUS_NODE_LIMIT||dx>512||dy>512){note.textContent+=' · '+label('Layout exceeds preview bounds');return;}
   const board=focusBoard(layout.positions);width=board.width;height=board.height;surface.style.width=width+'px';surface.style.height=height+'px';
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));svg.style.position='absolute';svg.style.pointerEvents='none';
   const exclusionMarks:{image:SVGImageElement;fallback:SVGTextElement}[]=[];

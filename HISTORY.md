@@ -1077,3 +1077,7 @@
 
 ## R09 comparative focus-system research (2026-12-09)
 - abfe2e3 quick CI #412 passed. Reparsed 82 supplied vanilla focus files: 81 strict lexical parses, 7 joint definitions recoverable from one file with excess final closing brace; no source edits. Inventoried 1,206 private mod focus files across 11 groups and sampled one large file per group. Compared public editor source structures and README evidence; recorded findings, blob references, remaining gaps and grouped acceptance plan in docs/research/09-focus-system-comparative-audit.md. Research-only commit; no package/GUI/native claim or external code copied.
+
+
+## M1-25a large focus graph resource limits (2026-12-09)
+- R09 identifies reference trees beyond the former 500-node cap. Raise frontend preview/replay and native layout/relation resource guards to 2,048 nodes, broaden board span to 512 grid units per axis, deduplicate edges with a set, and index native shared descendants by folded prerequisite rather than scanning all definitions per visited node. Large-board route fallback checks at most 24 alternative paths and retains obstruction diagnostics. Add a synthetic 950-node imported-board regression with duplicate edges. Source coordinates, strict native graph validation and candidate-closure semantics unchanged. No performance benchmark, full native verification, package, actual vanilla GUI or engine acceptance yet; CI pending. No game resources committed.
