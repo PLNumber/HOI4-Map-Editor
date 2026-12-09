@@ -3,6 +3,7 @@ import {previewIdeaChange} from './idea-preview-edit.ts';
 import {patchContentScript,patchContentGroup,patchConditionalEffect,patchConditionalGroup,structuralModifierKeys} from './content-script-edit.ts';
 import {previewCreateIdea,previewDuplicateIdea} from './idea-structure.ts';
 import {focusLayout} from './focus-layout.ts';
+import {patchFocusTransition} from './focus-transition.ts';
 import {previewCreateFocus,previewDuplicateFocus,structuralFocusIcon} from './focus-structure-preview.ts';
 import {previewFocusRelation,structuralFocusRelation,type FocusRelationKind} from './focus-relations.ts';
 import {validateContentSpriteChange} from './content-icon.ts';
@@ -74,6 +75,7 @@ function patchFocusInsertion(raw:string,c:ContentChange){
  throw Error('Invalid structural focus operation');
 }
 export function patchContent(raw:string,change:ContentChange){
+ if(change.kind==='focus'&&change.field.startsWith('transition.'))return patchFocusTransition(raw,change.container,change.id,change.field.slice(11),change.value);
  if(isFocusInsertion(change))return patchFocusInsertion(raw,change);
  if(isIdeaInsertion(change)){
   if(change.container!=='country'||change.value.length>128)throw Error('Unsupported national spirit operation');

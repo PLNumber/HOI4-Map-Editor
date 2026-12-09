@@ -16,3 +16,11 @@ import {stageContentChange} from '../src/content-draft.ts';
 import {checkpointSummary} from '../src/checkpoint-preview.ts';
 import {verifyCheckpointRoundTrip} from '../src/checkpoint-integrity.ts';
 test('content drafts partition with other optional domains and preserve checkpoint round trip',()=>{const p=payload(),raw='focus_tree={id=t focus={id=a cost=5}}';p.contentEdits=stageContentChange([],'common/national_focus/a.txt',raw,{kind:'focus',container:'t',id:'a',field:'cost',value:'7'});assert.deepEqual(compositeCheckpoint(JSON.stringify(p)).map(s=>s.kind),['content']);p.countryNames=[{}];p.gfxEdits=[{name:'GFX_example',texture:'gfx/example.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)}];const slices=compositeCheckpoint(JSON.stringify(p));assert.deepEqual(slices.map(s=>s.kind),['base','gfx','content']);for(const slice of slices)checkpointSummary(slice.raw);assert.equal(checkpointSummary(JSON.stringify(p)).find(r=>r.domain==='Focuses and ideas').count,1);verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(p));const {contentEdits,...rest}=p;assert.throws(()=>verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(rest)));});
+
+test('transition and relation drafts survive composite checkpoint serialization and reject altered output',()=>{
+ const p=payload(),raw='focus_tree={id=t focus={id=a completion_reward={load_focus_tree=old}} focus={id=b}}',path='common/national_focus/t.txt';
+ p.contentEdits=stageContentChange([] ,path,raw,{kind:'focus',container:'t',id:'a',field:'transition.completion_reward',value:'new,no'});
+ p.contentEdits=stageContentChange(p.contentEdits,path,raw,{kind:'focus',container:'t',id:'b',field:'relation_structure.prerequisite.a',value:'add'});
+ const slices=compositeCheckpoint(JSON.stringify(p));assert.equal(slices[0].kind,'content');assert.deepEqual(JSON.parse(slices[0].raw).contentEdits,p.contentEdits);verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(p));
+ const forged=structuredClone(p);forged.contentEdits[0].modified+=' injected=yes';assert.throws(()=>compositeCheckpoint(JSON.stringify(forged)));
+});

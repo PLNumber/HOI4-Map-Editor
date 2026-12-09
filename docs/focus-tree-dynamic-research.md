@@ -31,3 +31,6 @@ Normal tree relation authoring can choose same-kind shared/joint descendants dis
 
 ## M1-24c5a explicit layout assumptions
 Rechecked TFR USA and USA post-civil-war focus source files. Conditional offsets may omit one axis and contain distinct tag/flag conditions. The read-only source board offers a single manually selected offset variant per node, propagating relative coordinates and reporting overlap. This is a hypothetical source-layout preview, not trigger evaluation, automatic branch hiding, or a claim about simultaneous offset application in HOI4. Preserve original conditions and all raw variants.
+
+## M1-24c5b direct transition authoring
+Rechecked TNO Germany events and civil-war scripted effects and Red Flood Russia events. Support direct literal load_focus_tree in a focus completion_reward or select_effect, scalar or bounded tree/keep_completed block. Native preflight requires a unique exact existing tree identity. The selected focus also lists nested transition/refresh/completion references as lexical evidence; these are not evaluated or editable through this direct operation. No event/decision/scripted-effect-wide graph or game state simulation yet. Existing content draft lifecycle reused.

@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Focus tree transition":"국가중점 트리 전환",
+ "Destination focus tree":"전환 대상 트리",
+ "Completion retention":"완료 중점 유지 여부",
+ "Literal tree reference":"트리 ID 직접 지정",
+ "Block — game default":"블록 · 게임 기본값",
+ "Keep completed focuses":"완료 중점 유지",
+ "Reset completed focuses":"완료 중점 초기화",
+ "Destination not in unique source catalog":"고유한 원본 대상 트리를 찾을 수 없음",
  "Conditional layout assumptions":"조건부 배치 가정",
  "Offset variant":"좌표 변형 선택",
  "Reset offset assumptions":"좌표 가정 초기화",

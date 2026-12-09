@@ -585,7 +585,53 @@ fn patch_conditional_group(raw:&str,c:&ContentChange)->Result<String,String>{
  }else{let text=seed.ok_or("Missing conditional group")?;next.insert_str(offset+inner.len(),&format!(" {} = {{ {text} }} ",p[1]));}
  Ok(next)
 }
+fn transition_value(value:&str)->Result<(&str,&str),String>{
+ let (tree,mode)=value.split_once(',').ok_or("Invalid transition value")?;
+ if !symbol(tree)||!matches!(mode,"scalar"|"default"|"yes"|"no"){return Err("Invalid transition value".into());}Ok((tree,mode))
+}
+fn read_transition<'a>(raw:&'a str,n:Node<'a>)->Result<(&'a str,&'a str),String>{
+ if n.body.is_none(){let tree=scalar(raw,n)?;if !symbol(tree){return Err("Dynamic tree reference".into());}return Ok((tree,"scalar"));}
+ let (group,_)=body(raw,n)?;let tree=scalar(group,unique(group,"tree")?)?;
+ let keep=matches(group,"keep_completed")?;
+ let mode=if keep.is_empty(){"default"}else{let mode=scalar(group,unique(group,"keep_completed")?)?;if !matches!(mode,"yes"|"no"){return Err("Unsupported keep_completed".into());}mode};
+ if !symbol(tree)||direct(group)?.len()!=if keep.is_empty(){1}else{2}{return Err("Unsupported tree transition block".into());}
+ Ok((tree,mode))
+}
+fn transition_optional<'a>(raw:&'a str,key:&str)->Result<Option<Node<'a>>,String>{
+ let rows=matches(raw,key)?;if rows.is_empty(){Ok(None)}else{Ok(Some(unique(raw,key)?))}
+}
+fn patch_focus_transition(raw:&str,c:&ContentChange)->Result<String,String>{
+ let block=c.field.strip_prefix("transition.").ok_or("Invalid transition field")?;
+ if !symbol(&c.container)||!symbol(&c.id)||!matches!(block,"completion_reward"|"select_effect"){return Err("Invalid transition identity".into());}
+ let (dest,mode)=transition_value(&c.value)?;
+ let (tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;
+ let (focus,b)=body(tree,identified(tree,"focus",&c.id)?)?;
+ let formatted=if mode=="scalar"{dest.to_owned()}else if mode=="default"{format!("{{ tree = {dest} }}")}else{format!("{{ tree = {dest} keep_completed = {mode} }}")};
+ let mut next=raw.to_owned();
+ if let Some(group)=transition_optional(focus,block)?{
+  let (effect,d)=body(focus,group)?;
+  if let Some(row)=transition_optional(effect,"load_focus_tree")?{
+   if read_transition(effect,row)?==(dest,mode){return Err("Unchanged transition".into());}
+   if effect[row.span.0..row.span.1].contains('#'){return Err("Transition contains comments".into());}
+   next.replace_range(a+b+d+row.span.0..a+b+d+row.span.1,&formatted);
+  }else{next.insert_str(a+b+d+effect.len(),&format!(" load_focus_tree = {formatted} "));}
+ }else{next.insert_str(a+b+focus.len(),&format!(" {block} = {{ load_focus_tree = {formatted} }} "));}
+ direct(&next)?;Ok(next)
+}
+fn verify_transition_target(dest:&str,files:&BTreeMap<String,String>)->Result<(),String>{
+ let mut count=0;let mut exact=false;
+ for (path,raw) in files{
+  let result=(||->Result<(usize,bool),String>{
+   let mut n=0;let mut hit=false;
+   for root in matches(raw,"focus_tree")?{let name=id(body(raw,root)?.0)?;if name.eq_ignore_ascii_case(dest){n+=1;if root.key=="focus_tree"&&name==dest{hit=true;}}}
+   Ok((n,hit))
+  })();
+  match result{Ok((n,hit))=>{count+=n;exact|=hit;},Err(e)=>{if raw.to_ascii_lowercase().contains(&dest.to_ascii_lowercase()){return Err(format!("Unresolved destination tree in {path}: {e}"));}}}
+ }
+ if count!=1||!exact{return Err("Unique exact destination focus tree required".into());}Ok(())
+}
 fn patch(raw:&str,c:&ContentChange)->Result<String,String>{
+ if c.kind=="focus"&&c.field.starts_with("transition."){return patch_focus_transition(raw,c);}
  if c.field.starts_with("script_if_group."){return patch_conditional_group(raw,c);}
  if c.field.starts_with("script_if."){return patch_conditional_effect(raw,c);}
  if c.field.starts_with("script_group."){return patch_content_group(raw,c);}
@@ -645,6 +691,7 @@ fn scoped_catalog(kind:&str,files:&BTreeMap<String,String>,drafts:&[ContentDraft
   if !is_loc(&c.field){
    edited.insert(filename(&d.path,kind)?.to_ascii_lowercase());
    if kind=="focus"{if !symbol(&c.container){return Err("Invalid requested focus tree identity".into());}requested.insert(c.container.to_lowercase());}
+   if kind=="focus"&&c.field.starts_with("transition."){let (dest,_)=transition_value(&c.value)?;requested.insert(dest.to_lowercase());}
    if c.field=="focus_duplicate"{let id=c.value.split(',').next().ok_or("Missing clone source")?;if !symbol(id){return Err("Invalid clone source".into());}requested.insert(id.to_lowercase());}
    if c.field=="idea_duplicate"{if !symbol(&c.value){return Err("Invalid clone source".into());}requested.insert(c.value.to_lowercase());}
    if c.field.starts_with("relation."){if !symbol(&c.value){return Err("Invalid relation target".into());}requested.insert(c.value.to_lowercase());}
@@ -694,6 +741,7 @@ pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&Ha
    if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
    if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
    if let Some((key,mode))=relation_family(c){if relation_modes.insert(key,mode).is_some_and(|prior|prior!=mode){return Err("Restore slot edits before structural relation changes".into());}}
+   if c.kind=="focus"&&c.field.starts_with("transition."){let(dest,_)=transition_value(&c.value)?;if roots.get(&dest.to_lowercase())!=Some(&1){return Err("Missing or ambiguous transition tree".into());}verify_transition_target(dest,files)?;}
    let relation=relation_family(c).is_some();
    if relation{validate_source_relations(body(&raw,identified(&raw,"focus_tree",&c.container)?)?.0,files)?;}
    raw=patch(&raw,c)?;
@@ -752,6 +800,17 @@ mod tests{
  }
  #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
+ #[test]fn transition_native_replay_and_destination_validation(){
+  let raw="focus_tree={id=t focus={id=a completion_reward={load_focus_tree=old add_political_power=5}}}";
+  let c=change("focus","t","a","transition.completion_reward","new,no");
+  let next=patch(raw,&c).unwrap();assert_eq!(next,raw.replace("load_focus_tree=old","load_focus_tree={ tree = new keep_completed = no }"));
+  assert!(patch(&raw.replace("load_focus_tree=old","load_focus_tree={tree=old extra=yes}"),&c).is_err());
+  assert!(patch(&raw.replace("load_focus_tree=old","load_focus_tree={tree=old # keep\n keep_completed=yes}"),&c).is_err());
+  let mut files=BTreeMap::from([("source.txt".into(),raw.to_owned()),("dest.txt".into(),"focus_tree={id=new}".into())]);
+  assert!(verify_transition_target("new",&files).is_ok());assert!(verify_transition_target("NEW",&files).is_err());
+  files.insert("duplicate.txt".into(),"focus_tree={id=NEW}".into());assert!(verify_transition_target("new",&files).is_err());
+  files.remove("duplicate.txt");files.insert("broken.txt".into(),"focus_tree={id=new".into());assert!(verify_transition_target("new",&files).is_err());
+ }
  #[test]fn shared_and_joint_descendant_relation_closure_validates_native_replay(){
   let raw="focus_tree={id=t shared_focus=ROOT_S joint_focus=ROOT_J focus={id=LOCAL_A prerequisite={focus=DESC_S}} focus={id=LOCAL_B}}";
   let edit=change("focus","t","LOCAL_B","relation_structure.prerequisite.DESC_J","add");
