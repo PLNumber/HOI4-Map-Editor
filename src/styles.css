@@ -341,3 +341,5 @@ button.v-primary:disabled{cursor:default}
 @container (min-width:740px){.focus-workspace:not([data-inspector-hidden=true]) .focus-inspector{max-height:calc(clamp(320px,65vh,760px) + 48px)}}
 .focus-graph[data-relation-pick=true] .focus-graph-node{cursor:crosshair}
 .focus-graph[data-relation-pick=true] .focus-graph-node:hover .focus-graph-name{border-color:#e1c586;box-shadow:0 0 5px #e1c586}
+
+.focus-imports{margin-top:8px;min-width:0;overflow-wrap:anywhere}.focus-imports[hidden]{display:none!important}.focus-imports>div{display:grid;gap:5px;max-height:240px;overflow:auto}.focus-import-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:6px;border-bottom:1px solid #435460}.focus-import-row small{grid-column:1/-1;grid-row:2}.focus-import-row button{grid-column:2;grid-row:1;align-self:center}.focus-import-row strong{font-size:12px;min-width:0}

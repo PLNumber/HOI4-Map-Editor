@@ -1,5 +1,11 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Direct imports only — read only, no conditional layout":"직접 가져온 중점만 조회 · 읽기 전용 · 조건부 배치 미적용",
+ "View imported definition":"가져온 정의 보기",
+ "Focus import missing":"원본 정의 누락",
+ "Focus import ambiguous":"중복 또는 모호한 정의",
+ "Focus import wrong_kind":"정의 종류 불일치",
+ "Focus import unsupported":"지원하지 않는 가져오기 형식",
  "Pick target on graph":"그래프에서 대상 선택",
  "Relation target selected — choose an operation":"대상 선택됨 — 관계 작업 선택",
  "Select a relation target on the graph — Esc to cancel":"그래프에서 관계 대상 선택 — Esc 취소",
