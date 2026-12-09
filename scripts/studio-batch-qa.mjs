@@ -16,6 +16,8 @@ const sources={
  'common/characters/AAA.txt':'characters = { AAA_leader = { name = AAA_leader portraits = { civilian = { large = "gfx/fixture.tga" small = "gfx/fixture.tga" } } country_leader = { ideology = liberalism traits = { } } } }',
  'common/ideologies/00_fixture.txt':'ideologies = { democratic = { types = { liberalism = { } } color = { 60 120 180 } rules = { can_declare_war_on_same_ideology = no } modifiers = { } } }',
  'common/national_focus/AAA.txt':'focus_tree = { id = AAA_tree country = { factor = 0 modifier = { add = 10 tag = AAA } } focus = { id = AAA_start icon = GFX_fixture x = 0 y = 0 cost = 5 completion_reward = { add_political_power = 10 } } focus = { id = AAA_next icon = GFX_fixture x = 0 y = 1 cost = 5 prerequisite = { focus = AAA_start } } }',
+ 'common/national_focus/BBB.txt':'focus_tree = { id = BBB_tree country = { factor = 0 modifier = { add = 10 tag = BBB } } shared_focus = BBB_shared focus = { id = BBB_start icon = GFX_fixture x = 0 y = 0 cost = 5 offset = { y = 2 trigger = { tag = BBB } } allow_branch = { always = yes } } focus = { id = BBB_next icon = GFX_fixture x = 0 y = 1 cost = 5 prerequisite = { focus = BBB_start } } }',
+ 'common/national_focus/ZZ_shared.txt':'shared_focus = { id = BBB_shared icon = GFX_fixture x = 2 y = 0 cost = 5 } shared_focus = { id = BBB_shared_next icon = GFX_fixture x = 0 y = 1 relative_position_id = BBB_shared cost = 5 prerequisite = { focus = BBB_shared } }',
  'common/ideas/AAA.txt':'ideas = { country = { AAA_spirit = { picture = fixture allowed = { always = yes } modifier = { stability_factor = 0.1 } } } }',
  'common/country_leader/00_traits.txt':'leader_traits = { fixture_trait = { political_power_factor = 0.1 } }',
  'common/unit_leader/00_traits.txt':'leader_traits = { fixture_general = { attack_skill = 1 } }',
@@ -98,13 +100,42 @@ try{
  await step('07-focus-create',async()=>{const d=await open('focus');const box=detail(d,'Create or duplicate focus');await box.locator('summary').click();await box.getByLabel('New focus ID',{exact:true}).fill('AAA_new');await box.getByLabel('x',{exact:true}).fill('1');await box.getByLabel('y',{exact:true}).fill('1');await box.getByLabel('Icon',{exact:true}).fill('GFX_fixture');await box.getByRole('button',{name:'Create focus',exact:true}).click();await draftHas('focus_create');});
  await step('08-focus-localisation',async()=>{const d=await open('focus');const box=detail(d,'Content localisation');await box.locator('summary').click();await box.getByRole('button',{name:'Load localisation',exact:true}).click();await box.getByLabel('Localisation text').fill('Fixture new focus');await box.getByRole('button',{name:'Apply',exact:true}).click();await draftHas('name');});
  await step('09-focus-conditions',async()=>{const d=await open('focus');const box=detail(d,'Conditions and effects');await box.locator('summary').first().click();await box.getByLabel('Script block',{exact:true}).first().selectOption('available');await box.getByLabel('Script field',{exact:true}).selectOption('has_war');await box.getByRole('button',{name:'Apply to project',exact:true}).click();await draftHas('script.available.has_war');});
+ await step('09a-shared-focus-preview',async()=>{
+  const d=await open('focus'),list=await options(d,'Focus trees');
+  const target=await list.locator('option').filter({hasText:/^BBB_tree ·/}).getAttribute('value');assert.ok(target!==null);await list.selectOption(target);
+  await d.getByRole('button',{name:'Shared preview',exact:true}).click();
+  const ids=await options(d,'National focus IDs');assert.equal(await ids.locator('option').count(),4);
+  assert.equal(await d.locator('.focus-graph-node[data-imported]').count(),2);
+  await ids.selectOption({label:'BBB_start'});
+  const assumptions=d.locator('.focus-assumption-panel');await assumptions.locator('summary').click();
+  await assumptions.getByLabel('Offset variant',{exact:true}).selectOption('0');
+  assert.equal(await d.locator('.focus-graph-node[data-assumed-offset=true]').count(),1);
+  await d.getByRole('button',{name:'Shared preview',exact:true}).click();
+  assert.equal(await ids.locator('option').count(),2);
+ });
+ await step('09b-shared-relation',async()=>{
+  const d=await open('focus'),ids=await options(d,'National focus IDs');await ids.selectOption({label:'BBB_start'});
+  const box=d.locator('.focus-relation-editor').filter({has:d.getByRole('button',{name:'Add independent relation',exact:true})});if(!await box.evaluate(e=>e.open))await box.locator('summary').click();
+  await box.getByLabel('Focus relation target',{exact:true}).selectOption('BBB_shared_next');
+  await box.getByRole('button',{name:'Add independent relation',exact:true}).click();
+  await draftHas('relation_structure.prerequisite.BBB_shared_next');
+ });
+ await step('09c-focus-transition',async()=>{
+  const d=await open('focus'),ids=await options(d,'National focus IDs');await ids.selectOption({label:'BBB_start'});
+  const box=d.locator('.focus-transition-panel');if(!await box.evaluate(e=>e.open))await box.locator('summary').click();
+  await box.getByLabel('Script block',{exact:true}).selectOption('completion_reward');
+  await box.getByLabel('Destination focus tree',{exact:true}).selectOption('AAA_tree');
+  await box.getByLabel('Completion retention',{exact:true}).selectOption('no');
+  await box.getByRole('button',{name:'Apply to project',exact:true}).click();await draftHas('transition.completion_reward');
+  assert.ok(await page.evaluate(()=>window.__qa.drafts.some(d=>d.modified.includes('load_focus_tree = { tree = AAA_tree keep_completed = no }'))));
+ });
  await step('10-national-spirit',async()=>{const d=await open('ideas');const list=await options(d,'Ideas and national spirits');assert.ok((await list.locator('option').allTextContents()).some(s=>/AAA_spirit/.test(s)));});
  await step('11-spirit-create',async()=>{const d=await open('ideas');const box=detail(d,'Create or duplicate national spirit');await box.locator('summary').click();await box.getByLabel('New national spirit ID',{exact:true}).fill('AAA_new_spirit');await box.getByLabel('Picture reference',{exact:true}).fill('fixture');await box.getByRole('button',{name:'Create national spirit',exact:true}).click();await draftHas('idea_create');});
  await step('12-spirit-modifier',async()=>{const d=await open('ideas');const box=detail(d,'Conditions and effects');await box.locator('summary').first().click();await box.getByLabel('Script block',{exact:true}).first().selectOption('modifier');await box.getByLabel('Script field',{exact:true}).selectOption('research_speed_factor');await box.locator('input[type=number]').first().fill('0.15');await box.getByRole('button',{name:'Apply to project',exact:true}).click();await draftHas('modifier.research_speed_factor');});
  await step('13-graphics',async()=>{await menu('File','#v-assets');const d=page.locator('#v-asset-browser');await d.waitFor();await d.getByLabel('Image assets',{exact:true}).selectOption('gfx/fixture.tga');await delay(200);assert.ok(await d.locator('canvas').count());await screenshot('13-graphics');await d.getByRole('button',{name:'Close',exact:true}).click();});
- await step('14-save-checkpoint',async()=>{await menu('File','#v-save-project');await page.waitForFunction(()=>window.__qa.saved!==null);const saved=await page.evaluate(()=>window.__qa.saved);assert.ok(saved.contentEdits?.length>=2,'checkpoint must contain both content domains');});
+ await step('14-save-checkpoint',async()=>{await menu('File','#v-save-project');await page.waitForFunction(()=>window.__qa.saved!==null);const saved=await page.evaluate(()=>window.__qa.saved);assert.ok(saved.contentEdits?.length>=2,'checkpoint must contain both content domains');assert.ok(saved.contentEdits.some(d=>d.changes.some(c=>c.field==='transition.completion_reward')));assert.ok(saved.contentEdits.some(d=>d.changes.some(c=>c.field==='relation_structure.prerequisite.BBB_shared_next')));});
  await step('15-checkpoint-browser',async()=>{await menu('File','#v-open-project');await page.locator('#v-checkpoint-dialog').waitFor();await page.locator('#v-checkpoint-dialog select option').first().waitFor({state:'attached'});await screenshot('15-checkpoint-browser');await page.evaluate(()=>document.querySelector('#v-checkpoint-dialog').close());});
- await step('16-export-preview',async()=>{await menu('File','#v-export');await page.locator('#v-export-dialog').waitFor();await screenshot('16-export-preview');await page.locator('#v-export-confirm').click();await page.waitForFunction(()=>window.__qa.exported!==null);assert.ok((await page.evaluate(()=>window.__qa.exported)).contentEdits?.length>=2);});
+ await step('16-export-preview',async()=>{await menu('File','#v-export');await page.locator('#v-export-dialog').waitFor();await screenshot('16-export-preview');await page.locator('#v-export-confirm').click();await page.waitForFunction(()=>window.__qa.exported!==null);const exported=await page.evaluate(()=>window.__qa.exported);assert.ok(exported.contentEdits?.length>=2);assert.ok(exported.contentEdits.some(d=>d.changes.some(c=>c.field==='transition.completion_reward')));});
   }catch(e){
  results.push({name:'fatal setup or execution',pass:false,error:String(e)});
  console.error(e);
@@ -115,4 +146,4 @@ try{
  if(page){try{await writeFile(out+'/ipc-calls.json',JSON.stringify(await page.evaluate(()=>window.__qa.calls),null,2));}catch{}}
  await writeFile(out+'/results.json',JSON.stringify(results,null,2));await browser?.close();server.kill();
  }
-if(results.length<16||results.some(r=>!r.pass))process.exitCode=1;
+if(results.length<19||results.some(r=>!r.pass))process.exitCode=1;

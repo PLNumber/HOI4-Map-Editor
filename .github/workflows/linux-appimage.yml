@@ -42,6 +42,7 @@ jobs:
         run: |
           cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib content_edit::tests
           cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib mod_export::tests::mixed_case_sprite_declarations_resolve_and_preserve_replacement_spans
+      # Run on the same milestone revision as the Windows/browser checks.
       - name: Build Linux AppImage
         run: npm exec -- tauri build --bundles appimage
       - name: Verify package and lock files
