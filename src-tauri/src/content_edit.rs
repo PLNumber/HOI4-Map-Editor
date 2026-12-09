@@ -227,20 +227,19 @@ fn relation_groups<'a>(focus:&'a str,kind:&str)->Result<Vec<Vec<&'a str>>,String
  }
  if out.len()>64{return Err("Too many relation groups".into());}Ok(out)
 }
-fn shared_relation_imports(tree:&str)->Result<Vec<&str>,String>{
- if !matches(tree,"joint_focus")?.is_empty(){return Err("Joint focus relation unsupported".into());}
+fn relation_imports(tree:&str)->Result<Vec<(&str,&str)>,String>{
  let mut names=Vec::new();let mut folded=HashSet::new();
- for n in matches(tree,"shared_focus")?{if n.key!="shared_focus"{return Err("Unsupported shared import".into());}let v=scalar(tree,n)?;if !symbol(v)||!folded.insert(v.to_ascii_lowercase()){return Err("Invalid or duplicate shared import".into());}names.push(v);}
+ for kind in ["shared_focus","joint_focus"]{for n in matches(tree,kind)?{if n.key!=kind{return Err("Unsupported focus import".into());}let v=scalar(tree,n)?;if !symbol(v)||!folded.insert(v.to_ascii_lowercase()){return Err("Invalid or duplicate focus import".into());}names.push((v,kind));}}
  Ok(names)
 }
 fn validate_relations(tree:&str)->Result<(),String>{
- if !shared_relation_imports(tree)?.is_empty(){return Err("Shared focus insertion requires separate validation".into());}
+ if !relation_imports(tree)?.is_empty(){return Err("Imported focus insertion requires separate validation".into());}
  validate_relation_graph(tree,&BTreeMap::new(),false)
 }
 // Local span replay uses explicit imports as placeholders, never as proof of native validity.
 fn validate_relation_replay(tree:&str)->Result<(),String>{validate_relation_graph(tree,&BTreeMap::new(),true)}
 fn validate_relation_graph<'a>(tree:&'a str,external:&BTreeMap<String,&'a str>,placeholder:bool)->Result<(),String>{
- let imports=shared_relation_imports(tree)?;
+ let imports=relation_imports(tree)?;
  let mut nodes=BTreeMap::new();let mut folded=HashSet::new();
  for n in matches(tree,"focus")?{
   if n.key!="focus"||!n.assigned{return Err("Unsupported focus definition".into());}
@@ -248,12 +247,21 @@ fn validate_relation_graph<'a>(tree:&'a str,external:&BTreeMap<String,&'a str>,p
   if !symbol(name)||!folded.insert(name.to_ascii_lowercase()){return Err("Invalid or duplicate focus identity".into());}
   nodes.insert(name,(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?));
  }
- if nodes.is_empty()||nodes.len()+imports.len()>500{return Err("Unsupported focus tree size".into());}
- for name in imports{
-  if !folded.insert(name.to_ascii_lowercase()){return Err("Shared import collides with local focus".into());}
-  let groups=if placeholder{(Vec::new(),Vec::new())}else{let f=*external.get(name).ok_or("Missing shared focus definition")?;(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?)};
-  nodes.insert(name,groups);
+ if nodes.is_empty(){return Err("Unsupported focus tree size".into());}
+ if placeholder{
+  let mut extras:Vec<&str>=imports.iter().map(|(name,_)|*name).collect();
+  for name in &extras{if !folded.insert(name.to_ascii_lowercase()){return Err("Import collides with local focus".into());}}
+  if !imports.is_empty(){
+   for (p,e) in nodes.values(){for &name in p.iter().chain(e).flatten(){if nodes.contains_key(name)||extras.contains(&name){continue;}if !folded.insert(name.to_ascii_lowercase()){return Err("Ambiguous external focus identity".into());}extras.push(name);}}
+  }
+  for name in extras{nodes.insert(name,(Vec::new(),Vec::new()));}
+ }else{
+  for (name,_) in imports{if !external.contains_key(name){return Err("Missing imported focus definition".into());}}
+  for f in external.values(){let name=id(f)?;if !symbol(name)||!folded.insert(name.to_ascii_lowercase()){return Err("Imported focus collides with local identity".into());}
+   nodes.insert(name,(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?));
+  }
  }
+ if nodes.len()>500{return Err("Unsupported focus tree size".into());}
  for (&name,(p,e)) in &nodes{
   let exclusive:HashSet<_>=e.iter().flatten().copied().collect();
   if p.iter().chain(e).flatten().any(|&v|v==name||!nodes.contains_key(v))||p.iter().flatten().any(|&v|exclusive.contains(v)){return Err("External, self or conflicting focus relation".into());}
@@ -285,7 +293,7 @@ fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
  let mut parts=c.field.splitn(3,'.');if parts.next()!=Some("relation_structure"){return Err("Invalid structural relation".into());}
  let kind=parts.next().ok_or("Missing relation kind")?;let target=parts.next().ok_or("Missing relation target")?;
  if !matches!(kind,"prerequisite"|"mutually_exclusive")||!symbol(target)||target==c.id{return Err("Invalid structural relation".into());}
- let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relation_replay(tree)?;if !shared_relation_imports(tree)?.contains(&target){identified(tree,"focus",target)?;}
+ let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relation_replay(tree)?;if relation_imports(tree)?.is_empty(){identified(tree,"focus",target)?;}
  let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;
  let mut hits=Vec::new();for group in matches(f,kind)?{let(g,d)=body(f,group)?;let refs=direct(g)?;for row in &refs{if scalar(g,*row)?==target{hits.push((group,d,*row,refs.len()));}}}
  let mut next=raw.to_owned();
@@ -300,30 +308,56 @@ fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
  else{return Err("Unsupported relation operation".into());}
  validate_relation_replay(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
 }
-// Independently resolve the bounded direct shared-root case from loaded native files.
+// Build a static same-kind import closure from exact source definitions. No runtime
+// conditions are executed. All potential edges in the closure must validate.
 fn validate_source_relations(tree:&str,files:&BTreeMap<String,String>)->Result<(),String>{
- let imports=shared_relation_imports(tree)?;
+ let imports=relation_imports(tree)?;
  if imports.is_empty(){return validate_relations(tree);}
- let wanted:HashSet<_>=imports.iter().map(|s|s.to_ascii_lowercase()).collect();
- let mut external:BTreeMap<String,&str>=BTreeMap::new();let mut counts=Counts::new();
+ let mut counts=Counts::new();
+ let mut definitions:BTreeMap<String,(&str,&str,Vec<&str>)>=BTreeMap::new();
+ let mut uncertain:Vec<(&str,&str)>=Vec::new();
  for (path,raw) in files{
-  let rows=match direct(raw){Ok(v)=>v,Err(e)=>{let lower=raw.to_ascii_lowercase();if wanted.iter().any(|id|lower.contains(id)){return Err(format!("Unresolved shared focus source {path}: {e}"));}continue;}};
-  let mut local=Counts::new();let mut found=Vec::new();
+  let rows=match direct(raw){Ok(v)=>v,Err(_)=>{uncertain.push((path,raw));continue;}};
+  let mut local=Counts::new();let mut found=Vec::new();let mut invalid=Vec::new();
   let result=(||->Result<(),String>{
    for n in rows{
     if n.key.eq_ignore_ascii_case("focus_tree"){
      if n.key!="focus_tree"{return Err("Unsupported tree root".into());}
-     let (t,_)=body(raw,n)?;for node in matches(t,"focus")?{let key=id(body(t,node)?.0)?;if wanted.contains(&key.to_ascii_lowercase()){add(&mut local,key);}}
+     let (t,_)=body(raw,n)?;for node in matches(t,"focus")?{add(&mut local,id(body(t,node)?.0)?);}
     }else if n.key.eq_ignore_ascii_case("shared_focus")||n.key.eq_ignore_ascii_case("joint_focus"){
-     let (definition,_)=body(raw,n)?;let key=id(definition)?;if wanted.contains(&key.to_ascii_lowercase()){add(&mut local,key);if n.key=="shared_focus"&&imports.contains(&key){found.push((key.to_owned(),definition));}}
+     let (definition,_)=body(raw,n)?;let key=id(definition)?;add(&mut local,key);
+     if !symbol(key)||!matches!(n.key,"shared_focus"|"joint_focus"){invalid.push(definition);continue;}
+     match relation_groups(definition,"prerequisite"){
+      Ok(groups)=>found.push((key.to_owned(),n.key,definition,groups.into_iter().flatten().collect::<Vec<_>>())),
+      Err(_)=>invalid.push(definition),
+     }
     }
    }Ok(())
   })();
-  if let Err(e)=result{let lower=raw.to_ascii_lowercase();if wanted.iter().any(|id|lower.contains(id)){return Err(format!("Unresolved shared focus source {path}: {e}"));}continue;}
+  if result.is_err(){uncertain.push((path,raw));continue;}
   for (id,n) in local{*counts.entry(id).or_default()+=n;}
-  for (id,definition) in found{external.insert(id,definition);}
+  for (key,kind,definition,parents) in found{definitions.insert(key,(kind,definition,parents));}
+  for raw in invalid{uncertain.push((path,raw));}
  }
- for id in imports{if counts.get(&id.to_ascii_lowercase())!=Some(&1)||!external.contains_key(id){return Err(format!("Unique exact shared focus definition required: {id}"));}}
+ let mut external:BTreeMap<String,&str>=BTreeMap::new();
+ let mut queue:Vec<(String,String)>=Vec::new();
+ for (name,kind) in imports{
+  let (actual,definition,_)=definitions.get(name).ok_or_else(||format!("Missing exact imported focus: {name}"))?;
+  if *actual!=kind||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous or wrong-kind import: {name}"));}
+  external.insert(name.to_owned(),*definition);queue.push((name.to_owned(),kind.to_owned()));
+ }
+ let mut cursor=0;
+ while cursor<queue.len(){
+  let (parent,kind)=queue[cursor].clone();cursor+=1;
+  for (name,(actual,definition,parents)) in &definitions{
+   if external.contains_key(name)||!parents.iter().any(|p|p.eq_ignore_ascii_case(&parent)){continue;}
+   if !parents.contains(&parent.as_str())||*actual!=kind.as_str()||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous or cross-kind focus descendant: {name}"));}
+   external.insert(name.clone(),*definition);queue.push((name.clone(),kind.clone()));
+   if external.len()>500{return Err("Imported focus limit".into());}
+  }
+ }
+ let wanted:Vec<_>=external.keys().map(|s|s.to_ascii_lowercase()).collect();
+ for (path,raw) in uncertain{let lower=raw.to_ascii_lowercase();if wanted.iter().any(|id|lower.contains(id)){return Err(format!("Unresolved imported focus source: {path}"));}}
  validate_relation_graph(tree,&external,false)
 }
 fn relation_family(c:&ContentChange)->Option<((String,String,String),bool)>{
@@ -718,6 +752,17 @@ mod tests{
  }
  #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
+ #[test]fn shared_and_joint_descendant_relation_closure_validates_native_replay(){
+  let raw="focus_tree={id=t shared_focus=ROOT_S joint_focus=ROOT_J focus={id=LOCAL_A prerequisite={focus=DESC_S}} focus={id=LOCAL_B}}";
+  let edit=change("focus","t","LOCAL_B","relation_structure.prerequisite.DESC_J","add");
+  let next=patch(raw,&edit).unwrap();
+  let mut files=BTreeMap::from([("local.txt".into(),raw.to_owned()),("shared.txt".into(),"shared_focus={id=ROOT_S} shared_focus={id=DESC_S prerequisite={focus=ROOT_S}} joint_focus={id=ROOT_J} joint_focus={id=DESC_J prerequisite={focus=ROOT_J}}".into())]);
+  let check=|raw:&str,files:&BTreeMap<String,String>|->Result<(),String>{validate_source_relations(body(raw,identified(raw,"focus_tree","t")?)?.0,files)};
+  assert!(check(&next,&files).is_ok());
+  let old=files["shared.txt"].clone();files.insert("shared.txt".into(),old.replace("focus=ROOT_J","focus=ROOT_J} prerequisite={focus=LOCAL_B"));assert!(check(&next,&files).is_err());
+  files.insert("shared.txt".into(),old.clone());assert!(check(&next.replace("focus = DESC_J","focus = UNKNOWN"),&files).is_err());
+  files.insert("other.txt".into(),"shared_focus={id=desc_s}".into());assert!(check(&next,&files).is_err());
+ }
  #[test]fn shared_relation_source_preflight_blocks_unknown_ambiguous_and_cross_file_cycles(){
   let raw="focus_tree={id=t shared_focus=S_ROOT focus={id=LOCAL_A} focus={id=LOCAL_B prerequisite={focus=S_ROOT}}}";
   let edit=change("focus","t","LOCAL_A","relation_structure.prerequisite.S_ROOT","add");

@@ -8,11 +8,12 @@ function tree(raw:string,id:string){
  const roots=parseScript(raw).filter(n=>n.key?.toLowerCase()==='focus_tree').map(n=>{if(n.key!=='focus_tree'||n.operator!=='=')throw Error('Unsupported focus tree');const body=block(raw,n);return {n,body,id:value(raw,exact(body,'id'))};});
  const matches=roots.filter(r=>r.id.toLowerCase()===id.toLowerCase());if(matches.length!==1||matches[0].id!==id)throw Error('Unique exact focus tree required');return matches[0];
 }
-function inspect(raw:string,treeId:string){
+type ExternalCandidates=readonly string[]|'provisional';
+function inspect(raw:string,treeId:string,candidates:ExternalCandidates=[]){
  const t=tree(raw,treeId),byId=new Map<string,{id:string;groups:Record<FocusRelationKind,{refs:ScriptNode[];ids:string[]}[]>}>(),folded=new Set<string>();
  const imports=new Set<string>();
  for(const n of t.body.filter(n=>['shared_focus','joint_focus'].includes(n.key?.toLowerCase()??''))){
-  if(n.key!=='shared_focus')throw Error('Joint or unsupported focus imports require separate validation');
+  if(n.key!=='shared_focus'&&n.key!=='joint_focus')throw Error('Unsupported focus import');
   const id=value(raw,n);if(folded.has(id.toLowerCase()))throw Error('Duplicate shared focus import');folded.add(id.toLowerCase());imports.add(id);
  }
  for(const n of t.body.filter(n=>n.key?.toLowerCase()==='focus')){
@@ -29,6 +30,12 @@ function inspect(raw:string,treeId:string){
   }
   byId.set(id,{id,groups});
  }
+ // Candidate identities are a source-derived UI list, or placeholders during offline
+ // draft replay. Native preflight independently resolves the full source graph.
+ if(imports.size){
+  const extras=candidates==='provisional'?[...byId.values()].flatMap(n=>[...n.groups.prerequisite,...n.groups.mutually_exclusive].flatMap(g=>g.ids)):candidates;
+  for(const id of extras){if(byId.has(id)||imports.has(id))continue;if(!symbol.test(id)||folded.has(id.toLowerCase()))throw Error('Ambiguous external focus identity');folded.add(id.toLowerCase());imports.add(id);}
+ }
  if(!byId.size||byId.size+imports.size>500)throw Error('Unsupported focus tree size');
  for(const n of byId.values()){
   const prereqs=n.groups.prerequisite.flatMap(g=>g.ids),exclusive=n.groups.mutually_exclusive.flatMap(g=>g.ids);
@@ -40,19 +47,19 @@ function inspect(raw:string,treeId:string){
  for(const id of byId.keys())visit(id);
  return {nodes:byId,imports};
 }
-export function focusRelationSlots(raw:string,treeId:string,id:string){
- const {nodes,imports}=inspect(raw,treeId),selected=nodes.get(id);if(!selected)throw Error('Missing selected focus');
+export function focusRelationSlots(raw:string,treeId:string,id:string,candidates:ExternalCandidates=[]){
+ const {nodes,imports}=inspect(raw,treeId,candidates),selected=nodes.get(id);if(!selected)throw Error('Missing selected focus');
  return {targets:[...nodes.keys(),...imports].filter(x=>x!==id),slots:(['prerequisite','mutually_exclusive'] as const).flatMap(kind=>selected.groups[kind].flatMap((g,group)=>g.ids.map((target,index)=>({kind,group,index,target}))))};
 }
 // Replace a single existing reference, preserving OR alternatives, AND groups, comments and all other text.
-export function previewFocusRelation(raw:string,treeId:string,id:string,kind:FocusRelationKind,group:number,index:number,target:string){
- const {nodes,imports}=inspect(raw,treeId);if((!nodes.has(target)&&!imports.has(target))||target===id||!Number.isInteger(group)||!Number.isInteger(index)||!['prerequisite','mutually_exclusive'].includes(kind))throw Error('Invalid relation target');
+export function previewFocusRelation(raw:string,treeId:string,id:string,kind:FocusRelationKind,group:number,index:number,target:string,candidates:ExternalCandidates=[]){
+ const {nodes,imports}=inspect(raw,treeId,candidates);if((!nodes.has(target)&&!imports.has(target)&&!(candidates==='provisional'&&imports.size&&symbol.test(target)))||target===id||!Number.isInteger(group)||!Number.isInteger(index)||!['prerequisite','mutually_exclusive'].includes(kind))throw Error('Invalid relation target');
  const row=nodes.get(id)?.groups[kind][group]?.refs[index];if(!row)throw Error('Missing relation slot');
- const next=raw.slice(0,row.valueStart)+target+raw.slice(row.valueEnd);inspect(next,treeId);return next;
+ const next=raw.slice(0,row.valueStart)+target+raw.slice(row.valueEnd);inspect(next,treeId,candidates);return next;
 }
 
-export function structuralFocusRelation(raw:string,treeId:string,id:string,kind:FocusRelationKind,target:string,operation:string){
- const {nodes,imports}=inspect(raw,treeId),selected=nodes.get(id);if(!selected||(!nodes.has(target)&&!imports.has(target))||target===id||!['prerequisite','mutually_exclusive'].includes(kind))throw Error('Invalid local focus relation');
+export function structuralFocusRelation(raw:string,treeId:string,id:string,kind:FocusRelationKind,target:string,operation:string,candidates:ExternalCandidates=[]){
+ const {nodes,imports}=inspect(raw,treeId,candidates),selected=nodes.get(id);if(!selected||(!nodes.has(target)&&!imports.has(target)&&!(candidates==='provisional'&&imports.size&&symbol.test(target)))||target===id||!['prerequisite','mutually_exclusive'].includes(kind))throw Error('Invalid local focus relation');
  const root=tree(raw,treeId),focus=root.body.filter(n=>n.key==='focus').find(n=>value(raw,exact(block(raw,n),'id'))===id)!;
  const groups=block(raw,focus).filter(n=>n.key===kind),hits=selected.groups[kind].flatMap((g,gi)=>g.ids.flatMap((v,ri)=>v===target?[{gi,ri}]:[]));
  let next:string;
@@ -71,5 +78,5 @@ export function structuralFocusRelation(raw:string,treeId:string,id:string,kind:
   if(raw.slice(node.start,node.end).includes('#'))throw Error('Cannot remove a relation containing comments');
   next=raw.slice(0,node.start)+raw.slice(node.end);
  }else throw Error('Unsupported relation operation');
- inspect(next,treeId);return next;
+ inspect(next,treeId,candidates);return next;
 }

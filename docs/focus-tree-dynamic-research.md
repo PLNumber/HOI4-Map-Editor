@@ -25,3 +25,6 @@ Secondary wiki mirror (https://hoi4.parawikis.com/wiki/国策制作, Shared focu
 
 ## M1-24c4a direct shared-root authoring boundary
 The normal editor may target explicitly imported literal shared roots only. Native preflight resolves exact source definitions and checks the combined graph before and after relation changes; local replay placeholders are never evidence of source validity. Any external edge outside the local/direct-root set blocks the operation. This deliberately excludes implicit descendants and joint focus authoring; expanded preview remains read-only. Conditional membership and actual engine behavior remain unverified.
+
+## M1-24c4b bounded descendant targets
+Normal tree relation authoring can choose same-kind shared/joint descendants discovered in the static source closure. Offline replay is provisional and native preflight reconstructs the closure from source bytes. No inferred cross-kind descendants, external definition editing, conditional execution, or engine guarantees. The expanded board remains read-only; relation authoring is still on the normal board.

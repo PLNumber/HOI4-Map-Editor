@@ -26,7 +26,7 @@ test('literal direct shared imports can be selected and replayed locally; native
  assert.deepEqual(focusRelationSlots(tree,'t','a').targets,['b','s']);
  assert.ok(structuralFocusRelation(tree,'t','a','prerequisite','s','add').includes('prerequisite = { focus = s }'));
  assert.throws(()=>structuralFocusRelation(tree,'t','a','prerequisite','missing','add'));
- assert.throws(()=>focusRelationSlots(tree.replace('shared_focus=s','joint_focus=s'),'t','a'));
+ assert.deepEqual(focusRelationSlots(tree.replace('shared_focus=s','joint_focus=s'),'t','a').targets,['b','s']);
  assert.throws(()=>focusRelationSlots(tree.replace('shared_focus=s','shared_focus=s shared_focus=S'),'t','a'));
  assert.throws(()=>focusRelationSlots(tree.replace('focus=s}','focus=descendant}'),'t','a'));
 });
@@ -36,4 +36,14 @@ test('staging OR alternative accepts a long valid anchor identity',()=>{
  const change={kind:'focus',container:'t',id:'c',field:'relation_structure.prerequisite.b',value:'add_or:'+anchor};
  const next=stageContentChange([],'common/national_focus/t.txt',raw,change);
  assert.equal(next[0].modified,raw.replace('prerequisite={focus='+anchor+'}','prerequisite={focus='+anchor+' focus = b }'));
+});
+
+test('external descendant candidates are source-scoped in UI and provisional in offline replay',()=>{
+ const tree='focus_tree={id=t shared_focus=s joint_focus=j focus={id=a prerequisite={focus=d}} focus={id=b}}';
+ assert.throws(()=>focusRelationSlots(tree,'t','a'));
+ assert.deepEqual(focusRelationSlots(tree,'t','a',['d']).targets,['b','s','j','d']);
+ assert.throws(()=>structuralFocusRelation(tree,'t','b','prerequisite','unknown','add',['d']));
+ const c={kind:'focus',container:'t',id:'b',field:'relation_structure.prerequisite.d',value:'add'};
+ assert.ok(stageContentChange([],'common/national_focus/t.txt',tree,c)[0].modified.includes('prerequisite = { focus = d }'));
+ assert.throws(()=>stageContentChange([],'common/national_focus/t.txt','focus_tree={id=t focus={id=b}}',c));
 });

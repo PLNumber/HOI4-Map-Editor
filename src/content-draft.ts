@@ -91,12 +91,12 @@ export function patchContent(raw:string,change:ContentChange){
  if(change.kind==='focus'&&change.field.startsWith('relation_structure.')){
   const match=/^relation_structure\.(prerequisite|mutually_exclusive)\.([A-Za-z0-9_][A-Za-z0-9_.:-]{0,127})$/.exec(change.field);
   if(!match)throw Error('Invalid structural relation identity');
-  return structuralFocusRelation(raw,change.container,change.id,match[1] as FocusRelationKind,match[2],change.value);
+  return structuralFocusRelation(raw,change.container,change.id,match[1] as FocusRelationKind,match[2],change.value,'provisional');
  }
  if(change.kind==='focus'&&change.field.startsWith('relation.')){
   const match=/^relation\.(prerequisite|mutually_exclusive)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(change.field);
   if(!match||Number(match[2])>=64||Number(match[3])>=64)throw Error('Invalid focus relation slot');
-  return previewFocusRelation(raw,change.container,change.id,match[1] as FocusRelationKind,Number(match[2]),Number(match[3]),change.value);
+  return previewFocusRelation(raw,change.container,change.id,match[1] as FocusRelationKind,Number(match[2]),Number(match[3]),change.value,'provisional');
  }
  if(change.kind==='focus'&&change.field==='icon')return patchFocusIcon(raw,change.container,change.id,change.value);
  if(change.kind==='focus'&&change.field==='position')return patchFocusPosition(raw,change.container,change.id,change.value);
