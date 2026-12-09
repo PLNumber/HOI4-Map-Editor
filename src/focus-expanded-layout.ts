@@ -1,9 +1,9 @@
 import {focusDirectImports,focusImportIndex} from './focus-import-index.ts';
-import {focusLayout,focusLayoutNodes,FOCUS_NODE_LIMIT,type FocusImportedSource} from './focus-layout.ts';
+import {focusLayout,focusLayoutNodes,FOCUS_NODE_LIMIT,type FocusImportedSource,type FocusOffsetAssumptions} from './focus-layout.ts';
 import type {FocusTreeRecord} from './focus-country-catalog.ts';
 // Static, directed prerequisite reachability from explicit roots only.
 // This is a candidate source view, not evaluation of allow_branch or game state.
-export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[],assumptions:ReadonlyMap<string,number>=new Map(),constants:ReadonlyMap<string,string>=new Map()){
+export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[],assumptions:FocusOffsetAssumptions=new Map(),constants:ReadonlyMap<string,string>=new Map()){
  const index=focusImportIndex(records),direct=focusDirectImports(raw,index);
  const local=focusLayoutNodes(raw,constants);if(local.length>FOCUS_NODE_LIMIT)throw Error('Expanded focus preview exceeds '+FOCUS_NODE_LIMIT+' nodes');const localIds=new Set(local.map(n=>n.id.toLowerCase()));
  const candidates=new Map<string,{record:FocusTreeRecord;parents:string[]}>();
@@ -37,6 +37,9 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
  }
  const layout=focusLayout(raw,[...included].map(([id,source])=>({raw:candidates.get(id)!.record.raw,constants:candidates.get(id)!.record.constants,source})),assumptions,constants);
  const exact=new Set(layout.nodes.map(n=>n.id));
+ // Reachability is a potential closure, not proof of membership. Flag imported
+ // nodes whose AND/OR groups have no available identity in the candidate view.
+ for(const node of layout.nodes)if(node.imported){for(const [i,group] of node.prerequisites.entries())if(!group.length||!group.some(id=>exact.has(id)))diagnostics.push(node.id+' → prerequisite group '+(i+1)+' (no member in potential closure)');}
  for(const node of layout.nodes){
   for(const ref of new Set([...node.prerequisites.flat(),...node.exclusive.flat(),...(node.relative?[node.relative]:[])])){
    if(!exact.has(ref))diagnostics.push(node.id+' → '+ref+' (outside preview)');
