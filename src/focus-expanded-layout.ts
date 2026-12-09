@@ -3,7 +3,7 @@ import {focusLayout,focusLayoutNodes,type FocusImportedSource} from './focus-lay
 import type {FocusTreeRecord} from './focus-country-catalog.ts';
 // Static, directed prerequisite reachability from explicit roots only.
 // This is a candidate source view, not evaluation of allow_branch or game state.
-export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[]){
+export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[],assumptions:ReadonlyMap<string,number>=new Map()){
  const index=focusImportIndex(records),direct=focusDirectImports(raw,index);
  const local=focusLayoutNodes(raw),localIds=new Set(local.map(n=>n.id.toLowerCase()));
  const candidates=new Map<string,{record:FocusTreeRecord;parents:string[]}>();
@@ -35,7 +35,7 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
    add(id,source.root);
   }
  }
- const layout=focusLayout(raw,[...included].map(([id,source])=>({raw:candidates.get(id)!.record.raw,source})));
+ const layout=focusLayout(raw,[...included].map(([id,source])=>({raw:candidates.get(id)!.record.raw,source})),assumptions);
  const exact=new Set(layout.nodes.map(n=>n.id));
  for(const node of layout.nodes){
   for(const ref of new Set([...node.prerequisites.flat(),...node.exclusive.flat(),...(node.relative?[node.relative]:[])])){

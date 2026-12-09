@@ -28,3 +28,6 @@ The normal editor may target explicitly imported literal shared roots only. Nati
 
 ## M1-24c4b bounded descendant targets
 Normal tree relation authoring can choose same-kind shared/joint descendants discovered in the static source closure. Offline replay is provisional and native preflight reconstructs the closure from source bytes. No inferred cross-kind descendants, external definition editing, conditional execution, or engine guarantees. The expanded board remains read-only; relation authoring is still on the normal board.
+
+## M1-24c5a explicit layout assumptions
+Rechecked TFR USA and USA post-civil-war focus source files. Conditional offsets may omit one axis and contain distinct tag/flag conditions. The read-only source board offers a single manually selected offset variant per node, propagating relative coordinates and reporting overlap. This is a hypothetical source-layout preview, not trigger evaluation, automatic branch hiding, or a claim about simultaneous offset application in HOI4. Preserve original conditions and all raw variants.

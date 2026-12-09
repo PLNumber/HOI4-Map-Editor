@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Conditional layout assumptions":"조건부 배치 가정",
+ "Offset variant":"좌표 변형 선택",
+ "Reset offset assumptions":"좌표 가정 초기화",
+ "Base coordinates":"기본 좌표",
+ "Unsupported offset assumption":"지원하지 않는 좌표 변형",
+ "Conditional offsets":"조건부 좌표 변형",
+ "Manual offset assumptions":"수동 좌표 가정",
+ "Conditional layout":"조건부 배치",
  "Shared preview":"공유 중점 보기",
  "Expanded source preview — read only, conditions not evaluated":"통합 원본 미리보기 · 읽기 전용 · 조건 미평가",
  "Imported focuses":"가져온 중점",
