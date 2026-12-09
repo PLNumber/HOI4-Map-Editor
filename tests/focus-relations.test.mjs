@@ -20,3 +20,13 @@ test('add OR alternative extends a unique existing block without turning AND int
  assert.throws(()=>structuralFocusRelation(raw,'t','d','mutually_exclusive','c','add_or:a'));
  assert.throws(()=>structuralFocusRelation(raw.replace('prerequisite={focus=b}','prerequisite={focus=a}'),'t','d','prerequisite','c','add_or:a'));
 });
+
+test('literal direct shared imports can be selected and replayed locally; native source preflight is required',()=>{
+ const tree='focus_tree={id=t shared_focus=s focus={id=a} focus={id=b prerequisite={focus=s}}}';
+ assert.deepEqual(focusRelationSlots(tree,'t','a').targets,['b','s']);
+ assert.ok(structuralFocusRelation(tree,'t','a','prerequisite','s','add').includes('prerequisite = { focus = s }'));
+ assert.throws(()=>structuralFocusRelation(tree,'t','a','prerequisite','missing','add'));
+ assert.throws(()=>focusRelationSlots(tree.replace('shared_focus=s','joint_focus=s'),'t','a'));
+ assert.throws(()=>focusRelationSlots(tree.replace('shared_focus=s','shared_focus=s shared_focus=S'),'t','a'));
+ assert.throws(()=>focusRelationSlots(tree.replace('focus=s}','focus=descendant}'),'t','a'));
+});

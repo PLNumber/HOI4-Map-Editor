@@ -22,3 +22,6 @@ Direct import lookup is the first read-only slice of the global index. Resolve e
 
 ## M1-24c2/c3 static candidate board
 Secondary wiki mirror (https://hoi4.parawikis.com/wiki/国策制作, Shared focuses/Joint focuses, checked 2026-12-09) describes prerequisite-connected shared branch inclusion conditional on allow_branch. Implement a conservative forward prerequisite closure, same kind only, from exact explicit roots. Treat the result as a read-only candidate source board, not engine-evaluated membership. Keep conditional offsets/visibility and cross-kind semantics unresolved, show external-reference diagnostics, preserve raw source and use the existing coordinate/edge resolver. Native mutations remain disabled in expanded preview; actual cross-file edit integrity and engine acceptance remain separate.
+
+## M1-24c4a direct shared-root authoring boundary
+The normal editor may target explicitly imported literal shared roots only. Native preflight resolves exact source definitions and checks the combined graph before and after relation changes; local replay placeholders are never evidence of source validity. Any external edge outside the local/direct-root set blocks the operation. This deliberately excludes implicit descendants and joint focus authoring; expanded preview remains read-only. Conditional membership and actual engine behavior remain unverified.

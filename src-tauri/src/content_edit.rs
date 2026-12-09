@@ -227,8 +227,20 @@ fn relation_groups<'a>(focus:&'a str,kind:&str)->Result<Vec<Vec<&'a str>>,String
  }
  if out.len()>64{return Err("Too many relation groups".into());}Ok(out)
 }
+fn shared_relation_imports(tree:&str)->Result<Vec<&str>,String>{
+ if !matches(tree,"joint_focus")?.is_empty(){return Err("Joint focus relation unsupported".into());}
+ let mut names=Vec::new();let mut folded=HashSet::new();
+ for n in matches(tree,"shared_focus")?{if n.key!="shared_focus"{return Err("Unsupported shared import".into());}let v=scalar(tree,n)?;if !symbol(v)||!folded.insert(v.to_ascii_lowercase()){return Err("Invalid or duplicate shared import".into());}names.push(v);}
+ Ok(names)
+}
 fn validate_relations(tree:&str)->Result<(),String>{
- if !matches(tree,"shared_focus")?.is_empty()||!matches(tree,"joint_focus")?.is_empty(){return Err("Shared or joint focus relation unsupported".into());}
+ if !shared_relation_imports(tree)?.is_empty(){return Err("Shared focus insertion requires separate validation".into());}
+ validate_relation_graph(tree,&BTreeMap::new(),false)
+}
+// Local span replay uses explicit imports as placeholders, never as proof of native validity.
+fn validate_relation_replay(tree:&str)->Result<(),String>{validate_relation_graph(tree,&BTreeMap::new(),true)}
+fn validate_relation_graph<'a>(tree:&'a str,external:&BTreeMap<String,&'a str>,placeholder:bool)->Result<(),String>{
+ let imports=shared_relation_imports(tree)?;
  let mut nodes=BTreeMap::new();let mut folded=HashSet::new();
  for n in matches(tree,"focus")?{
   if n.key!="focus"||!n.assigned{return Err("Unsupported focus definition".into());}
@@ -236,7 +248,12 @@ fn validate_relations(tree:&str)->Result<(),String>{
   if !symbol(name)||!folded.insert(name.to_ascii_lowercase()){return Err("Invalid or duplicate focus identity".into());}
   nodes.insert(name,(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?));
  }
- if nodes.is_empty()||nodes.len()>500{return Err("Unsupported focus tree size".into());}
+ if nodes.is_empty()||nodes.len()+imports.len()>500{return Err("Unsupported focus tree size".into());}
+ for name in imports{
+  if !folded.insert(name.to_ascii_lowercase()){return Err("Shared import collides with local focus".into());}
+  let groups=if placeholder{(Vec::new(),Vec::new())}else{let f=*external.get(name).ok_or("Missing shared focus definition")?;(relation_groups(f,"prerequisite")?,relation_groups(f,"mutually_exclusive")?)};
+  nodes.insert(name,groups);
+ }
  for (&name,(p,e)) in &nodes{
   let exclusive:HashSet<_>=e.iter().flatten().copied().collect();
   if p.iter().chain(e).flatten().any(|&v|v==name||!nodes.contains_key(v))||p.iter().flatten().any(|&v|exclusive.contains(v)){return Err("External, self or conflicting focus relation".into());}
@@ -255,20 +272,20 @@ fn relation_index(v:&str)->Result<usize,String>{
 fn patch_relation(raw:&str,c:&ContentChange)->Result<String,String>{
  let parts:Vec<_>=c.field.split('.').collect();if parts.len()!=4||parts[0]!="relation"||!matches!(parts[1],"prerequisite"|"mutually_exclusive")||!symbol(&c.value){return Err("Invalid focus relation edit".into());}
  let gi=relation_index(parts[2])?;let ri=relation_index(parts[3])?;
- let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relations(tree)?;
+ let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relation_replay(tree)?;
  let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;
  let groups=matches(f,parts[1])?;let(group,d)=body(f,*groups.get(gi).ok_or("Missing relation group")?)?;
  let refs=direct(group)?;let n=*refs.get(ri).ok_or("Missing relation member")?;
  if n.key!="focus"||scalar(group,n)?==c.value.as_str(){return Err("Unsupported or unchanged relation".into());}
  let mut next=raw.to_owned();next.replace_range(a+b+d+n.span.0..a+b+d+n.span.1,&c.value);
- validate_relations(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
+ validate_relation_replay(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
 }
 
 fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
  let mut parts=c.field.splitn(3,'.');if parts.next()!=Some("relation_structure"){return Err("Invalid structural relation".into());}
  let kind=parts.next().ok_or("Missing relation kind")?;let target=parts.next().ok_or("Missing relation target")?;
  if !matches!(kind,"prerequisite"|"mutually_exclusive")||!symbol(target)||target==c.id{return Err("Invalid structural relation".into());}
- let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relations(tree)?;identified(tree,"focus",target)?;
+ let(tree,a)=body(raw,identified(raw,"focus_tree",&c.container)?)?;validate_relation_replay(tree)?;if !shared_relation_imports(tree)?.contains(&target){identified(tree,"focus",target)?;}
  let(f,b)=body(tree,identified(tree,"focus",&c.id)?)?;
  let mut hits=Vec::new();for group in matches(f,kind)?{let(g,d)=body(f,group)?;let refs=direct(g)?;for row in &refs{if scalar(g,*row)?==target{hits.push((group,d,*row,refs.len()));}}}
  let mut next=raw.to_owned();
@@ -281,7 +298,33 @@ fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
  }
  else if c.value=="remove"{if hits.len()!=1{return Err("Unique relation target required".into());}let(group,d,row,count)=hits[0];let(start,end)=if count==1{(a+b+(group.key.as_ptr() as usize-f.as_ptr() as usize),a+b+group.span.1)}else{let(g,_)=body(f,group)?;(a+b+d+(row.key.as_ptr() as usize-g.as_ptr() as usize),a+b+d+row.span.1)};if raw[start..end].contains('#'){return Err("Cannot remove a relation containing comments".into());}next.replace_range(start..end,"");}
  else{return Err("Unsupported relation operation".into());}
- validate_relations(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
+ validate_relation_replay(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
+}
+// Independently resolve the bounded direct shared-root case from loaded native files.
+fn validate_source_relations(tree:&str,files:&BTreeMap<String,String>)->Result<(),String>{
+ let imports=shared_relation_imports(tree)?;
+ if imports.is_empty(){return validate_relations(tree);}
+ let wanted:HashSet<_>=imports.iter().map(|s|s.to_ascii_lowercase()).collect();
+ let mut external:BTreeMap<String,&str>=BTreeMap::new();let mut counts=Counts::new();
+ for (path,raw) in files{
+  let rows=match direct(raw){Ok(v)=>v,Err(e)=>{let lower=raw.to_ascii_lowercase();if wanted.iter().any(|id|lower.contains(id)){return Err(format!("Unresolved shared focus source {path}: {e}"));}continue;}};
+  let mut local=Counts::new();let mut found=Vec::new();
+  let result=(||->Result<(),String>{
+   for n in rows{
+    if n.key.eq_ignore_ascii_case("focus_tree"){
+     if n.key!="focus_tree"{return Err("Unsupported tree root".into());}
+     let (t,_)=body(raw,n)?;for node in matches(t,"focus")?{let key=id(body(t,node)?.0)?;if wanted.contains(&key.to_ascii_lowercase()){add(&mut local,key);}}
+    }else if n.key.eq_ignore_ascii_case("shared_focus")||n.key.eq_ignore_ascii_case("joint_focus"){
+     let (definition,_)=body(raw,n)?;let key=id(definition)?;if wanted.contains(&key.to_ascii_lowercase()){add(&mut local,key);if n.key=="shared_focus"&&imports.contains(&key){found.push((key.to_owned(),definition));}}
+    }
+   }Ok(())
+  })();
+  if let Err(e)=result{let lower=raw.to_ascii_lowercase();if wanted.iter().any(|id|lower.contains(id)){return Err(format!("Unresolved shared focus source {path}: {e}"));}continue;}
+  for (id,n) in local{*counts.entry(id).or_default()+=n;}
+  for (id,definition) in found{external.insert(id,definition);}
+ }
+ for id in imports{if counts.get(&id.to_ascii_lowercase())!=Some(&1)||!external.contains_key(id){return Err(format!("Unique exact shared focus definition required: {id}"));}}
+ validate_relation_graph(tree,&external,false)
 }
 fn relation_family(c:&ContentChange)->Option<((String,String,String),bool)>{
  if c.kind!="focus"{return None;}let mut parts=c.field.splitn(3,'.');let mode=match parts.next()?{"relation"=>false,"relation_structure"=>true,_=>return None};let kind=parts.next()?;if !matches!(kind,"prerequisite"|"mutually_exclusive"){return None;}
@@ -617,7 +660,10 @@ pub(crate) fn prepare_with_gfx(source:&Path,drafts:&[ContentDraft],generated:&Ha
    if (c.kind=="focus"&&c.field=="icon")||(c.kind=="idea"&&c.field=="picture"){sprites.insert(sprite(&c.kind,&c.value)?);}
    if loc{if c.container!=lang||!loc_keys.insert((lang.to_owned(),loc_key(c)?.to_ascii_lowercase())){return Err("Mixed languages or duplicate localisation key".into());}verify_loc(&locales[lang],&d.path,c)?;}
    if let Some((key,mode))=relation_family(c){if relation_modes.insert(key,mode).is_some_and(|prior|prior!=mode){return Err("Restore slot edits before structural relation changes".into());}}
+   let relation=relation_family(c).is_some();
+   if relation{validate_source_relations(body(&raw,identified(&raw,"focus_tree",&c.container)?)?.0,files)?;}
    raw=patch(&raw,c)?;
+   if relation{validate_source_relations(body(&raw,identified(&raw,"focus_tree",&c.container)?)?.0,files)?;}
    if focus_insertion(c){sprites.insert(focus_literal_icon(&raw,&c.container,&c.id)?);}
    if idea_insertion(c){sprites.insert(idea_literal_sprite(&raw,&c.id)?);}
   }
@@ -672,6 +718,20 @@ mod tests{
  }
  #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
+ #[test]fn shared_relation_source_preflight_blocks_unknown_ambiguous_and_cross_file_cycles(){
+  let raw="focus_tree={id=t shared_focus=S_ROOT focus={id=LOCAL_A} focus={id=LOCAL_B prerequisite={focus=S_ROOT}}}";
+  let edit=change("focus","t","LOCAL_A","relation_structure.prerequisite.S_ROOT","add");
+  let next=patch(raw,&edit).unwrap();
+  let mut files=BTreeMap::from([("local.txt".into(),raw.to_owned()),("shared.txt".into(),"shared_focus={id=S_ROOT}".into())]);
+  let check=|raw:&str,files:&BTreeMap<String,String>|->Result<(),String>{validate_source_relations(body(raw,identified(raw,"focus_tree","t")?)?.0,files)};
+  assert!(check(&next,&files).is_ok());
+  files.insert("shared.txt".into(),"shared_focus={id=S_ROOT prerequisite={focus=LOCAL_A}}".into());
+  assert!(check(raw,&files).is_ok());assert!(check(&next,&files).is_err());
+  files.insert("shared.txt".into(),"shared_focus={id=S_ROOT prerequisite={focus=UNKNOWN}}".into());assert!(check(&next,&files).is_err());
+  files.insert("shared.txt".into(),"shared_focus={id=S_ROOT} shared_focus={id=s_root}".into());assert!(check(&next,&files).is_err());
+  files.insert("shared.txt".into(),"joint_focus={id=S_ROOT}".into());assert!(check(&next,&files).is_err());
+  files.insert("shared.txt".into(),"shared_focus={id=S_ROOT}".into());files.insert("broken.txt".into(),"shared_focus={id=s_root".into());assert!(check(&next,&files).is_err());
+ }
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}
  #[test]fn focus_relation_replay_preserves_group_structure(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # OR\n focus=b} prerequisite={focus=c}} focus={id=e}}";let c=change("focus","t","d","relation.prerequisite.0.1","e");assert_eq!(patch(raw,&c).unwrap(),raw.replace("focus=b}","focus=e}"));assert!(patch(raw,&change("focus","t","d","relation.prerequisite.0.1","a")).is_err());assert!(patch(&raw.replace("focus={id=e}","focus={id=e prerequisite={focus=d}}"),&c).is_err());}
  #[test]fn coordinate_pair_is_atomic_and_relative_children_move(){let raw="focus_tree={id=t focus={id=a x=0 y=0} focus={id=b x=1 y=1 relative_position_id=a} focus={id=c x=3 y=1}}";assert_eq!(patch(raw,&change("focus","t","a","position","1,0")).unwrap(),raw.replace("x=0 y=0","x=1 y=0"));assert!(patch(raw,&change("focus","t","a","position","2,0")).is_err());assert!(patch(&raw.replace("relative_position_id=a","relative_position_id=b"),&change("focus","t","a","position","1,0")).is_err());}
