@@ -115,7 +115,7 @@ try{
  });
  await step('09b-shared-relation',async()=>{
   const d=await open('focus'),ids=await options(d,'National focus IDs');await ids.selectOption({label:'BBB_start'});
-  const box=d.locator('.focus-relation-editor').filter({has:d.getByRole('button',{name:'Add independent relation',exact:true})});if(!await box.evaluate(e=>e.open))await box.locator('summary').click();
+  const box=detail(d,'Add or remove focus relation');if(!await box.evaluate(e=>e.open))await box.locator('summary').click();
   await box.getByLabel('Focus relation target',{exact:true}).selectOption('BBB_shared_next');
   await box.getByRole('button',{name:'Add independent relation',exact:true}).click();
   await draftHas('relation_structure.prerequisite.BBB_shared_next');
@@ -135,7 +135,7 @@ try{
  await step('13-graphics',async()=>{await menu('File','#v-assets');const d=page.locator('#v-asset-browser');await d.waitFor();await d.getByLabel('Image assets',{exact:true}).selectOption('gfx/fixture.tga');await delay(200);assert.ok(await d.locator('canvas').count());await screenshot('13-graphics');await d.getByRole('button',{name:'Close',exact:true}).click();});
  await step('14-save-checkpoint',async()=>{await menu('File','#v-save-project');await page.waitForFunction(()=>window.__qa.saved!==null);const saved=await page.evaluate(()=>window.__qa.saved);assert.ok(saved.contentEdits?.length>=2,'checkpoint must contain both content domains');assert.ok(saved.contentEdits.some(d=>d.changes.some(c=>c.field==='transition.completion_reward')));assert.ok(saved.contentEdits.some(d=>d.changes.some(c=>c.field==='relation_structure.prerequisite.BBB_shared_next')));});
  await step('15-checkpoint-browser',async()=>{await menu('File','#v-open-project');await page.locator('#v-checkpoint-dialog').waitFor();await page.locator('#v-checkpoint-dialog select option').first().waitFor({state:'attached'});await screenshot('15-checkpoint-browser');await page.evaluate(()=>document.querySelector('#v-checkpoint-dialog').close());});
- await step('16-export-preview',async()=>{await menu('File','#v-export');await page.locator('#v-export-dialog').waitFor();await screenshot('16-export-preview');await page.locator('#v-export-confirm').click();await page.waitForFunction(()=>window.__qa.exported!==null);const exported=await page.evaluate(()=>window.__qa.exported);assert.ok(exported.contentEdits?.length>=2);assert.ok(exported.contentEdits.some(d=>d.changes.some(c=>c.field==='transition.completion_reward')));});
+ await step('16-export-preview',async()=>{await menu('File','#v-export');await page.locator('#v-export-dialog').waitFor();await screenshot('16-export-preview');await page.locator('#v-export-confirm').click();await page.waitForFunction(()=>window.__qa.exported!==null);const exported=await page.evaluate(()=>window.__qa.exported);assert.ok(exported.contentEdits?.length>=2);assert.ok(exported.contentEdits.some(d=>d.changes.some(c=>c.field==='transition.completion_reward')));assert.ok(exported.contentEdits.some(d=>d.changes.some(c=>c.field==='relation_structure.prerequisite.BBB_shared_next')));});
   }catch(e){
  results.push({name:'fatal setup or execution',pass:false,error:String(e)});
  console.error(e);
