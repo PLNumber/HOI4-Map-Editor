@@ -334,7 +334,7 @@ button.v-primary:disabled{cursor:default}
 .focus-inspector .focus-relation-editor:not([open]){display:block}
 .focus-inspector .focus-relation-editor[open]{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
 .focus-inspector .focus-relation-editor select,.focus-inspector .focus-relation-editor button{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-.focus-inspector .focus-relation-editor [hidden]{display:none!important}
+.focus-inspector .focus-relation-editor[hidden],.focus-inspector .focus-relation-editor [hidden]{display:none!important}
 .focus-inspector .focus-relation-editor p{margin:2px 0;font-size:12px;overflow-wrap:anywhere}
 .focus-source-info{margin-top:6px;font-size:12px;overflow-wrap:anywhere}
 .focus-graph-viewport{height:clamp(320px,65vh,760px)}
