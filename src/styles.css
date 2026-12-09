@@ -328,3 +328,16 @@ button.v-primary:disabled{cursor:default}
 }
 
 .focus-graph[data-move-mode=true] .focus-graph-node{cursor:grab;touch-action:none}.focus-graph-node[data-dragging=true]{cursor:grabbing;z-index:5;opacity:.8}.focus-graph-toolbar button[aria-pressed=true]{border-color:#e1c586;background:#63563c;color:#fff1c7}
+
+/* Focus relation controls stay readable even in the narrow inspector. */
+.focus-inspector .focus-relation-editor{display:block}
+.focus-inspector .focus-relation-editor:not([open]){display:block}
+.focus-inspector .focus-relation-editor[open]{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.focus-inspector .focus-relation-editor select,.focus-inspector .focus-relation-editor button{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.focus-inspector .focus-relation-editor [hidden]{display:none!important}
+.focus-inspector .focus-relation-editor p{margin:2px 0;font-size:12px;overflow-wrap:anywhere}
+.focus-source-info{margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.focus-graph-viewport{height:clamp(320px,65vh,760px)}
+@container (min-width:740px){.focus-workspace:not([data-inspector-hidden=true]) .focus-inspector{max-height:calc(clamp(320px,65vh,760px) + 48px)}}
+.focus-graph[data-relation-pick=true] .focus-graph-node{cursor:crosshair}
+.focus-graph[data-relation-pick=true] .focus-graph-node:hover .focus-graph-name{border-color:#e1c586;box-shadow:0 0 5px #e1c586}

@@ -1,5 +1,10 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Pick target on graph":"그래프에서 대상 선택",
+ "Relation target selected — choose an operation":"대상 선택됨 — 관계 작업 선택",
+ "Select a relation target on the graph — Esc to cancel":"그래프에서 관계 대상 선택 — Esc 취소",
+ "Select another supported focus":"다른 지원 중점을 선택하세요",
+ "Relation target selection cancelled":"관계 대상 선택 취소",
  "2D graphical culture":"2D 그래픽 문화",
  "3D graphical culture":"3D 그래픽 문화",
  "Apply capital":"수도 적용",
