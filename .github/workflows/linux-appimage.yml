@@ -54,6 +54,9 @@ jobs:
           test -s "${packages[0]}"
           file "${packages[0]}"
           mkdir -p linux-verification
+          # Bind the downloadable package to the exact checked-out source revision.
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD > linux-verification/SOURCE_COMMIT
           cp "${packages[0]}" linux-verification/HOI4-Map-Editor-linux-x86_64.AppImage
           chmod +x linux-verification/*.AppImage
           (cd linux-verification && sha256sum HOI4-Map-Editor-linux-x86_64.AppImage > SHA256SUMS)
@@ -70,6 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p linux-gui-evidence
+          cp linux-verification/SOURCE_COMMIT linux-gui-evidence/SOURCE_COMMIT
           export APPIMAGE="$(realpath linux-verification/HOI4-Map-Editor-linux-x86_64.AppImage)"
           export EVIDENCE="$(realpath linux-gui-evidence)"
           export XDG_CONFIG_HOME="$(mktemp -d)"
