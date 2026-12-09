@@ -1048,3 +1048,5 @@
 
 ## M1-24c4a bounded direct shared-root relation authoring (2026-12-09)
 - M1-24c2/c3 quick CI #403 passed. Allow direct literal shared root IDs as relation target candidates in local TS/Rust replay; joint, ambiguous, unresolved descendant references and local/import collisions stay blocked. Before and after each native relation replay, independently read unique exact shared definitions from loaded source catalog, reject malformed relevant files and wrong kind/duplicate identities, and validate combined local+direct imported prerequisite/exclusive graph and cycle limits. Existing focus insertion gate remains strict. Frontend local replay is provisional, not proof of cross-file validity. No shared definition mutation, inferred descendant authoring, or cross-kind expansion. Add TS and native regression cases. New CI/native/actual GUI pending; no package or merge.
+
+- Follow-up: align structural OR change value limit with the 128-character validated anchor ID plus `add_or:` prefix; test long valid anchor staging. Request native CI via existing opt-in marker (no package build). Results pending.

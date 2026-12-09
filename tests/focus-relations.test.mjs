@@ -30,3 +30,10 @@ test('literal direct shared imports can be selected and replayed locally; native
  assert.throws(()=>focusRelationSlots(tree.replace('shared_focus=s','shared_focus=s shared_focus=S'),'t','a'));
  assert.throws(()=>focusRelationSlots(tree.replace('focus=s}','focus=descendant}'),'t','a'));
 });
+
+test('staging OR alternative accepts a long valid anchor identity',()=>{
+ const anchor='TAG_'+ 'a'.repeat(80),raw='focus_tree={id=t focus={id='+anchor+'} focus={id=b} focus={id=c prerequisite={focus='+anchor+'}}}';
+ const change={kind:'focus',container:'t',id:'c',field:'relation_structure.prerequisite.b',value:'add_or:'+anchor};
+ const next=stageContentChange([],'common/national_focus/t.txt',raw,change);
+ assert.equal(next[0].modified,raw.replace('prerequisite={focus='+anchor+'}','prerequisite={focus='+anchor+' focus = b }'));
+});

@@ -87,7 +87,7 @@ export function patchContent(raw:string,change:ContentChange){
  if(change.field.startsWith('script_group.'))return patchContentGroup(raw,change.kind,change.container,change.id,change.field,change.value);
  if(change.field.startsWith('script.modifier.'))throw Error('Use canonical modifier field identity');
  if(change.field.startsWith('script.'))return patchContentScript(raw,change.kind,change.container,change.id,change.field,change.value);
- if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
+ if(!symbol.test(change.container)||!symbol.test(change.id)||change.value.length>(change.kind==='focus'&&change.field.startsWith('relation_structure.')?135:['icon','picture'].includes(change.field)||change.field.startsWith('relation.')?128:32))throw Error('Invalid content change');
  if(change.kind==='focus'&&change.field.startsWith('relation_structure.')){
   const match=/^relation_structure\.(prerequisite|mutually_exclusive)\.([A-Za-z0-9_][A-Za-z0-9_.:-]{0,127})$/.exec(change.field);
   if(!match)throw Error('Invalid structural relation identity');
