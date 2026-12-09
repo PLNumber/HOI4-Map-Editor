@@ -420,3 +420,6 @@ Country selection -> Flags view -> registered ideology and exact variant rows, a
 Standalone Flags workspace now shares the country flag panel and session drafts; country search precedes variant matrix. New-country flags and missing-file creation remain separate work. GUI and CI acceptance pending.
 
 Linux GUI audit confirmed standalone flag matrix and GER row selection. Compact scrollable matrix and direct editor focus added after observation; exact updated build needs retest. Missing slots remain explicitly missing.
+
+## R09 — complete national focus authoring
+Follow [comparative source audit](research/09-focus-system-comparative-audit.md). Implement parser/effective-source inventory, full graph semantics and scale, conditional layout/graphics, tree/shared/joint/continuous authoring, cross-domain references and transactional export in grouped increments. Keep quick CI only until feature batch ready; distinguish source recovery from valid authoring and engine semantics.
