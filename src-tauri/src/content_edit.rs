@@ -594,7 +594,7 @@ fn read_transition<'a>(raw:&'a str,n:Node<'a>)->Result<(&'a str,&'a str),String>
  let (group,_)=body(raw,n)?;let tree=scalar(group,unique(group,"tree")?)?;
  let keep=matches(group,"keep_completed")?;
  let mode=if keep.is_empty(){"default"}else{let mode=scalar(group,unique(group,"keep_completed")?)?;if !matches!(mode,"yes"|"no"){return Err("Unsupported keep_completed".into());}mode};
- if !symbol(tree)||direct(group)?.len()!=if keep.is_empty(){1}else{2}{return Err("Unsupported tree transition block".into());}
+ if !symbol(tree)||direct(group)?.len()!=(if keep.is_empty(){1}else{2}){return Err("Unsupported tree transition block".into());}
  Ok((tree,mode))
 }
 fn transition_optional<'a>(raw:&'a str,key:&str)->Result<Option<Node<'a>>,String>{
@@ -800,6 +800,19 @@ mod tests{
  }
  #[test]fn original_unit_nested_modifier_spans(){let raw="leader_traits={a={modifier={planning_speed=0.1} field_marshal_modifier={max_army_group_size=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","modifier.planning_speed","0.3")).unwrap(),raw.replace("0.1","0.3"));assert!(patch(raw,&change("unit_trait","leader_traits","a","field_marshal_modifier.max_army_group_size","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier.unknown","2")).is_err());}
  #[test]fn original_trait_numeric_spans(){let raw="leader_traits={a={attack_skill=1 attack_skill_factor=0.1 modifier={x=2}}}";assert_eq!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","-2")).unwrap(),raw.replace("attack_skill=1","attack_skill=-2"));assert!(patch(raw,&change("unit_trait","leader_traits","a","attack_skill","1.5")).is_err());assert!(patch(raw,&change("unit_trait","leader_traits","a","modifier","5")).is_err());let c="leader_traits={a={stability_factor=0.1}}";assert_eq!(patch(c,&change("country_trait","leader_traits","a","stability_factor","0.25")).unwrap(),c.replace("0.1","0.25"));}
+ #[test]fn transition_export_preflight_preserves_vanilla_and_rejects_missing_destination(){
+  let root=std::env::temp_dir().join(format!("hoi4-transition-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("common/national_focus")).unwrap();let root=fs::canonicalize(root).unwrap();let dir=root.join("common/national_focus");
+  let raw="focus_tree={id=t focus={id=a completion_reward={load_focus_tree=old}} focus={id=b}}";
+  let dest="focus_tree={id=new focus={id=n}}";fs::write(dir.join("a.txt"),raw).unwrap();fs::write(dir.join("b.txt"),dest).unwrap();
+  let changes=vec![change("focus","t","a","transition.completion_reward","new,no"),change("focus","t","b","relation_structure.prerequisite.a","add")];
+  let modified=changes.iter().try_fold(raw.to_owned(),|s,c|patch(&s,c)).unwrap();
+  let draft=ContentDraft{path:"common/national_focus/a.txt".into(),original:raw.into(),modified:modified.clone(),changes};
+  let prepared=prepare(&root,&[draft.clone()]).unwrap();assert_eq!(prepared.len(),1);assert_eq!(prepared[0].1,modified.as_bytes());
+  assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(),raw);assert_eq!(fs::read_to_string(dir.join("b.txt")).unwrap(),dest);
+  let mut forged=draft.clone();forged.modified.push_str(" injected=yes");assert!(prepare(&root,&[forged]).is_err());
+  fs::remove_file(dir.join("b.txt")).unwrap();assert!(prepare(&root,&[draft]).is_err());fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn transition_native_replay_and_destination_validation(){
   let raw="focus_tree={id=t focus={id=a completion_reward={load_focus_tree=old add_political_power=5}}}";
   let c=change("focus","t","a","transition.completion_reward","new,no");
