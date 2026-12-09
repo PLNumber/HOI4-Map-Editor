@@ -30,8 +30,8 @@ export function focusExpandedLayout(raw:string,records:readonly FocusTreeRecord[
  for(let i=0;i<queue.length;i++){
   const parent=queue[i],source=included.get(parent)!;
   for(const id of children.get(parent)??[]){
-   // Cross-kind expansion remains uncertain unless explicitly imported.
-   if(candidates.get(id)?.record.kind!==source.kind){if(!included.has(id))diagnostics.push('Cross-kind prerequisite candidate: '+id);continue;}
+   // Vanilla has prerequisite edges in both definition kinds. Preserve actual kind
+   // and show potential closure without claiming runtime membership.
    add(id,source.root);
   }
  }

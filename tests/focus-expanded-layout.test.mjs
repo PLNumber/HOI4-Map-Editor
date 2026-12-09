@@ -25,10 +25,16 @@ test('do not pull unrelated roots, external parents, or ambiguous definitions in
  assert.ok(next.diagnostics.some(d=>d.includes('outside preview')));
  assert.ok(!next.layout.nodes.some(n=>n.id==='unrelated'));
 });
-test('cycles terminate without adding duplicate nodes; cross-kind candidates remain diagnostic',()=>{
+test('cycles terminate without duplicate nodes and include cross-kind descendants in static preview',()=>{
  const tree='focus_tree={id=t shared_focus=s focus={id=a x=0 y=0}}';
  const records=focusCountryRecords({path:'t.txt',raw:tree+' shared_focus={id=s x=1 y=0 prerequisite={focus=c}} shared_focus={id=c x=2 y=0 prerequisite={focus=s}} joint_focus={id=j x=3 y=0 prerequisite={focus=s}}'});
  const result=focusExpandedLayout(tree,records);
- assert.equal(result.imported,2);
- assert.ok(result.diagnostics.some(d=>d.includes('Cross-kind')));
+ assert.equal(result.imported,3);
+ assert.equal(result.layout.nodes.find(n=>n.id==='j').imported.kind,'joint');
+});
+
+test('shared import of a joint root retains joint and shared descendants and provenance',()=>{
+ const tree='focus_tree={id=t shared_focus=j focus={id=a x=0 y=0 prerequisite={focus=c}}}';
+ const records=focusCountryRecords({path:'t.txt',raw:tree+' joint_focus={id=j x=1 y=0} shared_focus={id=c x=1 y=1 relative_position_id=j prerequisite={focus=j}}'});
+ const result=focusExpandedLayout(tree,records);assert.equal(result.imported,2);assert.deepEqual(result.layout.positions.get(2),{x:2,y:1});assert.equal(result.layout.nodes[1].imported.kind,'joint');assert.equal(result.layout.nodes[2].imported.kind,'shared');assert.ok(result.layout.edges.some(e=>e.from===2&&e.to===0));
 });

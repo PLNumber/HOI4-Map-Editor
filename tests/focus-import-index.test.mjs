@@ -20,3 +20,8 @@ test('do not expand unsupported block imports or infer imports from conditions',
  const rows=focusDirectImports('focus_tree={id=t shared_focus={id=s} focus={id=a available={shared_focus=s}}}',focusImportIndex(records));
  assert.equal(rows.length,1);assert.equal(rows[0].status,'unsupported');
 });
+
+test('vanilla shared import resolves joint definition but explicit joint import does not resolve ordinary shared definition',()=>{
+ const rows=focusDirectImports('focus_tree={id=t shared_focus=j joint_focus=s}',focusImportIndex(records));
+ assert.deepEqual(rows.map(r=>r.status),['resolved','wrong_kind']);assert.equal(rows[0].definition.kind,'joint');
+});

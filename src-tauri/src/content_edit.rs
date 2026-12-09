@@ -308,7 +308,7 @@ fn patch_relation_structure(raw:&str,c:&ContentChange)->Result<String,String>{
  else{return Err("Unsupported relation operation".into());}
  validate_relation_replay(body(&next,identified(&next,"focus_tree",&c.container)?)?.0)?;Ok(next)
 }
-// Build a static same-kind import closure from exact source definitions. No runtime
+// Build a static shared/joint import closure from exact source definitions. No runtime
 // conditions are executed. All potential edges in the closure must validate.
 fn validate_source_relations(tree:&str,files:&BTreeMap<String,String>)->Result<(),String>{
  let imports=relation_imports(tree)?;
@@ -340,19 +340,19 @@ fn validate_source_relations(tree:&str,files:&BTreeMap<String,String>)->Result<(
   for raw in invalid{uncertain.push((path,raw));}
  }
  let mut external:BTreeMap<String,&str>=BTreeMap::new();
- let mut queue:Vec<(String,String)>=Vec::new();
+ let mut queue:Vec<String>=Vec::new();
  for (name,kind) in imports{
   let (actual,definition,_)=definitions.get(name).ok_or_else(||format!("Missing exact imported focus: {name}"))?;
-  if *actual!=kind||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous or wrong-kind import: {name}"));}
-  external.insert(name.to_owned(),*definition);queue.push((name.to_owned(),kind.to_owned()));
+  if (kind=="joint_focus"&&*actual!="joint_focus")||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous or wrong-kind import: {name}"));}
+  external.insert(name.to_owned(),*definition);queue.push(name.to_owned());
  }
  let mut cursor=0;
  while cursor<queue.len(){
-  let (parent,kind)=queue[cursor].clone();cursor+=1;
-  for (name,(actual,definition,parents)) in &definitions{
+  let parent=queue[cursor].clone();cursor+=1;
+  for (name,(_,definition,parents)) in &definitions{
    if external.contains_key(name)||!parents.iter().any(|p|p.eq_ignore_ascii_case(&parent)){continue;}
-   if !parents.contains(&parent.as_str())||*actual!=kind.as_str()||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous or cross-kind focus descendant: {name}"));}
-   external.insert(name.clone(),*definition);queue.push((name.clone(),kind.clone()));
+   if !parents.contains(&parent.as_str())||counts.get(&name.to_ascii_lowercase())!=Some(&1){return Err(format!("Ambiguous focus descendant: {name}"));}
+   external.insert(name.clone(),*definition);queue.push(name.clone());
    if external.len()>500{return Err("Imported focus limit".into());}
   }
  }
@@ -846,7 +846,9 @@ mod tests{
   assert!(check(raw,&files).is_ok());assert!(check(&next,&files).is_err());
   files.insert("shared.txt".into(),"shared_focus={id=S_ROOT prerequisite={focus=UNKNOWN}}".into());assert!(check(&next,&files).is_err());
   files.insert("shared.txt".into(),"shared_focus={id=S_ROOT} shared_focus={id=s_root}".into());assert!(check(&next,&files).is_err());
-  files.insert("shared.txt".into(),"joint_focus={id=S_ROOT}".into());assert!(check(&next,&files).is_err());
+  files.insert("shared.txt".into(),"joint_focus={id=S_ROOT}".into());assert!(check(&next,&files).is_ok());
+  files.insert("shared.txt".into(),"shared_focus={id=S_ROOT} joint_focus={id=DESC prerequisite={focus=S_ROOT}}".into());assert!(check(&next,&files).is_ok());
+  assert!(check(&next.replace("shared_focus=S_ROOT","joint_focus=S_ROOT"),&files).is_err());
   files.insert("shared.txt".into(),"shared_focus={id=S_ROOT}".into());files.insert("broken.txt".into(),"shared_focus={id=s_root".into());assert!(check(&next,&files).is_err());
  }
  #[test]fn structural_relations_preserve_other_group_members(){let raw="focus_tree={id=t focus={id=a} focus={id=b} focus={id=c} focus={id=d prerequisite={focus=a # keep\n focus=b}}}";let removed=patch(raw,&change("focus","t","d","relation_structure.prerequisite.b","remove")).unwrap();assert_eq!(removed,raw.replace("focus=b",""));assert_eq!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.c","add")).unwrap(),raw.replace("focus=b}}","focus=b} prerequisite = { focus = c } }"));assert!(patch(raw,&change("focus","t","d","relation_structure.prerequisite.a","add")).is_err());}

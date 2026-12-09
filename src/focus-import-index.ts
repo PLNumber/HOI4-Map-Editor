@@ -27,7 +27,8 @@ export function focusDirectImports(raw:string,index:ReturnType<typeof focusImpor
   if(!matches.length){rows.push({kind,id,status:'missing'});continue;}
   if(matches.length!==1||matches[0].id!==id||matches[0].record.issues.length){rows.push({kind,id,status:'ambiguous'});continue;}
   const record=matches[0].record;
-  if(record.kind!==kind){rows.push({kind,id,status:'wrong_kind'});continue;}
+  // Vanilla shared_focus imports can point at joint_focus definitions.
+  if(record.kind==='tree'||kind==='joint'&&record.kind!=='joint'){rows.push({kind,id,status:'wrong_kind'});continue;}
   rows.push({kind,id,status:'resolved',definition:record});
  }
  const counts=new Map<string,number>();for(const row of rows){const key=row.id.toLowerCase();counts.set(key,(counts.get(key)??0)+1);}

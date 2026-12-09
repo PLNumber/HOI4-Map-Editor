@@ -1,5 +1,13 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "All focus source fields":"중점 전체 원본 속성",
+ "All tree source fields":"트리 전체 원본 속성",
+ "Identity and presentation":"식별자·표시",
+ "Layout and relationships":"배치·관계",
+ "Country and availability":"국가·활성 조건",
+ "Costs and effects":"비용·효과",
+ "AI behavior":"AI 행동",
+ "Other source fields":"기타 원본 속성",
  "Focus tree transition":"국가중점 트리 전환",
  "Destination focus tree":"전환 대상 트리",
  "Completion retention":"완료 중점 유지 여부",
