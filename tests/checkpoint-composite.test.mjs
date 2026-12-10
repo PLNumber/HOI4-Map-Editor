@@ -24,3 +24,17 @@ test('transition and relation drafts survive composite checkpoint serialization 
  const slices=compositeCheckpoint(JSON.stringify(p));assert.equal(slices[0].kind,'content');assert.deepEqual(JSON.parse(slices[0].raw).contentEdits,p.contentEdits);verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(p));
  const forged=structuredClone(p);forged.contentEdits[0].modified+=' injected=yes';assert.throws(()=>compositeCheckpoint(JSON.stringify(forged)));
 });
+
+test('integration: content, GFX, shared script and legacy drafts partition without loss',()=>{
+ const p=payload(),raw='focus_tree={id=t focus={id=a cost=5}}';
+ p.contentEdits=stageContentChange([],'common/national_focus/a.txt',raw,{kind:'focus',container:'t',id:'a',field:'cost',value:'7'});
+ p.gfxEdits=[{name:'GFX_example',texture:'gfx/example.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)}];
+ p.sharedScriptEdits=[{kind:'create',request:{domain:'scripted_triggers',id:'test_new',raw:'test_new = { always = yes }'}}];
+ p.countryNames=[{}];const slices=compositeCheckpoint(JSON.stringify(p));
+ assert.deepEqual(slices.map(s=>s.kind),['base','gfx','content','shared-scripts']);
+ for(const s of slices)checkpointSummary(s.raw);
+ for(const key of ['contentEdits','gfxEdits','sharedScriptEdits']){const owned=slices.map(s=>JSON.parse(s.raw)).filter(s=>Object.hasOwn(s,key));assert.equal(owned.length,1);assert.deepEqual(owned[0][key],p[key]);}
+ verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(p));
+ const {sharedScriptEdits,...rest}=p;assert.throws(()=>verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(rest)));
+ assert.equal(checkpointSummary(JSON.stringify(p)).find(r=>r.domain==='Shared scripts').count,1);
+});

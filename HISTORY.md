@@ -1115,3 +1115,7 @@
 
 ## R11 full inventory and implementation research plan (2026-12-10)
 - Read all 12 complete inventories pinned at reference d99d92c; matched directory and file counts to summaries (401,731 file entries total). Differentiated empty directory presence from files. Added full common frequency table, native research work packages, next source material proposal and representative acceptance scenarios. No game content copied, no application code or runtime tests, no maturity increase or main merge.
+
+
+## M2-9a — isolated integration preparation (2026-12-10)
+- Branch feature/m1-m2-integration from M1 7135c4c, imports M2 19eb67b pure source/script models and their tests, preserves M1 parser read-only recovery plus M2 narrow argument scalar. Combine optional content/GFX/shared-script checkpoint model slices with mixed regression. Consolidate README.md/readme.md to eliminate Windows case collision while preserving both texts. See docs/research/m1-m2-integration.md for pinned heads and remaining conflict map. This is not a completed merge; actual native/journal/GUI integration and exact-head tests pending. Existing M1/develop/main unchanged; M2 separate CI fix 19eb67b.

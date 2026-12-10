@@ -8,7 +8,7 @@ type Token = { text: string; start: number; end: number };
 const operators = new Set(['=', '==', '!=', '<', '>', '<=', '>=', '?=']);
 function tokens(source: string): Token[] {
   const out: Token[] = [];
-  const re = /\s+|#[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|[{}]|\[\?[^\s#{}"\[\]]+\]|(?:[!<>=?]=|[=<>])|[^\s#{}"=<>!?]+/gy;
+  const re = /\s+|#[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|[{}]|\[\?[^\s#{}"\[\]]+\]|(?:[!<>=?]=|[=<>])|args\^\d+\?[+-]?\d+(?:\.\d+)?(?=$|[\s#{}])|[^\s#{}"=<>!?]+/gy;
   let p = 0;
   while (p < source.length) {
     re.lastIndex = p;
