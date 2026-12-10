@@ -1,5 +1,15 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Facilities and placements":"시설·배치",
+"Map tools":"지도 편집 도구",
+"Map workspaces":"지도 작업 탭",
+"Show map tools":"도구 표시",
+"Hide map tools":"도구 숨기기",
+"Edit mode":"편집 모드",
+"View mode":"조회 모드",
+"Enable edit mode to show tools":"편집 모드에서 도구 사용",
+"Select a tool":"도구 선택",
+"Select a compatible map entity":"편집할 지도 대상 선택",
  "Preview compared province map":"두 원본 비교 지도 미리보기",
 "Vanilla and mod comparison":"바닐라·모드 원본 비교",
 "Compare vanilla and mod":"바닐라와 비교",
