@@ -1,3 +1,4 @@
+import {boundedLegend} from './map-layer-ui-model';
 import {mountMapSourceBrowser} from './map-source-browser';
 import {mountSharedScriptBrowser} from './shared-script-browser';
 import {replaySharedDrafts,upsertSharedDraft,removeSharedDraft,sharedDraftFromPayload,type SharedScriptDraft} from './shared-script-draft';
@@ -429,12 +430,13 @@ function mount(b:Bundle,local:boolean){
   if(overlayLayers.size){const title=document.createElement('strong');title.textContent=t('Map overlays · base data');overlayLegend.append(title);
    for(const [layer,caption] of [['rail','Railway · thickness = level; purple = conflicting levels'],['supply','Gold square · supply node'],['vp','Dark circle · victory points (larger ≥ 10)'],['cityNames','English VP names · zoom in for labels'],['railLevels','Numbers = declared rail levels'],['industry','C / M / D = civilian / military / dockyard; – absent, ? unresolved'],['capitals','Red square · base capital state of matching raw owner'],['port','Blue square · naval base N'],['airfield','Purple circle · state air base A'],['fort','Brown square · land fort F'],['coastalFort','Teal circle · coastal fort C'],['seaLinks','Blue dashed · special sea connection (schematic)']] as const){if(overlayLayers.has(layer)){const row=document.createElement('div');row.textContent=t(caption);overlayLegend.append(row);}}
    const note=document.createElement('small');note.textContent=t('Schematic links and interior province anchors, not game model positions.');overlayLegend.append(note);}
+  document.querySelector('.v-layer-panel')?.dispatchEvent(new Event('map-layer-refresh'));
   schedule();
  }
  function renderOverlay(){
   renderRivers();
   try{if(overlayLayers.size)rebuildOverlay();overlay.render(view,rect.width,rect.height,overlayLayers);}
-  catch(err){for(const layer of OVERLAY_LAYERS)overlayInput(layer).checked=false;overlayLayers.clear();overlayLegend.hidden=true;overlay.render(view,rect.width,rect.height,overlayLayers);overlayDiagnostic=['Overlay failed: '+String(err)];status.textContent=overlayDiagnostic[0];sourceSummary();}
+  catch(err){for(const layer of OVERLAY_LAYERS)overlayInput(layer).checked=false;overlayLayers.clear();overlayLegend.hidden=true;document.querySelector('.v-layer-panel')?.dispatchEvent(new Event('map-layer-refresh'));overlay.render(view,rect.width,rect.height,overlayLayers);overlayDiagnostic=['Overlay failed: '+String(err)];status.textContent=overlayDiagnostic[0];sourceSummary();}
  }
  for(const layer of OVERLAY_LAYERS)overlayInput(layer).addEventListener('change',syncOverlayControls);
  const label=(e:Entity)=>{const lang=language==='ko'?'korean':'english';return e.nameOverrides?.[lang]??(lang==='korean'?korean.get(e.name||''):undefined)??e.nameOverrides?.english??nameWithFallback(e.name||'',language,english,korean,sourceLabel(e.source,e.name));};
@@ -1869,9 +1871,21 @@ function mount(b:Bundle,local:boolean){
  const stateMode=()=>mode==='state'||(mode==='metric'&&metricByState());
  function value(p:Province){return metricValue(p.state===null?undefined:data.get(p.state),metric.kind,metric.key,p.id);}
  function updateLegend(){
-  metricEl.hidden=mode!=='metric';legend.hidden=mode!=='metric'&&mode!=='elevation';
+  metricEl.hidden=mode!=='metric';legend.hidden=false;
   if(mode==='elevation'){legend.replaceChildren();const title=document.createElement('strong');title.textContent=t('Elevation (province mean)');legend.append(title);let low=0;for(const bin of ELEVATION_BINS){const row=document.createElement('div'),i=document.createElement('i');i.style.background=bin.color;row.append(i,document.createTextNode((low?' > '+low:'0')+' – '+bin.max));legend.append(row);low=bin.max;}const note=document.createElement('small');note.textContent=t('Mean raw heightmap byte, 0–255; not meters.');legend.append(note);return;}
-  if(mode!=='metric')return;
+  if(mode!=='metric'){
+   legend.replaceChildren();const title=document.createElement('strong');title.textContent=modeEl.selectedOptions[0]?.textContent??t('Map mode');legend.append(title);
+   const entries:{key:string;color:string}[]=[];
+   if(mode==='terrain'||mode==='continent'||mode==='coastal'||mode==='impassable'){
+    for(const p of b.provinces){if(p.kind!=='land')continue;const key=mode==='terrain'?t(p.terrain):mode==='continent'?(continentLabels.get(p.continent)??t('Continent ID')+' '+p.continent):mode==='coastal'?t(p.coastal==='true'||p.coastal==='yes'?'Coastal':'Inland'):t(state(p)?.impassable==='yes'?'Impassable':'Passable');entries.push({key,color:fill(p)});}
+   }else if(mode==='province'){entries.push({key:t('Land'),color:'#f0eee8'});}
+   if(mode!=='region'){if(b.provinces.some(p=>p.kind==='sea'))entries.push({key:t('sea'),color:'#c4dce8'});if(b.provinces.some(p=>p.kind==='lake'))entries.push({key:t('lake'),color:'#b0cedd'});}
+   const result=boundedLegend(entries);
+   for(const entry of result.rows){const row=document.createElement('div'),box=document.createElement('i');box.style.background=entry.color;row.append(box,document.createTextNode(entry.key));legend.append(row);}
+   if(result.omitted){const note=document.createElement('small');note.textContent='+'+result.omitted+' '+t('Additional legend categories');legend.append(note);}
+   if(mode==='state'||mode==='region'||mode==='owner'){const note=document.createElement('small');note.textContent=t(mode==='owner'?'Colors by declared base owner':'Colors distinguish map groups');legend.append(note);}
+   return;
+  }
   const values=metricByState()?[...data.values()].map(d=>metricValue(d,metric.kind,metric.key,0)):b.provinces.filter(p=>p.kind==='land').map(value);
   metricDistribution=distribution(values);
   legend.replaceChildren();

@@ -1,5 +1,15 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Filter layers":"레이어 검색",
+"Unavailable layers":"사용 불가 레이어",
+"Enabled available layer controls":"사용 가능한 활성 레이어 설정",
+"Coastal":"해안",
+"Inland":"내륙",
+"Passable":"통행 가능",
+"Land":"육지",
+"Additional legend categories":"추가 범례 항목",
+"Colors by declared base owner":"기본 소유국 기준 색상",
+"Colors distinguish map groups":"구역별 구분 색상",
 "Facilities and placements":"시설·배치",
 "Map tools":"지도 편집 도구",
 "Map workspaces":"지도 작업 탭",

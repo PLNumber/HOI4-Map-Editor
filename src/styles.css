@@ -379,3 +379,18 @@ button.v-primary:disabled{cursor:default}
 .studio-map-tools-content .studio-map-action-section{padding:0;border:0;margin:0}
 @media(max-width:1000px){.studio-work-pages>.vanilla-layout{grid-template-columns:145px minmax(0,1fr) 230px}.studio-work-pages>.vanilla-layout.inspector-hidden{grid-template-columns:145px minmax(0,1fr)}.studio-work-pages>.vanilla-layout.map-tools-hidden{grid-template-columns:32px minmax(0,1fr) 230px}.studio-work-pages>.vanilla-layout.map-tools-hidden.inspector-hidden{grid-template-columns:32px minmax(0,1fr)}}
 @media(max-width:700px){.studio-work-pages>.vanilla-layout{grid-template-columns:120px minmax(0,1fr) 190px}.studio-work-pages>.vanilla-layout.inspector-hidden{grid-template-columns:120px minmax(0,1fr)}.studio-work-pages>.vanilla-layout.map-tools-hidden{grid-template-columns:32px minmax(0,1fr) 190px}.studio-work-pages>.vanilla-layout.map-tools-hidden.inspector-hidden{grid-template-columns:32px minmax(0,1fr)}}
+
+/* D01-2c: compact searchable display layers, independent of editing tools. */
+.studio-layer-total,.studio-layer-count{font-size:10px;font-variant-numeric:tabular-nums;color:#b9cddc;margin-left:6px}
+.studio-layer-search{grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box}
+.studio-layer-group{display:block;padding:6px 8px}
+.studio-layer-group>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:12px;color:#c7d6e1;gap:8px;padding:4px 0;list-style:none}
+.studio-layer-group>summary::before{content:'›';margin-right:2px;color:#9fb8cb}
+.studio-layer-group[open]>summary::before{content:'⌄'}
+.studio-layer-group>summary>span:first-of-type{flex:1}
+.studio-layer-body{display:grid;gap:7px;padding:7px 0 2px;border-top:1px solid #43515d;margin-top:4px}
+.studio-layer-group[hidden],.studio-layer-body>[hidden]{display:none!important}
+.studio-layer-unavailable{opacity:.5}
+.studio-layer-group:not([open])>.studio-layer-body{display:none}
+#v-metric-legend{max-height:42%;overflow:auto;pointer-events:auto}
+#v-metric-legend div{overflow-wrap:anywhere}

@@ -1163,3 +1163,7 @@
 
 ## D01-2a/b — map workspace and side panels
 - Six work tabs, independent view/edit tool sidebar and read-oriented inspector. Reparent existing edit action nodes, preserve handlers and native guards; no new map editing algorithms. Two model tests and synthetic browser test step. Existing shell navigation unchanged. Actual GUI and native browser regression pending. No develop/main merge.
+
+
+## D01-2c — map layer control and legends
+- Previous quick passed. Six collapsible searchable layer groups, availability and enabled counts, preserve existing toggles. Add bounded actual fill-color legends for terrain/continent/coastal/impassable and group-map explanations. Two model tests and synthetic browser step; full package/GUI pending. No renderer or native edit algorithm change; no develop/main merge.
