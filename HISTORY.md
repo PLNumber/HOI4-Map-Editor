@@ -899,3 +899,5 @@
 - Extend frontend checkpoint summary/composite split and existing grouped restore with optional shared script slice; extend native envelope shape and composite restore preflight. Extend native package plan and staged publication recheck with script batch output. Old checkpoints omit optional key; original writes prohibited. Existing tests updated for new native export argument. Exact-head CI, mixed round-trip tests, effective reference catalogs and actual GUI/game acceptance still pending; no completion claim.
 
 - Add checkpoint summary and mixed GFX/country/shared script slice tests. Prior 3590640 frontend succeeded; native and Windows run cancelled on subsequent push. No exact-head full pass claimed.
+
+- M2-9 CI fix: 07a911e workflow 48501235055 frontend passed; native failed E0425 because shared batch recheck was inserted into standalone GFX replacement closure rather than integrated export. Move it to the integrated package publication closure only. Windows packaging skipped. New exact-head CI pending.

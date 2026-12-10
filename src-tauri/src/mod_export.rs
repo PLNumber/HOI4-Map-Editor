@@ -872,7 +872,7 @@ pub async fn export_generic_gfx_replacement(name:String,texture:String,path:Stri
   let(text,digest)=prepare_generic_replacement(&source,&name,&texture,&path,&original)?;if expected!=text{return Err("GFX preview changed".into());}
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();let slug=format!("hoi4_gfx_{}_{stamp}",std::process::id());let output=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
   let descriptor=format!("name=\"HOI4 Sprite Replacement {stamp}\"\ntags={{\n \"Graphics\"\n}}\n");
-  crate::export_package::publish(&output,&slug,&descriptor,vec![(path.clone(),text.clone().into_bytes())],||{crate::vanilla_loader::verify_export_roots(&root,&source)?;if prepare_generic_replacement(&source,&name,&texture,&path,&original)?!=(text,digest){return Err("GFX source changed during export".into());}if crate::shared_script_export::integrated_shared_files(&source,shared_script_edits.as_deref().unwrap_or(&[]))?!=shared_files{return Err("Shared script source changed during export".into());}Ok(())})
+  crate::export_package::publish(&output,&slug,&descriptor,vec![(path.clone(),text.clone().into_bytes())],||{crate::vanilla_loader::verify_export_roots(&root,&source)?;if prepare_generic_replacement(&source,&name,&texture,&path,&original)?!=(text,digest){return Err("GFX source changed during export".into());}Ok(())})
  }).await.map_err(|e|e.to_string())?
 }
 #[derive(Deserialize)]
@@ -2577,7 +2577,7 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  crate::export_package::validate_plan(&slug,&files)?;
  if validate_only{return Ok(String::new());}
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
- crate::export_package::publish(&dir,&slug,&descriptor,files,||{prepublish()?;if integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?!=generic_files{return Err("GFX source changed during export".into());}Ok(())})
+ crate::export_package::publish(&dir,&slug,&descriptor,files,||{prepublish()?;if integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?!=generic_files{return Err("GFX source changed during export".into());}if crate::shared_script_export::integrated_shared_files(&source,shared_script_edits.as_deref().unwrap_or(&[]))?!=shared_files{return Err("Shared script source changed during export".into());}Ok(())})
 
 }
 #[tauri::command]
