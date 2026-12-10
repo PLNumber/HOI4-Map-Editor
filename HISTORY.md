@@ -852,3 +852,7 @@
 ## Focus workspace localisation and edit preview (2026-12-08)
 - Resolve literal English/Korean focus localisation in recognised source filenames; fall back to exact ID. Bounded node icon loading (four concurrent, up to 120 per view) and adjacent inspector with responsive layout. Dynamic/ambiguous icons are not invented.
 - Preview-only existing unique literal x/y/cost span replacement within a selected tree, relative offsets recalculated; reject new unresolved/colliding positions, dynamic values and ambiguous identity. Raw source unchanged. No journal/checkpoint/native export or full focus authoring claimed. Added synthetic tests. Exact-head CI/GUI pending.
+
+
+## M2-1/2 — physical source and shared script catalog foundation (2026-12-10)
+- Independent branch feature/m2-source-script-core from develop 16dd8f4; M1 remains separate. Inspect private vanilla common archive (137 TXT entries in four domains) and representative TFR/Kaiserredux script files. Add pure physical layer index and read-only shared script record extraction, preserving provenance, repeated hooks/fields, source spans and explicit parse diagnostics. Synthetic tests added; quick CI pending. Native IO, GUI, semantic references, actual corpus replay and project save/reopen remain open. No original resources committed or main/develop changes.
