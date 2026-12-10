@@ -1,5 +1,8 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Apply script draft":"스크립트 초안 적용",
+"Project script drafts":"프로젝트 스크립트 초안",
+"Script draft applied":"스크립트 초안 적용 완료",
  "Inspect incoming references":"이 스크립트를 참조하는 후보 확인",
  "Preview definition removal":"정의 삭제 미리보기",
  "Removal research":"삭제 검토",

@@ -1,3 +1,4 @@
+import {sharedDraftFromPayload} from './shared-script-draft.ts';
 import {gfxDraftFromPayload} from './gfx-draft.ts';
 import {checkpointSummary} from './checkpoint-preview.ts';
 import {creationStateEdits,type CountryCreateRequest} from './country-create.ts';
@@ -7,7 +8,7 @@ const ideology=['ideologyDrafts','ideologyColorEdits','ideologyLocEdits','ideolo
 const traits=['countryTraitDrafts','unitTraitDrafts','advisorCategory'];
 const characters=['characterDrafts','originalCharacterDrafts'];
 const active=(v:unknown)=>Array.isArray(v)?v.length>0:v!==null;
-export type CompositeSlice={kind:'new-country'|'map'|'country'|'ideology'|'traits'|'characters'|'gfx'|'base';raw:string};
+export type CompositeSlice={kind:'new-country'|'map'|'country'|'ideology'|'traits'|'characters'|'gfx'|'shared-scripts'|'base';raw:string};
 export function checkpointCountryTags(raw:string,original:readonly string[]):string[]{
  const data=JSON.parse(raw) as {newCountry:{request:CountryCreateRequest}[]};
  return [...original,...data.newCountry.map(d=>d.request.tag)];
@@ -16,6 +17,7 @@ export function checkpointCountryTags(raw:string,original:readonly string[]):str
 // existing map planners; no arbitrary script or combined topology replay is permitted.
 export function compositeCheckpoint(raw:string):CompositeSlice[]|undefined{
  checkpointSummary(raw);const data=JSON.parse(raw) as Record<string,unknown>;
+ const scripts=sharedDraftFromPayload(raw);if(scripts){const {sharedScriptEdits,...rest}=data;const old=JSON.stringify(rest),slices=compositeCheckpoint(old),activeBase=Object.values(rest).some(active);const empty=Object.fromEntries(Object.entries(rest).filter(([k])=>k!=='gfxEdits').map(([k,v])=>[k,Array.isArray(v)?[]:null]));return [...(slices??(activeBase?[{kind:'base' as const,raw:old}]:[])),{kind:'shared-scripts',raw:JSON.stringify({...empty,sharedScriptEdits})}];}
  const gfx=gfxDraftFromPayload(raw);if(gfx){const {gfxEdits,...rest}=data;const old=JSON.stringify(rest);const slices=compositeCheckpoint(old);const activeBase=Object.values(rest).some(active);const empty=Object.fromEntries(Object.entries(rest).map(([k,v])=>[k,Array.isArray(v)?[]:null]));return [...(slices??(activeBase?[{kind:'base' as const,raw:old}]:[])),{kind:'gfx',raw:JSON.stringify({...empty,gfxEdits})}];}
  const has=(keys:readonly string[])=>keys.some(k=>active(data[k]));
  const char=has(characters),creation=active(data.newCountry);
