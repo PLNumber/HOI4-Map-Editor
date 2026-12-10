@@ -94,3 +94,7 @@ PROJECT_GOALS.md의 필수 목표 5개를 기준으로 현재 코드의 연결 �
 - [CI 48329402435](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48329402435): M1-26a/b quick CI PASS. full native/GUI/game 검증은 아님.
 
 실제 HOI4 엔진 실행, 전체 설치본 최신 GUI, 일반 모드 폴더 round-trip이 미검증이다. 목표별 점수와 우선순위는 현 증거에 따른 감사 판단이며 사용자 승인된 목표 자체를 변경하지 않는다.
+
+
+## Follow-up research
+[R10 native mod folder inventory](docs/research/10-native-mod-folder-inventory.md) records the observed archive paths and current inventory gaps as the evidence baseline for G2–G4. Research only; goal maturity unchanged.

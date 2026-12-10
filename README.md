@@ -50,3 +50,5 @@ npm run tauri dev
 - [Authoring roadmap](docs/authoring-roadmap.md): 구현 계획
 - [Vanilla regression](docs/vanilla-regression.md): 바닐라 검수 절차
 - [UI acceptance](docs/ui-acceptance.md): UI 검수 절차
+
+- [Native mod folder inventory](docs/research/10-native-mod-folder-inventory.md): 모딩 경로 및 공통 소스 시스템 조사

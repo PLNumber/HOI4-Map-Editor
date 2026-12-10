@@ -1107,3 +1107,7 @@
 
 ## Five-goal evidence review (2026-12-10)
 - Added GOAL_EVALUATION.md, linked from README and PROJECT_GOALS. Evidence review of existing audit/roadmap/history and registered native IPC/frontend restore paths at 0c19228. Maturity G1 3/4, G2 1/4, G3 2/4, G4 2/4, G5 2/4; not percentages. Prior native package and checkpoint evidence do not establish general native mod folder import/reopen. Proposed common source and project lifecycle priority. Documentation only; no fresh GUI/native/game test, application changes or main merge.
+
+
+## R10 native mod folder inventory (2026-12-10)
+- Reopened nine nested ZIPs in private FULL(ACTUALLY NOT).zip; 32,709 file entries, seven observed content roots, 81 common first-level directories and 13 common loose files. Reopened seven private reference descriptors and current native inventory source; recorded counts, missing coverage, distinctions among physical inventory/effective loading and domain authoring, native metadata research and next shared-source requirements in docs/research/10-native-mod-folder-inventory.md. Official wiki direct access unavailable; used mirrors and independent version-specific research alongside own evidence. Documentation only, no code or game resource changes; no fresh GUI/engine verification, goal maturity unchanged.
