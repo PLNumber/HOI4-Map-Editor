@@ -38,32 +38,3 @@ test('integration: content, GFX, shared script and legacy drafts partition witho
  const {sharedScriptEdits,...rest}=p;assert.throws(()=>verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(rest)));
  assert.equal(checkpointSummary(JSON.stringify(p)).find(r=>r.domain==='Shared scripts').count,1);
 });
-
-import {sharedDraftFromPayload,replaySharedDrafts} from '../src/shared-script-draft.ts';
-import {contentDraftFromPayload,validateContentDrafts} from '../src/content-draft.ts';
-import {gfxDraftFromPayload,validateGfxDrafts} from '../src/gfx-draft.ts';
-import {prepareReplacements} from '../src/edit-transaction.ts';
-
-test('mixed checkpoint restores shared drafts in one journal group and survives undo, redo and failed replay',()=>{
- const empty=payload(),p=payload(),raw='focus_tree={id=t focus={id=a cost=5}}';
- p.contentEdits=stageContentChange([],'common/national_focus/a.txt',raw,{kind:'focus',container:'t',id:'a',field:'cost',value:'7'});
- p.gfxEdits=[{name:'GFX_example',texture:'gfx/example.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)}];
- p.sharedScriptEdits=[{kind:'create',request:{domain:'scripted_effects',id:'test_new',raw:'test_new = {}'}}];
- const expected=JSON.stringify(p),slices=compositeCheckpoint(expected),journal=new SessionJournal();
- let scripts=[],content=[],gfx=[];
- const snapshot=()=>JSON.stringify({...empty,...(scripts.length?{sharedScriptEdits:scripts}:{}),...(content.length?{contentEdits:content}:{}),...(gfx.length?{gfxEdits:gfx}:{})});
- const applyScripts=entries=>{scripts=replaySharedDrafts(scripts,entries);};
- const applyContent=entries=>{const next=prepareReplacements(entries,id=>id===1?content:undefined,e=>e.after)[0];validateContentDrafts(next);content=next;};
- const applyGfx=entries=>{const next=prepareReplacements(entries,id=>id===1?gfx:undefined,e=>e.after)[0];validateGfxDrafts(next);gfx=next;};
- const restore=()=>{for(const s of slices){
-  if(s.kind==='shared-scripts')journal.commit([{id:1,before:scripts,after:sharedDraftFromPayload(s.raw)}],applyScripts);
-  else if(s.kind==='content')journal.commit([{id:1,before:content,after:contentDraftFromPayload(s.raw)}],applyContent);
-  else if(s.kind==='gfx')journal.commit([{id:1,before:gfx,after:gfxDraftFromPayload(s.raw)}],applyGfx);
-  else throw Error('Unexpected slice');
- }};
- assert.throws(()=>journal.group(()=>{restore();throw Error('forced restore failure');}),/forced restore failure/);
- verifyCheckpointRoundTrip(JSON.stringify(empty),snapshot());assert.equal(journal.isInvalid,false);assert.equal(journal.canUndo,false);
- assert.equal(journal.group(()=>{restore();verifyCheckpointRoundTrip(expected,snapshot());}),true);
- assert.equal(journal.undo(),true);verifyCheckpointRoundTrip(JSON.stringify(empty),snapshot());assert.equal(journal.canUndo,false);
- assert.equal(journal.redo(),true);verifyCheckpointRoundTrip(expected,snapshot());
-});

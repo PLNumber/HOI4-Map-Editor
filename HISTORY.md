@@ -1135,3 +1135,7 @@
 
 ## M2-9d — undo fix verification and batch rebuild
 - Exact head eb6c822 quick CI 48514709594: 632 model tests passed, 0 failed, TypeScript passed; actual shared draft adapter creation/removal/undo/redo regression passed. Full/native/browser/package jobs skipped by quick workflow. Add grouped mixed content/GFX/shared script checkpoint restoration model regression, verifying rollback, undo and redo against complete checkpoint payload. Uses real shared adapter and journal, not actual IPC/GUI. Enable Linux workflow source-path triggers, still gated by explicit linux-check marker. Request full Windows/browser/native and Linux packaging together on this milestone. No application source change in this test/CI commit; actual GUI recheck pending. Container exec failed in this session; Python runtime can see existing older AppImage, not rebuilt fix. No merge.
+
+
+## D01-1a/b — map source research and read-only settings browser
+- Continue feature/map-domain-audit from corrected integrated 50d1974 while retaining prior audit commit ancestry. Actual recovered vanilla source plus TFR/TNO/R56 selected reference files compared; custom terrain filename and additional continents/categories observed. Add map physical source browser, literal default.map path diagnostics and ordered continent list; no loader changes or original writes. Three synthetic regression tests; quick CI pending. See docs/research/d01-native-map-settings.md. Actual shared-script regression pass recorded on PR #8; Windows/game/mixed GUI acceptance pending. No develop/main merge.

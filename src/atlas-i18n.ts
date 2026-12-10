@@ -1,5 +1,15 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Map source settings":"지도 원본 설정",
+"Load vanilla map sources":"바닐라 지도 설정 불러오기",
+"Binary metadata only":"바이너리 파일 정보만 표시",
+"Source preview truncated":"원본 미리보기 길이 제한",
+"Physical files only":"물리 파일만 조회",
+"present":"존재",
+"missing":"누락",
+"ambiguous":"중복·모호",
+"unsupported":"미지원",
+"Reference mod":"참조 모드",
  "Script source loaded":"스크립트 원본 로드 완료",
 "Shared scripts":"공통 스크립트",
 "Scripts":"스크립트",
