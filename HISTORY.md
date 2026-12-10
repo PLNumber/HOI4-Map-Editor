@@ -1123,3 +1123,7 @@
 
 ## M2-9b — native integration (2026-12-10)
 - M2 19eb67b frontend/native PASS, Windows package running; integration c3393e1 quick tests/type check PASS. Import M2 physical source, shared script planner and dependency scan native modules. Register IPC; extend M1 content/GFX native composite checkpoint validation and package publication with separate shared-script batch, collision validation and prepublish source recheck. Preserve existing M1 content/GFX checks. Add synthetic checkpoint optional-shape and stale-source regression. Actual frontend journal and GUI integration still pending. Native-check requested; no full package or actual GUI acceptance claimed. Original feature branches/develop/main unchanged.
+
+
+## M2-9c — studio and common journal integration (2026-12-10)
+- Port M2 shared script workspace and journal callbacks into M1 session payload/count/dirty and grouped checkpoint restore. Preserve M1 content and GFX draft fields/validation and UI. Add textual reference panel to selected focus, idea/national spirit, ideology and character. Source candidates remain loose vanilla only, not effective project/engine resolution. Retain source-safe standalone exports and removal preview; one definition per file limitation remains. Request exact-head full CI after this batch; actual Windows WebView2/game and mixed native round-trip still pending. Original branches/develop/main unchanged.
