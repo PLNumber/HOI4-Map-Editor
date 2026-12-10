@@ -44,7 +44,7 @@ export function mountSharedScriptBrowser(anchor:HTMLElement,o:Options){
    total++;if(shown>=500)continue;shown++;list.append(new Option(r.id+' · '+r.domain,String(i)));
   }
   count.textContent=shown+' / '+total;
-  if([...list.options].some(x=>x.value===old))list.value=old;else list.selectedIndex=list.options.length?0:-1;
+  if(Array.from(list.options).some(x=>x.value===old))list.value=old;else list.selectedIndex=list.options.length?0:-1;
   inspect();
  }
  function clear(){records=[];sources.clear();editablePreview=false;desc.textContent='';diag.textContent='';render();}

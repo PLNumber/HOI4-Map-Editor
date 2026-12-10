@@ -21,3 +21,13 @@ test('preview preserves other on-action hooks and exact surrounding bytes',()=>{
  assert.throws(()=>previewSharedRecord(raw,r,'on_startup = {} injected = {}'));
  assert.throws(()=>previewSharedRecord(raw.replace('x = yes','x = 2'),r,'on_startup = {}'));
 });
+
+test('observed debug argument default stays one scalar while ?= remains an operator',()=>{
+ const raw='debug_effect = { value = args^0?0.1 test ?= yes other?=no }';
+ const scan=scanSharedScripts([source('scripted_effects',raw)]);
+ assert.equal(scan.complete,true);
+ const fields=scan.records[0].fields;
+ assert.equal(fields.length,3);
+ assert.equal(raw.slice(fields[0].valueStart,fields[0].valueEnd),'args^0?0.1');
+ assert.equal(fields[1].operator,'?=');assert.equal(fields[2].operator,'?=');
+});
