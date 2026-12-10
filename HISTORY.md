@@ -873,3 +873,7 @@
 ## M2-8a — bounded standalone native shared-script export (2026-12-10)
 - Previous CI 48491529199 native PASS, frontend failed audit-r1a because the broad question-mark scalar lexer accepted malformed [?] tokens, Windows package skipped. Narrow new token to observed args^N?numeric form; preserve ?= and existing dynamic value rejection tests.
 - Add one existing unique vanilla scripted effect/trigger/dynamic modifier replacement, original whole-file comparison and independent Rust top-level span replay, native standalone package with existing staged manifest publication. Reference mod sources, on_actions, ambiguous definitions, creation/deletion and mixed journal/project persistence remain blocked/deferred. No actual game override semantics or full Rust grammar validation claim. Add two frontend and two Rust tests. Exact-head CI and GUI pending.
+
+
+## M2-7a — shared reference evidence in national focus workspace (2026-12-10)
+- Add reusable read-only reference inspector, explicitly scan selected vanilla physical source on request, retain candidate paths and incomplete diagnostics; clear stale result on focus selection and bound displayed rows. Connect to the integrated develop-based national focus browser using selected raw focus, no automatic effect insertion or runtime resolution. Current M1 authoring branch must be reconciled before integrated acceptance; other domain editors and draft/effective references deferred. Exact-head CI and actual GUI pending.

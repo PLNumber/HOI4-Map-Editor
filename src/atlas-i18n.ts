@@ -1,5 +1,6 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Inspect shared references":"공통 스크립트 참조 확인",
  "Export standalone script":"독립 스크립트 모드 내보내기",
  "Export one native script file as a separate mod? Game behavior is not verified.":"스크립트 파일 하나를 별도 모드로 내보낼까요? 실제 게임 동작은 검증되지 않았습니다.",
  "Shared scripts":"공통 스크립트",
