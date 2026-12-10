@@ -7,9 +7,9 @@ const MAX_TEXT:u64=16*1024*1024;
 static SELECTED:Mutex<Option<(u64,PathBuf)>>=Mutex::new(None);
 static NEXT_ID:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
 #[derive(Serialize)]
-pub struct PhysicalEntry{path:String,bytes:u64,text:bool}
+pub struct PhysicalEntry{pub(crate) path:String,pub(crate) bytes:u64,text:bool}
 #[derive(Serialize)]
-pub struct PhysicalInventory{root:String,files:Vec<PhysicalEntry>,warnings:Vec<String>}
+pub struct PhysicalInventory{root:String,pub(crate) files:Vec<PhysicalEntry>,pub(crate) warnings:Vec<String>}
 #[derive(Serialize)]
 pub struct SelectedInventory{selection_id:u64,inventory:PhysicalInventory}
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
@@ -25,7 +25,7 @@ fn text_file(path:&Path)->bool{
 fn valid_relative(path:&str)->bool{
  !path.is_empty()&&!path.contains(['\\',':','\0'])&&path.split('/').all(|s|!s.is_empty()&&s!="."&&s!=".."&&!s.ends_with(['.',' '])&&!s.chars().any(char::is_control))
 }
-fn inventory(root:&Path)->Result<PhysicalInventory,String>{
+pub(crate) fn inventory(root:&Path)->Result<PhysicalInventory,String>{
  let root=fs::canonicalize(root).map_err(err)?;
  if !root.is_dir(){return Err("Selected root is not a directory".into());}
  let mut result=PhysicalInventory{root:root.to_string_lossy().into_owned(),files:vec![],warnings:vec![]};

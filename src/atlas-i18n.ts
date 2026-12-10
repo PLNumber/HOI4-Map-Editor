@@ -1,5 +1,11 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "New script":"신규 스크립트",
+ "New script ID":"신규 스크립트 ID",
+ "New script source":"신규 스크립트 원본",
+ "Prepare new script":"신규 스크립트 준비",
+ "Discard new script draft":"신규 스크립트 초안 삭제",
+ "Discard new script draft?":"신규 스크립트 초안을 삭제할까요?",
  "Inspect shared references":"공통 스크립트 참조 확인",
  "Export standalone script":"독립 스크립트 모드 내보내기",
  "Export one native script file as a separate mod? Game behavior is not verified.":"스크립트 파일 하나를 별도 모드로 내보낼까요? 실제 게임 동작은 검증되지 않았습니다.",

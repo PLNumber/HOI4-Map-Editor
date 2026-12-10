@@ -81,3 +81,65 @@ mod tests{
   fs::write(root.join(path),"foo={}").unwrap();assert!(prepare(&root,&r).is_err());fs::remove_dir_all(root).unwrap();
  }
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewSharedRequest{domain:String,id:String,raw:String}
+fn new_path(r:&NewSharedRequest)->Result<String,String>{
+ if !matches!(r.domain.as_str(),"scripted_effects"|"scripted_triggers"|"dynamic_modifiers")||r.id.len()>96||!r.id.as_bytes().first().is_some_and(|b|b.is_ascii_alphabetic()||*b==b'_')||!r.id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')||r.raw.len()>1024*1024{return Err("Invalid new script request".into());}
+ let (a,b)=block_span(&r.raw,&r.id)?;
+ if a!=0||b!=r.raw.len(){return Err("Expected exactly one named block".into());}
+ Ok(format!("common/{}/hoi4_editor_{}.txt",r.domain,r.id))
+}
+fn prepare_new(root:&Path,r:&NewSharedRequest)->Result<String,String>{
+ let path=new_path(r)?;
+ let index=crate::physical_sources::inventory(root)?;
+ if !index.warnings.is_empty(){return Err("Incomplete physical inventory; creation blocked".into());}
+ let mut count=0usize;let mut bytes=0u64;
+ for f in index.files{
+  if f.path.eq_ignore_ascii_case(&path){return Err("New native path already exists".into());}
+  let lower=f.path.to_ascii_lowercase();
+  if !lower.ends_with(".txt")||!["common/scripted_effects/","common/scripted_triggers/","common/dynamic_modifiers/","common/on_actions/"].iter().any(|p|lower.starts_with(*p)){continue;}
+  count+=1;bytes=bytes.checked_add(f.bytes).ok_or("Script scan overflow")?;
+  if count>5000||bytes>160*1024*1024{return Err("Loose script scan limit exceeded".into());}
+  let raw=crate::physical_sources::read_text(root,&f.path)?;
+  let spans=crate::province_create::spans(&raw)?;
+  // Conservative token collision check, even in a different supported domain.
+  if spans.iter().any(|&(a,b)|raw[a..b].trim_matches('"').eq_ignore_ascii_case(&r.id)){return Err(format!("Existing script token candidate: {}",f.path));}
+ }
+ if count==0{return Err("No loose script source files found".into());}
+ Ok(path)
+}
+#[tauri::command]
+pub async fn export_new_shared_script(request:NewSharedRequest)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let(data,source)=crate::vanilla_loader::export_roots()?;
+  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
+  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
+  let path=prepare_new(&source,&request)?;
+  let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
+  let slug=format!("hoi4_script_{}_{stamp}",std::process::id());
+  let output=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
+  let descriptor=format!("name=\"HOI4 Script {stamp}\"\n");
+  crate::export_package::publish(&output,&slug,&descriptor,vec![(path.clone(),request.raw.clone().into_bytes())],||{
+   crate::vanilla_loader::verify_export_roots(&root,&source)?;
+   if prepare_new(&source,&request)?!=path{return Err("Source changed during export".into());}Ok(())
+  })
+ }).await.map_err(|e|e.to_string())?
+}
+#[cfg(test)]
+mod new_tests{
+ use super::*;
+ #[test]fn creation_never_overwrites_and_checks_loose_tokens(){
+  let root=std::env::temp_dir().join(format!("hoi4-new-script-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  let dir=root.join("common/scripted_effects");fs::create_dir_all(&dir).unwrap();
+  fs::write(dir.join("base.txt"),"existing = { x = yes }").unwrap();
+  let mut r=NewSharedRequest{domain:"scripted_effects".into(),id:"custom_new".into(),raw:"custom_new = { x = yes }".into()};
+  assert_eq!(prepare_new(&root,&r).unwrap(),"common/scripted_effects/hoi4_editor_custom_new.txt");
+  assert_eq!(fs::read_dir(&dir).unwrap().count(),1);
+  r.id="EXISTING".into();r.raw="EXISTING = {}".into();assert!(prepare_new(&root,&r).is_err());
+  r.id="custom_new".into();r.raw="custom_new = {} other = {}".into();assert!(prepare_new(&root,&r).is_err());
+  r.raw="custom_new = {}".into();fs::write(dir.join("hoi4_editor_custom_new.txt"),"unrelated = {}").unwrap();assert!(prepare_new(&root,&r).is_err());
+  fs::remove_dir_all(root).unwrap();
+ }
+}
