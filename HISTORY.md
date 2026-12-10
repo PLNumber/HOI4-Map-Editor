@@ -856,3 +856,8 @@
 
 ## M2-1/2 — physical source and shared script catalog foundation (2026-12-10)
 - Independent branch feature/m2-source-script-core from develop 16dd8f4; M1 remains separate. Inspect private vanilla common archive (137 TXT entries in four domains) and representative TFR/Kaiserredux script files. Add pure physical layer index and read-only shared script record extraction, preserving provenance, repeated hooks/fields, source spans and explicit parse diagnostics. Synthetic tests added; quick CI pending. Native IO, GUI, semantic references, actual corpus replay and project save/reopen remain open. No original resources committed or main/develop changes.
+
+
+## M2-3/4 — native physical source selection and descriptor evidence (2026-12-10)
+- Inspect actual reference descriptors for TFR (61 replace_path declarations), Kaiserredux (87), Road to 56 (2), and TFR Korea Plus (5 named dependencies). Retain exact declarations and unknown fields; report duplicate scalar or unsupported structures. Dependency matching returns exact-name candidates only, not effective load order or replacement semantics.
+- Add read-only native physical inventory for loaded vanilla and one explicitly selected mod folder, bounded traversal, nonregular/link skipping, relative-path validation, UTF-8 text preview and stale mod selection guard. Sparse mods do not require a map. No original writes or loader changes. Native and model tests added; no GUI, external .mod selection, multiple simultaneous mod sessions, archive/DLC resolution, dependency evaluation, or save/reopen. Native compilation and full acceptance pending; quick CI requested by push.
