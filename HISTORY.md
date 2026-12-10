@@ -1127,3 +1127,7 @@
 
 ## M2-9c — studio and common journal integration (2026-12-10)
 - Port M2 shared script workspace and journal callbacks into M1 session payload/count/dirty and grouped checkpoint restore. Preserve M1 content and GFX draft fields/validation and UI. Add textual reference panel to selected focus, idea/national spirit, ideology and character. Source candidates remain loose vanilla only, not effective project/engine resolution. Retain source-safe standalone exports and removal preview; one definition per file limitation remains. Request exact-head full CI after this batch; actual Windows WebView2/game and mixed native round-trip still pending. Original branches/develop/main unchanged.
+
+
+## M2-9d — actual Linux acceptance and undo regression fix
+- See docs/research/m2-integrated-linux-acceptance.md. Actual map, shared script catalog, focus/idea read, new script project draft, save and native export exercised. Source CRC/size/path comparison unchanged. Actual Undo failed Stale transaction entity: 1; preserve journal replacement identity after validation, add direct adapter regression and correct misleading source status. Full GFX archive truncated in this session. Restore, redo, new fix GUI, Windows and game acceptance pending. No merge.

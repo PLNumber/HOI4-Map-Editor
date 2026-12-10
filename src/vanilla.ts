@@ -1,5 +1,5 @@
 import {mountSharedScriptBrowser} from './shared-script-browser';
-import {validateSharedDrafts,upsertSharedDraft,removeSharedDraft,sharedDraftFromPayload,type SharedScriptDraft} from './shared-script-draft';
+import {replaySharedDrafts,upsertSharedDraft,removeSharedDraft,sharedDraftFromPayload,type SharedScriptDraft} from './shared-script-draft';
 import {scanSharedScripts,sharedScriptDomain} from './shared-script-catalog';
 import {transportFields,memberFilter} from './studio-map-forms';
 import {referenceSearch,showStudioError} from './studio-components';
@@ -337,7 +337,7 @@ function mount(b:Bundle,local:boolean){
  async function editContent(path:string,original:string,change:ContentChange,restore=false){if(!contentEditable())throw Error('Content editing unavailable');const before=JSON.stringify(projectPayload()),after=stageContentChange(contentEdits,path,original,change,restore);if(JSON.stringify(contentEdits)===JSON.stringify(after))return;await invoke('preflight_content_edits',{drafts:after,gfxEdits});if(!contentEditable()||before!==JSON.stringify(projectPayload()))throw Error('Session changed during content validation');if(edits.commit([{id:1,before:contentEdits,after}],applyContentDrafts))refreshAfterTransaction();}
  let sharedScriptEdits:SharedScriptDraft[]=[];
  function canStageShared(){return canEdit&&!edits.isInvalid&&!exporting&&!envBusy&&!rasterBusy&&!projectSaving;}
- function applySharedDraft(entries:readonly EditReplacement<SharedScriptDraft[]>[]){const ready=prepareReplacements(entries,id=>id===1?sharedScriptEdits:undefined,e=>e.after);if(ready.length!==1)throw Error('Invalid shared script transaction');sharedScriptEdits=validateSharedDrafts(ready[0]);}
+ function applySharedDraft(entries:readonly EditReplacement<SharedScriptDraft[]>[]){sharedScriptEdits=replaySharedDrafts(sharedScriptEdits,entries);}
  async function stageShared(draft:SharedScriptDraft){
   if(!canStageShared())throw Error('Shared script editing unavailable');
   const before=JSON.stringify(projectPayload()),after=upsertSharedDraft(sharedScriptEdits,draft);

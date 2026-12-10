@@ -123,7 +123,7 @@ export function mountSharedScriptBrowser(anchor:HTMLElement,o:Options){
    if(!active())return;records=scan.records;sources=new Map(sourceList.map(s=>[s.path,s.raw]));
    editablePreview=readResult.complete&&scan.complete&&diagnostics.length===0;vanillaLoaded=!reference;
    diag.textContent=diagnostics.join('\n');diagBox.open=diagnostics.length>0;
-   status.textContent=records.length+' · '+scan.recognizedFiles+' / '+paths.length+' · '+o.label(editablePreview?'Read only':'Incomplete source inventory');
+   status.textContent=records.length+' · '+scan.recognizedFiles+' / '+paths.length+' · '+o.label(editablePreview?(reference?'Read only':'Script source loaded'):'Incomplete source inventory');
    render();
   }catch(e){if(active())status.textContent=String(e);}
   finally{if(ticket===current){loading=false;vanilla.disabled=mod.disabled=false;syncNew();}}

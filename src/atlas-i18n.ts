@@ -1,5 +1,6 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Script source loaded":"스크립트 원본 로드 완료",
 "Shared scripts":"공통 스크립트",
 "Scripts":"스크립트",
 "Load vanilla scripts":"바닐라 스크립트 불러오기",

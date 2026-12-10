@@ -20,3 +20,19 @@ test('upsert and remove change only owned drafts, reject conflicting path or ID'
  assert.throws(()=>validateSharedDrafts([replace,replace]));
  assert.throws(()=>upsertSharedDraft([replace],{...replace,request:{...replace.request,original:original+' # changed',expected:replace.request.expected+' # changed'}}));
 });
+
+import {SessionJournal} from '../src/edit-transaction.ts';
+import {replaySharedDrafts} from '../src/shared-script-draft.ts';
+test('actual shared draft adapter retains journal identity for creation, removal, undo and redo',()=>{
+ const journal=new SessionJournal();let state=[];const baseline=state;
+ const apply=entries=>{state=replaySharedDrafts(state,entries);};
+ const draft={kind:'create',request:{domain:'scripted_effects',id:'qaintegrationprobe',raw:'qaintegrationprobe = {}'}};
+ const next=upsertSharedDraft(state,draft);
+ assert.equal(journal.commit([{id:1,before:state,after:next}],apply),true);
+ assert.equal(state,next);assert.equal(journal.undo(),true);assert.equal(state,baseline);
+ assert.equal(journal.redo(),true);assert.equal(state,next);
+ const removed=removeSharedDraft(state,sharedDraftPath(draft));
+ assert.equal(journal.commit([{id:1,before:state,after:removed}],apply),true);
+ assert.equal(state,removed);assert.equal(journal.undo(),true);assert.equal(state,next);assert.equal(journal.redo(),true);assert.equal(state,removed);
+ assert.throws(()=>replaySharedDrafts(state,[{id:1,before:[],after:next}]),/Stale transaction/);
+});

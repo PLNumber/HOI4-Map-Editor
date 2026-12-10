@@ -1,3 +1,4 @@
+import {prepareReplacements,type EditReplacement} from './edit-transaction.ts';
 // Common project draft contract; no disk writes or implicit game load order.
 import {scanSharedScripts} from './shared-script-catalog.ts';
 import {sharedExportRequest,type SharedExportRequest} from './shared-script-export.ts';
@@ -63,4 +64,12 @@ export function sharedDraftFromPayload(raw:string):SharedScriptDraft[]|undefined
  if(!Object.prototype.hasOwnProperty.call(row,'sharedScriptEdits'))return undefined;
  if(!Array.isArray(row.sharedScriptEdits)||!row.sharedScriptEdits.length)throw Error('Nonempty shared script drafts required');
  return validateSharedDrafts(row.sharedScriptEdits);
+}
+
+ // Journal compares object identity. Validate the exact replacement array but retain
+ // that reference; allocating a new array here invalidates undo/redo immediately.
+export function replaySharedDrafts(current:SharedScriptDraft[],entries:readonly EditReplacement<SharedScriptDraft[]>[]):SharedScriptDraft[]{
+ const ready=prepareReplacements(entries,id=>id===1?current:undefined,e=>e.after);
+ if(ready.length!==1)throw Error('Invalid shared script transaction');
+ validateSharedDrafts(ready[0]);return ready[0];
 }
