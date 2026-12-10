@@ -11,3 +11,15 @@ test('group undo/redo and failed commit roll back in dependency order',()=>{cons
 test('GFX extension splits from legacy domains without changing old payload shape',()=>{const p=payload();const d={name:'GFX_example',texture:'gfx/a.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)};p.gfxEdits=[d];let slices=compositeCheckpoint(JSON.stringify(p));assert.deepEqual(slices.map(s=>s.kind),['gfx']);p.countryNames=[{}];slices=compositeCheckpoint(JSON.stringify(p));assert.deepEqual(slices.map(s=>s.kind),['base','gfx']);assert.equal('gfxEdits' in JSON.parse(slices[0].raw),false);assert.deepEqual(JSON.parse(slices[1].raw).gfxEdits,[d]);p.gfxEdits=[];assert.throws(()=>compositeCheckpoint(JSON.stringify(p)));});
 
 test('multiple GFX edits remain in one restore slice; case-fold duplicates fail',()=>{const p=payload(),a={name:'GFX_first',texture:'gfx/a.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)},b={...a,name:'GFX_second'};p.gfxEdits=[a,b];assert.deepEqual(JSON.parse(compositeCheckpoint(JSON.stringify(p))[0].raw).gfxEdits,[a,b]);p.gfxEdits=[a,{...b,name:'GFX_FIRST'}];assert.throws(()=>compositeCheckpoint(JSON.stringify(p)),/Duplicate/);});
+
+test('shared script checkpoint extension partitions mixed map, GFX and script rows without leaking optional keys',()=>{
+ const p=payload(),script={kind:'create',request:{domain:'scripted_effects',id:'test_new',raw:'test_new = {}'}},gfx={name:'GFX_example',texture:'gfx/a.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)};
+ p.sharedScriptEdits=[script];assert.deepEqual(compositeCheckpoint(JSON.stringify(p)).map(s=>s.kind),['shared-scripts']);
+ p.countryNames=[{}];p.gfxEdits=[gfx];const slices=compositeCheckpoint(JSON.stringify(p));
+ assert.deepEqual(slices.map(s=>s.kind),['base','gfx','shared-scripts']);
+ assert.deepEqual(JSON.parse(slices[2].raw).sharedScriptEdits,[script]);
+ assert.ok(!('gfxEdits' in JSON.parse(slices[2].raw)));
+ assert.ok(!('sharedScriptEdits' in JSON.parse(slices[1].raw)));
+ assert.ok(!('sharedScriptEdits' in JSON.parse(slices[0].raw)));
+ p.sharedScriptEdits=[];assert.throws(()=>compositeCheckpoint(JSON.stringify(p)));
+});
