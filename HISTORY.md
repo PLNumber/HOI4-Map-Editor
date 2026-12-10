@@ -1147,3 +1147,7 @@
 
 ## D01-1c2 — physical reference map SVG
 - Independent read-only map source preview resolves literal custom definition/province paths, native exact RGB decode and verified SVG paths; zoom and province selection with source metadata. No active map edit state changes, no overlay fallback, no terrain/continent gameplay simulation. Native synthetic custom-file fixture, safety limits; quick/native CI requested. Actual mod BMP/GUI not tested. Prior quick passed, native pending at inspection. No develop/main merge.
+
+
+## D01-1c3 — terrain and continent source links
+- TFR/TNO category vs graphical mapping research, preserve repeated graphical keys and duplicate colors. Bounded physical catalog, candidate/ambiguity diagnostics, ordered continent display and terrain SVG coloring; raw source and provenance for selected province. Four synthetic tests. No effective mod overlay or native editing. Previous quick passed, native running at inspection. Request quick/native CI, no full package until batched GUI changes. No develop/main merge.

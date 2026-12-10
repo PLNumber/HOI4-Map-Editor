@@ -1,5 +1,11 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Map coloring":"지도 색상 기준",
+"Province RGB":"프로빈스 원본 RGB",
+"Terrain categories":"지형 분류",
+"Graphical palette mappings":"그래픽 팔레트 매핑",
+"Gray: no unique source terrain color":"회색: 고유한 원본 지형 색상 없음",
+"No physical terrain definition":"원본 지형 정의 없음",
  "Preview physical province map":"원본 프로빈스 지도 미리보기",
  "Physical province map only":"원본 프로빈스 지도만 표시 · 읽기 전용",
 "Map source settings":"지도 원본 설정",
