@@ -1,5 +1,17 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Shared scripts":"공통 스크립트",
+ "Scripts":"스크립트",
+ "Load vanilla scripts":"바닐라 스크립트 불러오기",
+ "Select reference mod":"참조 모드 선택",
+ "Script domain":"스크립트 분야",
+ "Scripted effects":"스크립트 효과",
+ "Scripted triggers":"스크립트 조건",
+ "Dynamic modifiers":"동적 보정치",
+ "On actions":"자동 실행",
+ "Script edit preview":"스크립트 편집 미리보기",
+ "Textual reference candidates":"문자열 참조 후보",
+ "Mod descriptor":"모드 디스크립터",
  "2D graphical culture":"2D 그래픽 문화",
  "3D graphical culture":"3D 그래픽 문화",
  "Apply capital":"수도 적용",
