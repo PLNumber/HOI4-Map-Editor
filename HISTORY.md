@@ -1143,3 +1143,7 @@
 
 ## D01-1c1 — native map source contract and stale-data protection
 - D01-1a/b quick CI 48522155723 passed. Add native literal default.map parser and fixed-path editor compatibility gate; do not silently use vanilla filenames for custom map declarations. Physical source inspection remains available. Expand fingerprint to declared files, map colors/seasons/positions and common/terrain; version 2 invalidates old cached bundles and v1 checkpoint fingerprints (no automatic migration). Add parser and source fingerprint regression tests. Request native and quick checks. Dynamic custom atlas rendering/export and actual GUI remain pending; no develop/main merge.
+
+
+## D01-1c2 — physical reference map SVG
+- Independent read-only map source preview resolves literal custom definition/province paths, native exact RGB decode and verified SVG paths; zoom and province selection with source metadata. No active map edit state changes, no overlay fallback, no terrain/continent gameplay simulation. Native synthetic custom-file fixture, safety limits; quick/native CI requested. Actual mod BMP/GUI not tested. Prior quick passed, native pending at inspection. No develop/main merge.

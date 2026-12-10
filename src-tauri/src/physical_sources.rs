@@ -61,6 +61,32 @@ pub(crate) fn read_text(root:&Path,path:&str)->Result<String,String>{
  if bytes.len() as u64>MAX_TEXT{return Err("Text exceeds 16 MiB preview limit".into());}
  String::from_utf8(bytes).map_err(|_|"Source is not UTF-8; original bytes retained".into())
 }
+// Strict direct file lookup for the selected physical map. No case folding or
+// inherited default path; rejects aliases, junctions and non-regular files.
+pub(crate) fn read_map_file(root:&Path,name:&str,limit:u64)->Result<Vec<u8>,String>{
+ if !valid_relative(name)||name.contains('/')||!name.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'.'|b'_'|b'-')){return Err("Unsupported map filename".into());}
+ let root=fs::canonicalize(root).map_err(err)?;let dir=root.join("map");
+ let meta=fs::symlink_metadata(&dir).map_err(err)?;if linked(&meta)||!meta.is_dir(){return Err("Unsafe map directory".into());}
+ let dir=fs::canonicalize(&dir).map_err(err)?;if !dir.starts_with(&root){return Err("Map directory escapes root".into());}
+ let mut candidates=vec![];for e in fs::read_dir(&dir).map_err(err)?{let e=e.map_err(err)?;if e.file_name().to_str().is_some_and(|s|s.eq_ignore_ascii_case(name)){candidates.push(e);}}
+ if candidates.len()!=1||candidates[0].file_name().to_str()!=Some(name){return Err(format!("Missing or ambiguous physical map file: {name}"));}
+ let path=candidates[0].path();let meta=fs::symlink_metadata(&path).map_err(err)?;
+ if linked(&meta)||!meta.is_file()||meta.len()>limit{return Err("Unsafe or oversized map file".into());}
+ let path=fs::canonicalize(path).map_err(err)?;if !path.starts_with(&dir){return Err("Map file escapes root".into());}
+ let mut bytes=vec![];fs::File::open(path).map_err(err)?.take(limit+1).read_to_end(&mut bytes).map_err(err)?;
+ if bytes.len() as u64>limit{return Err("Map file exceeds byte limit".into());}Ok(bytes)
+}
+#[tauri::command]
+pub async fn preview_physical_map(selection_id:Option<u64>)->Result<tauri::ipc::Response,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let bytes=if let Some(id)=selection_id{
+   let selected=SELECTED.lock().map_err(err)?;let Some((current,root))=selected.as_ref() else{return Err("No selected mod folder".into());};
+   if *current!=id{return Err("Stale mod selection".into());}
+   crate::reference_map::preview_bytes(root)?
+  }else{crate::reference_map::preview_bytes(&crate::vanilla_loader::source_root()?)?};
+  Ok(tauri::ipc::Response::new(bytes))
+ }).await.map_err(err)?
+}
 #[tauri::command]
 pub async fn select_physical_mod_root(app:tauri::AppHandle)->Result<Option<SelectedInventory>,String>{
  tauri::async_runtime::spawn_blocking(move||{

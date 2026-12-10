@@ -1,5 +1,7 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Preview physical province map":"원본 프로빈스 지도 미리보기",
+ "Physical province map only":"원본 프로빈스 지도만 표시 · 읽기 전용",
 "Map source settings":"지도 원본 설정",
 "Load vanilla map sources":"바닐라 지도 설정 불러오기",
 "Binary metadata only":"바이너리 파일 정보만 표시",
