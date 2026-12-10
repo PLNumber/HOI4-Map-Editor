@@ -1131,3 +1131,7 @@
 
 ## M2-9d — actual Linux acceptance and undo regression fix
 - See docs/research/m2-integrated-linux-acceptance.md. Actual map, shared script catalog, focus/idea read, new script project draft, save and native export exercised. Source CRC/size/path comparison unchanged. Actual Undo failed Stale transaction entity: 1; preserve journal replacement identity after validation, add direct adapter regression and correct misleading source status. Full GFX archive truncated in this session. Restore, redo, new fix GUI, Windows and game acceptance pending. No merge.
+
+
+## M2-9d — undo fix verification and batch rebuild
+- Exact head eb6c822 quick CI 48514709594: 632 model tests passed, 0 failed, TypeScript passed; actual shared draft adapter creation/removal/undo/redo regression passed. Full/native/browser/package jobs skipped by quick workflow. Add grouped mixed content/GFX/shared script checkpoint restoration model regression, verifying rollback, undo and redo against complete checkpoint payload. Uses real shared adapter and journal, not actual IPC/GUI. Enable Linux workflow source-path triggers, still gated by explicit linux-check marker. Request full Windows/browser/native and Linux packaging together on this milestone. No application source change in this test/CI commit; actual GUI recheck pending. Container exec failed in this session; Python runtime can see existing older AppImage, not rebuilt fix. No merge.
