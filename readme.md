@@ -2,7 +2,11 @@
 
 A Windows-first, development-stage desktop modding tool for Hearts of Iron IV, built with Tauri 2, Rust, TypeScript and WebGL 2/SVG. The goal is a complete native mod-authoring IDE, not just a map viewer.
 
-**Development preview (v0.1.0).** The latest implementation is on [`feature/state-editor-base`](https://github.com/PLNumber/HOI4-Map-Editor/tree/feature/state-editor-base). The default `main` branch is not the latest editor. The application does not include HOI4 or its copyrighted assets. You need your own installed copy of the game. No claim of official Paradox affiliation or complete game compatibility is made.
+**Development preview (v0.1.0).** The historical map-first implementation is on [`feature/state-editor-base`](https://github.com/PLNumber/HOI4-Map-Editor/tree/feature/state-editor-base). The default `main` branch is not the latest editor. The application does not include HOI4 or its copyrighted assets. You need your own installed copy of the game. No claim of official Paradox affiliation or complete game compatibility is made.
+
+## 모딩 IDE 개발 분야
+
+[18개 대분류 및 분야별 완료 기준](docs/domain-roadmap.md)을 기준으로 개발 범위와 검수를 관리한다. 프로젝트 관리·참조·저장·내보내기는 공통 기반으로 분리한다. 아래 기존 실행 안내는 역사적 `feature/state-editor-base` 기준이며, 현재 M1/M2 기능 브랜치와 `develop`은 별도로 관리된다.
 
 ## 1. Install / run
 

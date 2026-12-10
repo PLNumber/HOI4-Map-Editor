@@ -143,3 +143,46 @@ mod new_tests{
   fs::remove_dir_all(root).unwrap();
  }
 }
+
+// Prepare all draft outputs without writing. This contract is for integration with
+// the existing journal/checkpoint/export pipeline; no automatic publishing here.
+#[derive(Deserialize)]
+#[serde(tag="kind",content="request",rename_all="lowercase",deny_unknown_fields)]
+pub enum SharedScriptDraft{Replace(SharedExportRequest),Create(NewSharedRequest)}
+pub(crate) fn integrated_shared_files(root:&Path,drafts:&[SharedScriptDraft])->Result<Vec<(String,Vec<u8>)>,String>{
+ if drafts.len()>16{return Err("Shared script draft count limit".into());}
+ let mut paths=std::collections::BTreeSet::new();let mut ids=std::collections::BTreeSet::new();
+ let mut bytes=0usize;let mut files=Vec::new();
+ for draft in drafts{
+  let (path,id,text,cost)=match draft{
+   SharedScriptDraft::Replace(r)=>(r.path.clone(),r.id.as_str(),prepare(root,r)?,r.original.len().saturating_add(r.replacement.len()).saturating_add(r.expected.len())),
+   SharedScriptDraft::Create(r)=>(prepare_new(root,r)?,r.id.as_str(),r.raw.clone(),r.raw.len())
+  };
+  if !paths.insert(path.to_ascii_lowercase())||!ids.insert(id.to_ascii_lowercase()){return Err("Conflicting shared script draft path or identity".into());}
+  bytes=bytes.checked_add(cost).ok_or("Shared draft size overflow")?;
+  if bytes>24*1024*1024{return Err("Shared script draft byte limit".into());}
+  files.push((path,text.into_bytes()));
+ }
+ files.sort_by(|a,b|a.0.cmp(&b.0));
+ Ok(files)
+}
+#[tauri::command]
+pub async fn preflight_shared_script_batch(drafts:Vec<SharedScriptDraft>)->Result<(),String>{
+ tauri::async_runtime::spawn_blocking(move||{integrated_shared_files(&crate::vanilla_loader::source_root()?,&drafts)?;Ok(())}).await.map_err(|e|e.to_string())?
+}
+#[cfg(test)]
+mod integrated_tests{
+ use super::*;
+ #[test]fn mixed_batch_is_read_only_and_detects_conflicting_drafts(){
+  let root=std::env::temp_dir().join(format!("hoi4-shared-batch-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("common/scripted_effects")).unwrap();
+  let path="common/scripted_effects/base.txt";let raw="old_id = { x = yes }\nkeep = {}";fs::write(root.join(path),raw).unwrap();
+  let change=||SharedScriptDraft::Replace(SharedExportRequest{path:path.into(),id:"old_id".into(),original:raw.into(),replacement:"old_id = { x = no }".into(),expected:raw.replace("yes","no")});
+  let create=||SharedScriptDraft::Create(NewSharedRequest{domain:"scripted_effects".into(),id:"new_id".into(),raw:"new_id = { x = yes }".into()});
+  let files=integrated_shared_files(&root,&[change(),create()]).unwrap();assert_eq!(files.len(),2);
+  assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);assert!(!root.join("common/scripted_effects/hoi4_editor_new_id.txt").exists());
+  assert!(integrated_shared_files(&root,&[change(),change()]).is_err());assert!(integrated_shared_files(&root,&[create(),create()]).is_err());
+  fs::write(root.join(path),"old_id = {}").unwrap();assert!(integrated_shared_files(&root,&[change()]).is_err());
+  fs::remove_dir_all(root).unwrap();
+ }
+}
