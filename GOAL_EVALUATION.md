@@ -98,3 +98,6 @@ PROJECT_GOALS.md의 필수 목표 5개를 기준으로 현재 코드의 연결 �
 
 ## Follow-up research
 [R10 native mod folder inventory](docs/research/10-native-mod-folder-inventory.md) records the observed archive paths and current inventory gaps as the evidence baseline for G2–G4. Research only; goal maturity unchanged.
+
+
+[R11 full mod inventory implementation plan](docs/research/11-full-mod-inventory-implementation-plan.md) verifies all 12 listing counts and proposes shared-source, project, script and domain work packages. No new implementation evidence; maturity unchanged.

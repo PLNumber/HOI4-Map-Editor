@@ -52,3 +52,5 @@ npm run tauri dev
 - [UI acceptance](docs/ui-acceptance.md): UI 검수 절차
 
 - [Native mod folder inventory](docs/research/10-native-mod-folder-inventory.md): 모딩 경로 및 공통 소스 시스템 조사
+
+- [Full mod inventory implementation plan](docs/research/11-full-mod-inventory-implementation-plan.md): 12개 전체 인벤토리 비교 및 분야별 연구·개발 계획

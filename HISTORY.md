@@ -1111,3 +1111,7 @@
 
 ## R10 native mod folder inventory (2026-12-10)
 - Reopened nine nested ZIPs in private FULL(ACTUALLY NOT).zip; 32,709 file entries, seven observed content roots, 81 common first-level directories and 13 common loose files. Reopened seven private reference descriptors and current native inventory source; recorded counts, missing coverage, distinctions among physical inventory/effective loading and domain authoring, native metadata research and next shared-source requirements in docs/research/10-native-mod-folder-inventory.md. Official wiki direct access unavailable; used mirrors and independent version-specific research alongside own evidence. Documentation only, no code or game resource changes; no fresh GUI/engine verification, goal maturity unchanged.
+
+
+## R11 full inventory and implementation research plan (2026-12-10)
+- Read all 12 complete inventories pinned at reference d99d92c; matched directory and file counts to summaries (401,731 file entries total). Differentiated empty directory presence from files. Added full common frequency table, native research work packages, next source material proposal and representative acceptance scenarios. No game content copied, no application code or runtime tests, no maturity increase or main merge.
