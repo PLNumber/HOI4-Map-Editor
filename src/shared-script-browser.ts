@@ -2,11 +2,12 @@ import {editorLayout} from './studio-components.ts';
 import {studioDialog} from './studio-ui.ts';
 import {scanSharedScripts,sharedScriptDomain,type SharedScriptRecord,type SharedScriptSource} from './shared-script-catalog.ts';
 import {sharedReferenceCandidates,previewSharedRecord} from './shared-script-references.ts';
+import {sharedExportRequest,type SharedExportRequest} from './shared-script-export.ts';
 import {inspectModDescriptor} from './mod-descriptor.ts';
 import {readCatalogSources} from './source-catalog-scan.ts';
 type Inventory={root:string;files:{path:string;bytes:number;text:boolean}[];warnings:string[]};
 type Selected={selection_id:number;inventory:Inventory};
-type Options={label:(key:string)=>string;vanilla:()=>Promise<Inventory>;selectMod:()=>Promise<Selected|null>;readVanilla:(path:string)=>Promise<string>;readMod:(id:number,path:string)=>Promise<string>};
+type Options={label:(key:string)=>string;vanilla:()=>Promise<Inventory>;selectMod:()=>Promise<Selected|null>;readVanilla:(path:string)=>Promise<string>;readMod:(id:number,path:string)=>Promise<string>;exportScript:(request:SharedExportRequest)=>Promise<string>};
 export function mountSharedScriptBrowser(anchor:HTMLElement,o:Options){
  const button=document.createElement('button');button.type='button';button.dataset.studioDomain='sharedScripts';button.textContent=o.label('Shared scripts');anchor.after(button);
  const dialog=document.createElement('dialog');dialog.dataset.studioDomain='sharedScripts';studioDialog(dialog);
@@ -22,13 +23,14 @@ export function mountSharedScriptBrowser(anchor:HTMLElement,o:Options){
  const preview=document.createElement('button'),reset=document.createElement('button'),previewStatus=document.createElement('p'),output=document.createElement('pre');
  preview.type=reset.type='button';preview.textContent=o.label('Preview changes');reset.textContent=o.label('Reset preview');previewStatus.setAttribute('role','status');
  function details(label:string,...nodes:HTMLElement[]){const d=document.createElement('details'),s=document.createElement('summary');s.textContent=o.label(label);d.append(s,...nodes);return d;}
- const editorBox=details('Script edit preview',editor,preview,reset,previewStatus,output);
+ const publish=document.createElement('button');publish.type='button';publish.textContent=o.label('Export standalone script');publish.disabled=true;
+ const editorBox=details('Script edit preview',editor,preview,reset,publish,previewStatus,output);
  const refBox=details('Textual reference candidates',refs),diagBox=details('Source diagnostics',diag),descriptorBox=details('Mod descriptor',desc);
- let records:SharedScriptRecord[]=[],sources=new Map<string,string>(),ticket=0,loading=false,editablePreview=false;
+ let records:SharedScriptRecord[]=[],sources=new Map<string,string>(),ticket=0,loading=false,editablePreview=false,publishing=false;
  function selected(){return list.selectedIndex<0?undefined:records[Number(list.value)];}
  function inspect(){
   const r=selected();title.textContent=r?.id??'—';path.textContent=r?r.layerId+' · '+r.path:'';raw.textContent=r?.raw??'';
-  editor.value=r?.raw??'';preview.disabled=!r||!editablePreview;reset.disabled=!r;editor.disabled=!r||!editablePreview;output.textContent='';previewStatus.textContent=o.label('Preview only — not saved or exported');
+  editor.value=r?.raw??'';publish.disabled=publishing||!r||!editablePreview||r.layerId!=='vanilla'||r.domain==='on_actions';preview.disabled=!r||!editablePreview;reset.disabled=!r;editor.disabled=!r||!editablePreview;output.textContent='';previewStatus.textContent=o.label('Preview only — not saved or exported');
   refs.textContent='';if(!r)return;
   try{const rootSource=sources.get(r.path);if(rootSource===undefined)return;
    const parsed=sharedReferenceCandidates(r.raw,records,r.start).filter(x=>x.offset!==r.start);
@@ -49,7 +51,7 @@ export function mountSharedScriptBrowser(anchor:HTMLElement,o:Options){
  }
  function clear(){records=[];sources.clear();editablePreview=false;desc.textContent='';diag.textContent='';render();}
  async function load(reference:boolean){
-  if(loading)return;loading=true;const current=++ticket;clear();vanilla.disabled=mod.disabled=true;status.textContent=o.label('Loading source catalog…');
+  if(loading||publishing)return;loading=true;const current=++ticket;clear();vanilla.disabled=mod.disabled=true;status.textContent=o.label('Loading source catalog…');
   const active=()=>ticket===current&&dialog.open;
   try{
    const chosen=reference?await o.selectMod():null;if(!active())return;
@@ -76,6 +78,15 @@ export function mountSharedScriptBrowser(anchor:HTMLElement,o:Options){
  preview.addEventListener('click',()=>{const r=selected();if(!r||!editablePreview)return;try{const source=sources.get(r.path);if(source===undefined)throw Error('Missing source');
   const next=previewSharedRecord(source,r,editor.value);output.textContent=next.slice(0,120000)+(next.length>120000?'\n…':'');previewStatus.textContent=o.label('Preview only — not saved or exported');
  }catch(e){output.textContent='';previewStatus.textContent=String(e);}});
+ publish.addEventListener('click',async()=>{const r=selected();if(!r||!editablePreview||publishing)return;
+  try{const original=sources.get(r.path);if(original===undefined)throw Error('Missing source');
+   const request=sharedExportRequest(original,r,editor.value);
+   if(!window.confirm(o.label('Export one native script file as a separate mod? Game behavior is not verified.')))return;
+   publishing=true;publish.disabled=true;vanilla.disabled=mod.disabled=true;
+   const path=await o.exportScript(request);if(dialog.open)previewStatus.textContent=path;
+  }catch(e){if(dialog.open)previewStatus.textContent=String(e);}
+  finally{publishing=false;vanilla.disabled=mod.disabled=false;publish.disabled=!selected()||!editablePreview||selected()?.layerId!=='vanilla'||selected()?.domain==='on_actions';}
+ });
  reset.addEventListener('click',inspect);list.addEventListener('change',inspect);domain.addEventListener('change',render);search.addEventListener('input',render);
  vanilla.addEventListener('click',()=>void load(false));mod.addEventListener('click',()=>void load(true));close.addEventListener('click',()=>dialog.close());
  dialog.addEventListener('close',()=>{ticket++;loading=false;vanilla.disabled=mod.disabled=false;clear();});

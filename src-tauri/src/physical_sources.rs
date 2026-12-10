@@ -47,7 +47,7 @@ fn inventory(root:&Path)->Result<PhysicalInventory,String>{
  result.files.sort_by(|a,b|a.path.cmp(&b.path));
  Ok(result)
 }
-fn read_text(root:&Path,path:&str)->Result<String,String>{
+pub(crate) fn read_text(root:&Path,path:&str)->Result<String,String>{
  if !valid_relative(path){return Err("Invalid physical source path".into());}
  let root=fs::canonicalize(root).map_err(err)?;
  let mut p=root.clone();
