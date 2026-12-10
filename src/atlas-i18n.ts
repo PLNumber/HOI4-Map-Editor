@@ -1,5 +1,10 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Inspect incoming references":"이 스크립트를 참조하는 후보 확인",
+ "Preview definition removal":"정의 삭제 미리보기",
+ "Removal research":"삭제 검토",
+ "Text preview only. Zero matches do not prove safe deletion; DLC archives, other mods and dynamic references are not resolved.":"텍스트 미리보기 전용. 검색 결과가 없어도 안전한 삭제를 보장하지 않습니다. DLC 압축 파일·다른 모드·동적 참조는 해석하지 않습니다.",
+ "Text files":"텍스트 파일",
  "New script":"신규 스크립트",
  "New script ID":"신규 스크립트 ID",
  "New script source":"신규 스크립트 원본",

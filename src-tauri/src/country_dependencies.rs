@@ -112,6 +112,11 @@ fn scan_inner(root:&Path,tag:&str)->Result<Report,String>{
 pub async fn scan_country_dependencies(tag:String)->Result<Report,String>{
  tauri::async_runtime::spawn_blocking(move||scan(&crate::vanilla_loader::source_root()?,&tag)).await.map_err(|e|e.to_string())?
 }
+// Reuse the bounded lexical scanner. This cannot prove that a definition is unused.
+#[tauri::command]
+pub async fn scan_shared_script_dependencies(id:String)->Result<Report,String>{
+ tauri::async_runtime::spawn_blocking(move||scan_identifier(&crate::vanilla_loader::source_root()?,&id)).await.map_err(|e|e.to_string())?
+}
 #[cfg(test)]
 mod tests{
  use super::*;
