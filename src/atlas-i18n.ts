@@ -1,5 +1,6 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+ "Preview compared province map":"두 원본 비교 지도 미리보기",
 "Vanilla and mod comparison":"바닐라·모드 원본 비교",
 "Compare vanilla and mod":"바닐라와 비교",
 "Vanilla only":"바닐라에만 존재",

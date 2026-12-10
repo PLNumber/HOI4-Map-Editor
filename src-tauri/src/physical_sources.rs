@@ -7,7 +7,7 @@ const MAX_TEXT:u64=16*1024*1024;
 static SELECTED:Mutex<Option<(u64,PathBuf)>>=Mutex::new(None);
 static NEXT_ID:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
 #[derive(Serialize)]
-pub struct PhysicalEntry{pub(crate) path:String,pub(crate) bytes:u64,text:bool}
+pub struct PhysicalEntry{pub(crate) path:String,pub(crate) bytes:u64,pub(crate) text:bool}
 #[derive(Serialize)]
 pub struct PhysicalInventory{root:String,pub(crate) files:Vec<PhysicalEntry>,pub(crate) warnings:Vec<String>}
 #[derive(Serialize)]
@@ -85,6 +85,15 @@ pub async fn preview_physical_map(selection_id:Option<u64>)->Result<tauri::ipc::
    crate::reference_map::preview_bytes(root)?
   }else{crate::reference_map::preview_bytes(&crate::vanilla_loader::source_root()?)?};
   Ok(tauri::ipc::Response::new(bytes))
+ }).await.map_err(err)?
+}
+#[tauri::command]
+pub async fn preview_compared_map(selection_id:u64)->Result<tauri::ipc::Response,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let selected=SELECTED.lock().map_err(err)?;
+  let Some((id,root))=selected.as_ref() else{return Err("No selected mod folder".into());};
+  if *id!=selection_id{return Err("Stale mod selection".into());}
+  crate::map_layer_preview::preview(&crate::vanilla_loader::source_root()?,root).map(tauri::ipc::Response::new)
  }).await.map_err(err)?
 }
 #[tauri::command]

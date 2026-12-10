@@ -10,17 +10,20 @@ const MAX_EDGES:usize=4_000_000;
 #[derive(Serialize)]
 struct Province{ id:u32,rgb:String,kind:String,terrain:String,continent:String,area:usize,path:String }
 #[derive(Serialize)]
-struct Preview{width:usize,height:usize,definitions:usize,definition_file:String,province_file:String,provinces:Vec<Province>}
+struct Preview{width:usize,height:usize,definitions:usize,definition_file:String,province_file:String,config_source:String,definition_source:String,province_source:String,provinces:Vec<Province>}
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn load(root:&Path)->Result<Preview,String>{
- let raw=crate::physical_sources::read_map_file(root,"default.map",1024*1024)?;
+ load_from_reader(|name,limit|Ok((crate::physical_sources::read_map_file(root,name,limit)?,"physical".into())))
+}
+fn load_from_reader(mut read:impl FnMut(&str,u64)->Result<(Vec<u8>,String),String>)->Result<Preview,String>{
+ let (raw,config_source)=read("default.map",1024*1024)?;
  let config=crate::map_config::parse(&String::from_utf8(raw).map_err(err)?)?;
  let definition_file=config.get("definitions").ok_or("Missing explicit definitions declaration")?;
  let province_file=config.get("provinces").ok_or("Missing explicit provinces declaration")?;
- let csv=String::from_utf8(crate::physical_sources::read_map_file(root,definition_file,16*1024*1024)?).map_err(err)?;
+ let (csv_bytes,definition_source)=read(definition_file,16*1024*1024)?;let csv=String::from_utf8(csv_bytes).map_err(err)?;
  let defs=vector::loader::parse_definitions(&csv)?;
  if defs.len()>50_000{return Err("Reference map definition limit: 50000".into());}
- let bytes=crate::physical_sources::read_map_file(root,province_file,MAX_BMP)?;
+ let (bytes,province_source)=read(province_file,MAX_BMP)?;
  let map=vector::loader::decode_bmp(&bytes,&defs)?;
  if map.ids.len()>32_000_000||map.ids.contains(&0){return Err("Unsupported reference map pixel count or province zero".into());}
  // Bound memory before allocating potentially huge checkerboard edge lists.
@@ -43,10 +46,14 @@ fn load(root:&Path)->Result<Preview,String>{
   path_bytes+=path.len();if path_bytes>MAX_PATH_BYTES{return Err("Reference SVG path size limit".into());}
   provinces.push(Province{id,rgb:format!("#{rgb:06x}"),kind:kind.into(),terrain:terrain.into(),continent:continent.into(),area,path});
  }
- Ok(Preview{width:w,height:h,definitions:defs.len(),definition_file:format!("map/{definition_file}"),province_file:format!("map/{province_file}"),provinces})
+ Ok(Preview{width:w,height:h,definitions:defs.len(),definition_file:format!("map/{definition_file}"),province_file:format!("map/{province_file}"),config_source,definition_source,province_source,provinces})
 }
 pub(crate) fn preview_bytes(root:&Path)->Result<Vec<u8>,String>{
- let bytes=serde_json::to_vec(&load(root)?).map_err(err)?;
+ serialize_preview(load(root)?)
+}
+pub(crate) fn preview_from_reader(read:impl FnMut(&str,u64)->Result<(Vec<u8>,String),String>)->Result<Vec<u8>,String>{serialize_preview(load_from_reader(read)?)}
+fn serialize_preview(preview:Preview)->Result<Vec<u8>,String>{
+ let bytes=serde_json::to_vec(&preview).map_err(err)?;
  if bytes.len()>48*1024*1024{return Err("Reference map preview exceeds 48 MiB".into());}Ok(bytes)
 }
 #[cfg(test)]
@@ -58,6 +65,14 @@ mod tests{
  }
  fn bmp()->Vec<u8>{
   let mut b=vec![0u8;70];b[..2].copy_from_slice(b"BM");b[2..6].copy_from_slice(&70u32.to_le_bytes());b[10..14].copy_from_slice(&54u32.to_le_bytes());b[14..18].copy_from_slice(&40u32.to_le_bytes());b[18..22].copy_from_slice(&2i32.to_le_bytes());b[22..26].copy_from_slice(&(-2i32).to_le_bytes());b[26..28].copy_from_slice(&1u16.to_le_bytes());b[28..30].copy_from_slice(&24u16.to_le_bytes());b[54..62].copy_from_slice(&[0,0,255,255,0,0,0,0]);b[62..70].copy_from_slice(&[255,0,0,255,0,0,0,0]);b
+ }
+ #[test]fn mixed_reader_preserves_provenance_and_requires_exact_pixel_mapping(){
+  let data=load_from_reader(|name,_|match name{
+   "default.map"=>Ok((b"definitions=custom.csv provinces=custom.bmp".to_vec(),"vanilla".into())),
+   "custom.csv"=>Ok((b"1;255;0;0;land;false;hills;1\n2;0;0;255;sea;false;ocean;0".to_vec(),"mod".into())),
+   "custom.bmp"=>Ok((bmp(),"vanilla".into())),_=>Err("unexpected filename".into())
+  }).unwrap();
+  assert_eq!(data.config_source,"vanilla");assert_eq!(data.definition_source,"mod");assert_eq!(data.province_source,"vanilla");assert_eq!(data.provinces.len(),2);
  }
  #[test]fn custom_map_names_are_used_without_fallback_and_pixels_reconstruct(){
   let root=fixture();let map=root.join("map");let csv="1;255;0;0;land;false;custom_hill;8\n2;0;0;255;sea;false;ocean;0";

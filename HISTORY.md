@@ -1155,3 +1155,7 @@
 
 ## D01-1d1 — map source comparison
 - Actual TFR/TNO/R56/TFRKP descriptor research. Add explicit two-root hypothetical map/terrain/state file comparison and source provenance, mask/collision diagnostics, unresolved dependency/archive/incomplete inventory gate, paired text inspection. Four model tests, quick CI pending. This is not game effective loading or integrated mod editing. Existing editable vanilla atlas unchanged; no develop/main merge.
+
+
+## D01-1d2 — native compared map preview
+- Previous quick CI passed. Add explicitly hypothetical vanilla + one selected loose mod native SVG preview with mask/descriptor safety gate, actual source labels for default.map/CSV/BMP, exact RGB and SVG verification. No effective engine resolution, editing or layered terrain coloring. Three native regressions, quick/native check requested. Actual mod and GUI pending. No develop/main merge.
