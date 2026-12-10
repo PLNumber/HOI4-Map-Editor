@@ -1,4 +1,5 @@
 import {gfxDraftFromPayload} from './gfx-draft.ts';
+import {contentDraftFromPayload} from './content-draft.ts';
 import {checkpointSummary} from './checkpoint-preview.ts';
 // Compare JSON values independently of object key order. Domain arrays represent
 // sets of draft records, while arrays inside a record retain semantic ordering.
@@ -11,7 +12,9 @@ function canonical(value:unknown):string{
 export function verifyCheckpointRoundTrip(expectedRaw:string,actualRaw:string):void{
  checkpointSummary(expectedRaw);checkpointSummary(actualRaw);
  if(!!gfxDraftFromPayload(expectedRaw)!==!!gfxDraftFromPayload(actualRaw))throw Error('Restored checkpoint differs: gfxEdits');
+ if(!!contentDraftFromPayload(expectedRaw)!==!!contentDraftFromPayload(actualRaw))throw Error('Restored checkpoint differs: contentEdits');
  const expected=JSON.parse(expectedRaw) as Record<string,unknown>,actual=JSON.parse(actualRaw) as Record<string,unknown>;
+ if(Object.keys(expected).sort().join('\0')!==Object.keys(actual).sort().join('\0'))throw Error('Restored checkpoint fields differ');
  for(const [key,value] of Object.entries(expected)){
   const restored=actual[key];
   if(Array.isArray(value)&&Array.isArray(restored)){

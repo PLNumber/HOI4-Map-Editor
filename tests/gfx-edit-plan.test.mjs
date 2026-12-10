@@ -30,3 +30,11 @@ import {planExistingGfxReplacement} from '../src/gfx-edit-plan.ts';
 test('replacement preview pins original file and rejects extra sprite fields',()=>{const a=[{path,raw}],images=[{path:'gfx/new.tga'}];const p=planExistingGfxReplacement(a,images,'GFX_A','gfx/new.tga',true);assert.equal(p.before,raw);assert.equal(p.after,raw.replace('"gfx/a.dds"','"gfx/new.tga"'));assert.throws(()=>planExistingGfxReplacement([{path,raw:raw.replace('noOfFrames = 1','noOfFrames = 1 effectFile = "x"')}],images,'GFX_A','gfx/new.tga',true));});
 
 test('unrelated malformed GFX is reported but does not block a unique edit; malformed target is rejected',()=>{const broken={path:'interface/broken.gfx',raw:'spriteTypes={spriteType={name=GFX_other texturefile="gfx/a.dds"}'};const a=[...sources,broken],images=[{path:'gfx/new.tga'}];const plan=planExistingGfxReplacement(a,images,'GFX_A','gfx/new.tga',true);assert.deepEqual(plan.skippedSources,[broken.path]);assert.equal(plan.after,raw.replace('"gfx/a.dds"','"gfx/new.tga"'));const req={mode:'create',name:'GFX_new',texture:'gfx/new.tga'};assert.deepEqual(planGfxForExistingTexture(a,images,req,true).skippedSources,[broken.path]);assert.throws(()=>planGfxForExistingTexture([...sources,{...broken,raw:broken.raw.replace('GFX_other','gfx_NEW')}],images,req,true),/malformed source/);assert.throws(()=>planExistingGfxReplacement([...sources,{...broken,raw:broken.raw.replace('GFX_other','GFX_A')}],images,'GFX_A','gfx/new.tga',true),/malformed source/);});
+
+test('mixed case sprite block replacement retains original spelling and refuses duplicate names',()=>{
+ const mixed=raw.replaceAll('spriteTypes','SpriteTypes').replaceAll('spriteType','SpriteType');
+ const a=[{path,raw:mixed}],images=[{path:'gfx/new.tga'}];
+ const p=planExistingGfxReplacement(a,images,'GFX_A','gfx/new.tga',true);
+ assert.equal(p.after,mixed.replace('"gfx/a.dds"','"gfx/new.tga"'));
+ assert.throws(()=>planExistingGfxReplacement([...a,{path:'interface/duplicate.gfx',raw}],images,'GFX_A','gfx/new.tga',true));
+});

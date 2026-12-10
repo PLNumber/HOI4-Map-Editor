@@ -14,9 +14,9 @@ function scalar(nodes:ScriptNode[],key:string,raw:string):string|undefined{
 export function spriteBindings(raw:string,source:string):{bindings:SpriteBinding[];issues:string[]}{
  const bindings:SpriteBinding[]=[],issues:string[]=[];
  for(const root of parseScript(raw)){
-  if(root.key!=='spriteTypes'||!root.children)continue;
+  if(root.key?.toLowerCase()!=='spritetypes'||!root.children)continue;
   for(const n of root.children){
-   if(n.key!=='spriteType'||!n.children)continue;
+   if(n.key?.toLowerCase()!=='spritetype'||!n.children)continue;
    const name=scalar(n.children,'name',raw),texture=scalar(n.children,'texturefile',raw);
    if(!name||!/^GFX_[A-Za-z0-9_.:-]+$/i.test(name)||!texture||!validImagePath(texture)){issues.push(source+': unsupported sprite '+(name??'?'));continue;}
    const frame=scalar(n.children,'noOfFrames',raw);

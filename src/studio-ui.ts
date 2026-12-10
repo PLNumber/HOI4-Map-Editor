@@ -35,7 +35,7 @@ export function guardStudioOptions<T extends object>(id:string,options:T):T{
  return (...args:unknown[])=>{const studio=currentStudio;if(!studio?.canEdit(id))throw Error('Inactive or stale workspace; reload before editing');const end=studio.begin();try{const result=Reflect.apply(value,target,args);if(result instanceof Promise)return result.finally(end);end();return result;}catch(err){end();throw err;}};
  }});
 }
-const domainLabels:Record<string,string>={countries:'Countries',flags:'Flags',ideologies:'Ideologies',characters:'Characters',focus:'National focuses',countryTraits:'Country traits',unitTraits:'Unit leader traits',advisorCategories:'Advisor categories'};
+const domainLabels:Record<string,string>={sharedScripts:'Shared scripts',countries:'Countries',flags:'Flags',ideologies:'Ideologies',characters:'Characters',focus:'National focuses',ideas:'Ideas and national spirits',countryTraits:'Country traits',unitTraits:'Unit leader traits',advisorCategories:'Advisor categories'};
 export function mountStudioShell(label:Label){
  const header=document.querySelector<HTMLElement>('body > header')!,layout=document.querySelector<HTMLElement>('.vanilla-layout')!;
  const get=(id:string)=>document.getElementById(id)!;
@@ -55,7 +55,7 @@ export function mountStudioShell(label:Label){
  const heading=document.createElement('h2');caption(heading,'Workspace');side.append(heading);
  const map=document.createElement('button');map.type='button';caption(map,'Map');side.append(map);
  function navGroup(key:string,ids:string[]){const title=document.createElement('h3');caption(title,key);side.append(title);for(const id of ids){const button=header.querySelector<HTMLButtonElement>('[data-studio-domain="'+id+'"]');if(button){caption(button,domainLabels[id]);side.append(button);}}}
- navGroup('Content',['countries','flags','ideologies','characters','focus']);navGroup('Roles and traits',['advisorCategories','countryTraits','unitTraits']);
+ navGroup('Content',['countries','flags','ideologies','characters','focus','ideas']);navGroup('Roles and traits',['advisorCategories','countryTraits','unitTraits']);navGroup('Scripts',['sharedScripts']);
  const sources=get('v-sources');side.append(sources);sources.classList.add('studio-source-link');
  const workspace=document.createElement('div');workspace.className='studio-workspace';layout.before(workspace);
  const deck=document.createElement('div');deck.className='studio-deck';const tabs=document.createElement('div');tabs.className='studio-work-tabs';tabs.setAttribute('role','tablist');const pages=document.createElement('div');pages.className='studio-work-pages';deck.append(tabs,pages);workspace.append(side,deck);pages.append(layout);

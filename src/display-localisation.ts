@@ -34,14 +34,16 @@ export function countryVariants(tag:string,language:DisplayLanguage,english:Read
 }
 
 // Domain display catalogs are deliberately separate from editable localisation slots.
-export type EntityDisplayDomain='characters'|'ideologies'|'focus';
+export type EntityDisplayDomain='characters'|'ideologies'|'ideas'|'focus'|'traits';
 export type EntityDisplayCatalog={english:Map<string,string>;korean:Map<string,string>};
 export const emptyEntityDisplayCatalog=():EntityDisplayCatalog=>({english:new Map(),korean:new Map()});
 export function entityDisplayFile(path:string,domain:EntityDisplayDomain):DisplayLanguage|undefined{
  const match=path.match(/^localisation\/(english|korean)\/(?:[^/]+\/)*([^/]+)_l_(english|korean)\.yml$/);
  if(!match||match[1]!==match[3])return undefined;
  const stem=match[2];
+ if(domain==='traits')return /(?:^|_)(?:traits|leader_traits)(?:_|$)/i.test(stem)?match[1] as DisplayLanguage:undefined;
  if(domain==='focus')return /(?:^|_)(?:focus|focuses)(?:_|$)/i.test(stem)?match[1] as DisplayLanguage:undefined;
+ if(domain==='ideas')return /(?:^|_)(?:ideas|national_spirits)(?:_|$)/i.test(stem)?match[1] as DisplayLanguage:undefined;
  const suffixes=domain==='characters'?['characters','character_names','names']:['ideologies'];
  return suffixes.some(s=>stem===s||stem.endsWith('_'+s))?match[1] as DisplayLanguage:undefined;
 }

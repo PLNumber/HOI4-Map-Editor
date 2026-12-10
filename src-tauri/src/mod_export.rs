@@ -723,8 +723,8 @@ fn original_icon_slots(source:&Path)->Result<(BTreeMap<String,String>,BTreeMap<S
   if bad||balance!=0{diagnostics.push(format!("{path}: Unbalanced GFX script"));continue;}
   let tok=|i:usize|ts.get(i).map(|&(a,b)|&raw[a..b]);let mut depth=0usize;let mut root=false;let mut digest=None;
   for(i,&(a,b))in ts.iter().enumerate(){let value=&raw[a..b];
-   match value{"{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},"}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX script")?;if depth==0{root=false;}},
-    "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")&&tok(i+9)==Some("}")&&tok(i+4)==Some("=")&&tok(i+7)==Some("=")=>{
+   match value{"{"=>{if depth==0{root=i>=2&&tok(i-2).is_some_and(|t|t.eq_ignore_ascii_case("spriteTypes"))&&tok(i-1)==Some("=");}depth+=1;},"}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX script")?;if depth==0{root=false;}},
+    kind if kind.eq_ignore_ascii_case("spriteType")&&depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")&&tok(i+9)==Some("}")&&tok(i+4)==Some("=")&&tok(i+7)==Some("=")=>{
      let (name_index,texture_index)=match(tok(i+3),tok(i+6)){(Some("name"),Some(t)) if t.eq_ignore_ascii_case("texturefile")=>(i+5,i+8),(Some(t),Some("name")) if t.eq_ignore_ascii_case("texturefile")=>(i+8,i+5),_=>continue};
      let Some(name)=tok(name_index).and_then(|s|s.strip_prefix('"')).and_then(|s|s.strip_suffix('"'))else{continue};let key=name.to_ascii_lowercase();let Some((domain,id))=names.get(&key)else{continue};
      let expected=format!("GFX_ideology_{}{}",id,if domain=="ideology"{"_group"}else{""});if name!=expected{continue;}
@@ -830,9 +830,9 @@ fn generic_replacement_span(raw:&str,name:&str)->Result<Option<(usize,usize)>,St
  let mut depth=0usize;let mut root=false;let mut result=None;
  for(i,&(a,b))in ts.iter().enumerate(){
   match &raw[a..b]{
-   "{"=>{if depth==0{root=i>=2&&tok(i-2)==Some("spriteTypes")&&tok(i-1)==Some("=");}depth+=1;},
+   "{"=>{if depth==0{root=i>=2&&tok(i-2).is_some_and(|t|t.eq_ignore_ascii_case("spriteTypes"))&&tok(i-1)==Some("=");}depth+=1;},
    "}"=>{depth=depth.checked_sub(1).ok_or("Unbalanced GFX source")?;if depth==0{root=false;}},
-   "spriteType" if depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")=>{
+   kind if kind.eq_ignore_ascii_case("spriteType")&&depth==1&&root&&tok(i+1)==Some("=")&&tok(i+2)==Some("{")=>{
     let mut j=i+3;let mut fields=BTreeMap::new();let mut plain=true;
     while let Some(t)=tok(j){if t=="}"{break;}if !matches!(t,"name"|"texturefile"|"noOfFrames")||tok(j+1)!=Some("=")||matches!(tok(j+2),None|Some("{"|"}"|"=")){plain=false;break;}if fields.insert(t,j+2).is_some(){plain=false;break;}j+=3;}
     if !plain||tok(j)!=Some("}")||fields.get("noOfFrames").is_some_and(|k|tok(*k)!=Some("1")){continue;}
@@ -843,6 +843,25 @@ fn generic_replacement_span(raw:&str,name:&str)->Result<Option<(usize,usize)>,St
   }
  }
  if depth!=0{return Err("Unbalanced GFX source".into());}Ok(result)
+}
+// Content edits may reference only an existing exact, unique, simple single-frame sprite.
+pub(crate) fn verify_content_sprites(source:&Path,names:&HashSet<String>)->Result<(),String>{
+ if names.is_empty(){return Ok(());}if names.len()>32{return Err("Too many content sprite references".into());}
+ let dir=source.join("interface");let canonical=fs::canonicalize(&dir).map_err(|e|e.to_string())?;if canonical!=dir{return Err("Redirected interface source".into());}
+ let mut raws=BTreeMap::new();read_icon_gfx(source,&canonical,0,&mut raws,&mut 0)?;
+ let mut paths=HashSet::new();for path in raws.keys(){if !paths.insert(path.to_ascii_lowercase()){return Err("Ambiguous GFX path".into());}}
+ for name in names{
+  let folded=name.to_ascii_lowercase();let mut count=0usize;let mut texture=None;
+  for raw in raws.values(){
+   if !raw.to_ascii_lowercase().contains(&folded){continue;}
+   for(a,b)in crate::province_create::spans(raw)?{if raw[a..b].trim_matches('"').eq_ignore_ascii_case(name){count+=1;}}
+   if let Some((a,b))=generic_replacement_span(raw,name)?{if texture.is_some(){return Err("Ambiguous content sprite".into());}texture=Some(raw[a..b].trim_matches('"').to_owned());}
+  }
+  if count!=1{return Err(format!("Missing or ambiguous content sprite: {name}"));}
+  let path=texture.ok_or("Unsupported content sprite definition")?;if !safe_original_icon_texture(source,&path){return Err("Invalid content sprite texture".into());}
+  crate::asset_sources::exact_gfx_texture(source,&path)?;
+ }
+ Ok(())
 }
 fn prepare_generic_replacement(source:&Path,name:&str,texture:&str,path:&str,original:&str)->Result<(String,String),String>{
  let suffix=name.strip_prefix("GFX_").ok_or("Invalid GFX name")?;
@@ -880,11 +899,28 @@ pub async fn export_generic_gfx_replacement(name:String,texture:String,path:Stri
 pub struct GenericGfxReplacement{path:String,original:String}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GenericGfxRequest{name:String,texture:String,expected:String,#[serde(default)] replacement:Option<GenericGfxReplacement>}
+pub struct GenericGfxRequest{name:String,texture:String,expected:String,#[serde(default)] replacement:Option<GenericGfxReplacement>,#[serde(default)] imported:Option<Vec<u8>>}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GenericGfxDraft{name:String,texture:String,expected:String,#[serde(default)] replacement:Option<GenericGfxReplacement>,digest:String}
-fn integrated_gfx_plan(source:&Path,name:&str,texture:&str,expected:&str,replacement:Option<&GenericGfxReplacement>)->Result<(String,String,String),String>{
+pub struct GenericGfxDraft{name:String,texture:String,expected:String,#[serde(default)] replacement:Option<GenericGfxReplacement>,digest:String,#[serde(default)] imported:Option<Vec<u8>>}
+fn imported_gfx_plan(source:&Path,name:&str,texture:&str,expected:&str,replacement:Option<&GenericGfxReplacement>,bytes:&[u8])->Result<(String,String,String),String>{
+ let(id,idea)=if let Some(id)=name.strip_prefix("GFX_idea_editor_import_"){(id,true)}else{(name.strip_prefix("GFX_editor_import_").ok_or("Imported sprite namespace required")?,false)};
+ if replacement.is_some()||id.is_empty()||id.len()>64||!id.as_bytes()[0].is_ascii_lowercase()||!id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_'){return Err("Invalid imported sprite identity".into());}
+ let filename=if idea{format!("hoi4_editor_idea_import_{id}.tga")}else{format!("hoi4_editor_import_{id}.tga")};if texture!=format!("gfx/{filename}"){return Err("Invalid imported texture path".into());}
+ if bytes.len()<22||bytes.len()>18+256*256*4{return Err("Invalid imported texture size".into());}
+ let w=u16::from_le_bytes([bytes[12],bytes[13]]) as usize;let h=u16::from_le_bytes([bytes[14],bytes[15]]) as usize;
+ if w==0||h==0||w>256||h>256||bytes.len()!=18+w*h*4||bytes[..18].iter().enumerate().any(|(i,&b)|!matches!(i,12..=15)&&b!=match i{2=>2,16=>32,17=>8,_=>0}){return Err("Invalid imported TGA header".into());}
+ let dir=source.join("gfx");if fs::canonicalize(&dir).map_err(|e|e.to_string())?!=dir{return Err("Redirected GFX texture folder".into());}
+ for (i,entry) in fs::read_dir(&dir).map_err(|e|e.to_string())?.enumerate(){if i>=100000{return Err("GFX texture inventory limit".into());}let entry=entry.map_err(|e|e.to_string())?;if entry.file_name().to_string_lossy().eq_ignore_ascii_case(&filename){return Err("Imported texture path collision".into());}}
+ let interface=source.join("interface");if fs::canonicalize(&interface).map_err(|e|e.to_string())?!=interface{return Err("Redirected interface source".into());}
+ let mut raws=BTreeMap::new();read_icon_gfx(source,&interface,0,&mut raws,&mut 0)?;let mut paths=HashSet::new();
+ for(path,raw)in &raws{if !paths.insert(path.to_ascii_lowercase())||path.eq_ignore_ascii_case(GENERATED_GFX_PATH){return Err("GFX output path collision".into());}if raw.split(|c:char|!c.is_ascii_alphanumeric()&&c!='_').any(|t|t.eq_ignore_ascii_case(name)){return Err("Existing GFX name collision".into());}}
+ let text=format!("spriteTypes = {{\n\tspriteType = {{\n\t\tname = \"{name}\"\n\t\ttexturefile = \"{texture}\"\n\t}}\n}}\n");if text!=expected{return Err("Imported GFX preview mismatch".into());}
+ use sha2::{Digest,Sha256};let digest=Sha256::digest(bytes).iter().map(|b|format!("{b:02x}")).collect::<String>();Ok((GENERATED_GFX_PATH.into(),text,digest))
+}
+
+fn integrated_gfx_plan(source:&Path,name:&str,texture:&str,expected:&str,replacement:Option<&GenericGfxReplacement>,imported:Option<&[u8]>)->Result<(String,String,String),String>{
+ if let Some(bytes)=imported{return imported_gfx_plan(source,name,texture,expected,replacement,bytes);}
  let lower=name.to_ascii_lowercase();if lower.starts_with("gfx_ideology_")||lower.starts_with("gfx_trait_"){return Err("Reserved domain sprite namespace".into());}
  if expected.len()>8*1024*1024||replacement.is_some_and(|r|r.original.len()>8*1024*1024){return Err("GFX draft too large".into());}
  let(path,(text,digest))=if let Some(r)=replacement{(r.path.clone(),prepare_generic_replacement(source,name,texture,&r.path,&r.original)?)}else{(GENERATED_GFX_PATH.into(),prepare_generic_gfx(source,name,texture)?)};
@@ -894,12 +930,13 @@ fn integrated_gfx_files(source:&Path,drafts:&[GenericGfxDraft])->Result<Vec<(Str
  if drafts.len()>16{return Err("Too many generic GFX edits".into());}
  let mut seen=HashSet::new();let mut size=0usize;
  let mut replacements:BTreeMap<String,(String,Vec<(usize,usize,String)>)>=BTreeMap::new();
- let mut generated:BTreeMap<String,String>=BTreeMap::new();let mut paths=HashSet::new();
+ let mut generated:BTreeMap<String,String>=BTreeMap::new();let mut paths=HashSet::new();let mut imported_files=Vec::new();
  for d in drafts{
   if !seen.insert(d.name.to_ascii_lowercase()){return Err("Duplicate GFX name".into());}
-  size=size.checked_add(d.expected.len()).and_then(|s|s.checked_add(d.replacement.as_ref().map_or(0,|r|r.original.len()))).ok_or("GFX draft byte limit exceeded")?;
+  size=size.checked_add(d.expected.len()).and_then(|s|s.checked_add(d.replacement.as_ref().map_or(0,|r|r.original.len()))).and_then(|s|s.checked_add(d.imported.as_ref().map_or(0,Vec::len))).ok_or("GFX draft byte limit exceeded")?;
   if size>24*1024*1024{return Err("GFX draft byte limit exceeded".into());}
-  let(path,_text,digest)=integrated_gfx_plan(source,&d.name,&d.texture,&d.expected,d.replacement.as_ref())?;
+  let(path,_text,digest)=integrated_gfx_plan(source,&d.name,&d.texture,&d.expected,d.replacement.as_ref(),d.imported.as_deref())?;
+  if let Some(bytes)=&d.imported{if !paths.insert(d.texture.to_ascii_lowercase()){return Err("Imported texture collision".into());}imported_files.push((d.texture.clone(),bytes.clone()));}
   if digest!=d.digest{return Err("GFX texture changed since staging".into());}
   if let Some(r)=&d.replacement{
    if path.eq_ignore_ascii_case(GENERATED_GFX_PATH){return Err("Generated GFX path collision".into());}
@@ -921,15 +958,17 @@ fn integrated_gfx_files(source:&Path,drafts:&[GenericGfxDraft])->Result<Vec<(Str
   for(name,texture)in generated{raw.push_str(&format!("\tspriteType = {{\n\t\tname = \"{name}\"\n\t\ttexturefile = \"{texture}\"\n\t}}\n"));}
   raw.push_str("}\n");files.push((GENERATED_GFX_PATH.into(),raw.into_bytes()));
  }
- Ok(files)
+ files.extend(imported_files);Ok(files)
 }
+pub(crate) fn validated_generated_sprites(source:&Path,drafts:&[GenericGfxDraft])->Result<HashSet<String>,String>{integrated_gfx_files(source,drafts)?;Ok(generated_sprite_names(drafts))}
+fn generated_sprite_names(drafts:&[GenericGfxDraft])->HashSet<String>{drafts.iter().filter(|d|d.replacement.is_none()).map(|d|d.name.clone()).collect()}
 #[tauri::command]
 pub async fn preflight_generic_gfx_batch(drafts:Vec<GenericGfxDraft>)->Result<(),String>{
  tauri::async_runtime::spawn_blocking(move||{let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;integrated_gfx_files(&source,&drafts)?;crate::vanilla_loader::verify_export_roots(&data,&source)}).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 pub async fn preflight_generic_gfx(request:GenericGfxRequest)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(move||{let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;let(_,_,digest)=integrated_gfx_plan(&source,&request.name,&request.texture,&request.expected,request.replacement.as_ref())?;crate::vanilla_loader::verify_export_roots(&data,&source)?;Ok(digest)}).await.map_err(|e|e.to_string())?
+ tauri::async_runtime::spawn_blocking(move||{let(data,source)=crate::vanilla_loader::export_roots()?;let source=fs::canonicalize(source).map_err(|e|e.to_string())?;let(_,_,digest)=integrated_gfx_plan(&source,&request.name,&request.texture,&request.expected,request.replacement.as_ref(),request.imported.as_deref())?;crate::vanilla_loader::verify_export_roots(&data,&source)?;Ok(digest)}).await.map_err(|e|e.to_string())?
 }
 #[derive(Deserialize)]
 pub struct FactionNameDraft{group:String,path:Option<String>,original:Option<String>,names:Vec<String>}
@@ -2352,7 +2391,9 @@ pub(crate) fn validate_checkpoint_composite(source:&Path,v:&serde_json::Value)->
   Some(field::<Vec<UnitTraitDraft>>(v,"unitTraitDrafts")?),
   Some(field::<Vec<OriginalCharacterDraft>>(v,"originalCharacterDrafts")?),
   field::<Option<AdvisorCategoryEdit>>(v,"advisorCategory")?,
-  if v.get("gfxEdits").is_some(){Some(field::<Vec<GenericGfxDraft>>(v,"gfxEdits")?)}else{None}
+  if v.get("gfxEdits").is_some(){Some(field::<Vec<GenericGfxDraft>>(v,"gfxEdits")?)}else{None},
+  if v.get("contentEdits").is_some(){Some(field::<Vec<crate::content_edit::ContentDraft>>(v,"contentEdits")?)}else{None},
+  if v.get("sharedScriptEdits").is_some(){Some(field::<Vec<crate::shared_script_export::SharedScriptDraft>>(v,"sharedScriptEdits")?)}else{None}
  )?;Ok(())
 }
 // Restore traits and advisor slots using the same in-memory preparation order as export.
@@ -2444,8 +2485,55 @@ pub(crate) fn validate_output_paths(paths:&[String])->Result<(),String>{
  }
  Ok(())
 }
-fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->Result<(),String>,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>)->Result<String,String>{
- if (gfx_edits.as_ref().map_or(true,|p|p.is_empty())&&changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&advisor_category.is_none()&&original_character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
+// Validate changed content keys against the complete planned package, including
+// generated outputs from other authoring domains. Existing untouched vanilla
+// localisation duplicates are not interpreted as newly introduced conflicts.
+fn validate_content_package_conflicts(files:&[(String,Vec<u8>)],authored:&[(String,String,String)],sprites:&HashSet<String>)->Result<(),String>{
+ let mut keys:BTreeMap<(String,String),String>=BTreeMap::new();
+ for(lang,key,path)in authored{
+  if keys.insert((lang.clone(),key.clone()),path.clone()).is_some(){return Err(format!("Duplicate authored localisation key: {lang}/{key}"));}
+ }
+ let mut seen=HashSet::new();
+ let mut sprite_counts:BTreeMap<String,usize>=sprites.iter().map(|n|(n.to_ascii_lowercase(),0)).collect();
+ if sprite_counts.len()!=sprites.len(){return Err("Case-conflicting generated sprites".into());}
+ for(path,bytes)in files{
+  if let Some(rest)=path.strip_prefix("localisation/"){
+   if let Some((lang,_))=rest.split_once('/'){
+    if keys.keys().any(|(l,_)|l==lang)&&path.to_ascii_lowercase().ends_with(".yml"){
+     let raw=std::str::from_utf8(bytes).map_err(|_|format!("Invalid localisation UTF-8: {path}"))?;
+     for line in raw.lines(){
+      let line=line.trim_start_matches('\u{feff}').trim_start();
+      if line.starts_with('#'){continue;}
+      if let Some((key,_))=line.split_once(':'){
+       let key=key.trim_end().to_ascii_lowercase();let identity=(lang.to_owned(),key.clone());
+       if let Some(owner)=keys.get(&identity){
+        if path!=owner||!seen.insert(identity){return Err(format!("Content localisation collision: {lang}/{key} in {path} (expected {owner})"));}
+       }
+      }
+     }
+    }
+   }
+  }
+  if !sprite_counts.is_empty()&&path.starts_with("interface/")&&path.to_ascii_lowercase().ends_with(".gfx"){
+   let raw=std::str::from_utf8(bytes).map_err(|_|format!("Invalid GFX UTF-8: {path}"))?;
+   let folded=raw.to_ascii_lowercase();
+   if !sprite_counts.keys().any(|n|folded.contains(n)){continue;}
+   let spans=crate::province_create::spans(raw)?;
+   for row in spans.windows(3){
+    let tok=|i:usize|&raw[row[i].0..row[i].1];
+    if tok(0).eq_ignore_ascii_case("name")&&tok(1)=="="{
+     let name=tok(2).trim_matches('"').to_ascii_lowercase();
+     if let Some(count)=sprite_counts.get_mut(&name){*count+=1;if *count>1{return Err(format!("Generated sprite collision: {name} in {path}"));}}
+    }
+   }
+  }
+ }
+ if seen.len()!=keys.len(){return Err("Missing authored localisation in export plan".into());}
+ if let Some((name,_))=sprite_counts.iter().find(|(_,n)|**n!=1){return Err(format!("Missing generated sprite in export plan: {name}"));}
+ Ok(())
+}
+fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->Result<(),String>,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>,shared_script_edits:Option<Vec<crate::shared_script_export::SharedScriptDraft>>)->Result<String,String>{
+ if (shared_script_edits.as_ref().map_or(true,|p|p.is_empty())&&content_edits.as_ref().map_or(true,|p|p.is_empty())&&gfx_edits.as_ref().map_or(true,|p|p.is_empty())&&changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&advisor_category.is_none()&&original_character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
  let states=fs::canonicalize(source.join("history/states")).map_err(|e|format!("Original state folder required: {e}"))?;
@@ -2566,21 +2654,25 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  if let Some(raw)=definitions{files.push(("map/definition.csv".into(),raw.into_bytes()));}
  if let Some(bytes)=raster{files.push(("map/provinces.bmp".into(),bytes));}
  let generic_files=integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?;
- files.extend(generic_files.clone());files.extend(ideology_files);files.extend(character_files);files.extend(new_country_files);files.extend(flags);files.extend(environment);
+ let generated_sprites=generated_sprite_names(gfx_edits.as_deref().unwrap_or(&[]));let content_files=crate::content_edit::prepare_with_gfx(&source,content_edits.as_deref().unwrap_or(&[]),&generated_sprites)?;
+ let shared_files=crate::shared_script_export::integrated_shared_files(&source,shared_script_edits.as_deref().unwrap_or(&[]))?;
+ files.extend(shared_files.clone());files.extend(content_files.clone());files.extend(generic_files.clone());files.extend(ideology_files);files.extend(character_files);files.extend(new_country_files);files.extend(flags);files.extend(environment);
  for map in [countries,placements,transport,regions]{files.extend(map.into_iter().map(|(path,raw)|(path,raw.into_bytes())));}
  for (lang,body) in localisation{files.push((format!("localisation/{lang}/replace/{slug}_l_{lang}.yml"),body.into_bytes()));}
  let mut descriptor=format!("name=\"HOI4 Map Edit {stamp}\"\ntags={{\n\t\"Map\"\n}}\n");
  if replace_all{descriptor.push_str("replace_path=\"history/states\"\n");}
  if replace_regions{descriptor.push_str("replace_path=\"map/strategicregions\"\n");}
+ let authored_content_keys=crate::content_edit::authored_loc_keys(content_edits.as_deref().unwrap_or(&[]))?;
+ validate_content_package_conflicts(&files,&authored_content_keys,&generated_sprites)?;
  crate::export_package::validate_plan(&slug,&files)?;
  if validate_only{return Ok(String::new());}
  let dir=crate::vanilla_loader::output_dir(&root,&source,"exports")?;
- crate::export_package::publish(&dir,&slug,&descriptor,files,||{prepublish()?;if integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?!=generic_files{return Err("GFX source changed during export".into());}Ok(())})
+ crate::export_package::publish(&dir,&slug,&descriptor,files,||{prepublish()?;if integrated_gfx_files(&source,gfx_edits.as_deref().unwrap_or(&[]))?!=generic_files{return Err("GFX source changed during export".into());}if crate::content_edit::prepare_with_gfx(&source,content_edits.as_deref().unwrap_or(&[]),&generated_sprites)?!=content_files{return Err("Content source changed during export".into());}if crate::shared_script_export::integrated_shared_files(&source,shared_script_edits.as_deref().unwrap_or(&[]))?!=shared_files{return Err("Shared script source changed during export".into());}Ok(())})
 
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>)->Result<String,String>{
- tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,false,||crate::vanilla_loader::verify_export_roots(&data,&source),changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts,unit_trait_drafts,original_character_drafts,advisor_category,gfx_edits)})
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>,shared_script_edits:Option<Vec<crate::shared_script_export::SharedScriptDraft>>)->Result<String,String>{
+ tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,false,||crate::vanilla_loader::verify_export_roots(&data,&source),changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts,unit_trait_drafts,original_character_drafts,advisor_category,gfx_edits,content_edits,shared_script_edits)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }
 #[cfg(test)]
@@ -2638,7 +2730,7 @@ mod tests{
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=2",2)]).is_err());
   assert!(country_capital_files(&source,&[],&[edit(raw,"capital=3 # keep\n2000.1.1={capital=1}",3)]).is_err());
   let modified="capital=2 # keep\n2000.1.1={capital=1}";
-  let package=PathBuf::from(export(&data,&game,false,||Ok(()),vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
+  let package=PathBuf::from(export(&data,&game,false,||Ok(()),vec![],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![edit(raw,modified,2)],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=package.file_name().unwrap().to_str().unwrap();
   assert_eq!(fs::read_to_string(package.join(slug).join("history/countries/AAA.txt")).unwrap(),modified);
   assert_eq!(fs::read_to_string(&file).unwrap(),raw);
@@ -3252,7 +3344,7 @@ mod tests{
   let root=std::env::temp_dir().join(format!("hoi4-export-test-{}-{stamp}",std::process::id()));
   let game=root.join("game");let data=root.join("app");fs::create_dir_all(&data).unwrap();let source=game.join("history/states/1-Test.txt");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,"state={id=1 manpower=10 provinces={10}}").unwrap();
   let change=|original:&str|StateChange{source:"history/states/1-Test.txt".into(),original:original.into(),modified:"state={id=1 manpower=20 provinces={10}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};
-  assert!(export(&data,&game,false,||Ok(()),vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,false,||Ok(()),vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
+  assert!(export(&data,&game,false,||Ok(()),vec![change("stale")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).is_err());let p=PathBuf::from(export(&data,&game,false,||Ok(()),vec![change("state={id=1 manpower=10 provinces={10}}")],vec![],vec![],None,None,vec![],vec![],vec![],vec![],vec![],None,vec![],vec![],vec![],vec![],vec![],None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None,None).unwrap());
   let slug=p.file_name().unwrap().to_str().unwrap();assert_eq!(fs::read_to_string(p.join(slug).join("history/states/1-Test.txt")).unwrap(),"state={id=1 manpower=20 provinces={10}}");
   assert_eq!(fs::read_to_string(&source).unwrap(),"state={id=1 manpower=10 provinces={10}}");assert!(p.join(format!("{slug}.mod")).is_file());fs::remove_dir_all(root).unwrap();
  }
@@ -3278,15 +3370,51 @@ mod generic_replacement_tests{use super::*;
 
 #[cfg(test)]
 mod integrated_gfx_tests{use super::*;
- #[test]fn integrated_gfx_pins_texture_digest_and_rejects_reserved_namespace(){let root=std::env::temp_dir().join(format!("hoi4-integrated-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();let root=fs::canonicalize(root).unwrap();let (expected,digest)=prepare_generic_gfx(&root,"GFX_demo","gfx/a.dds").unwrap();let draft=GenericGfxDraft{name:"GFX_demo".into(),texture:"gfx/a.dds".into(),expected,digest,replacement:None};let files=integrated_gfx_files(&root,std::slice::from_ref(&draft)).unwrap();assert_eq!(files[0].0,GENERATED_GFX_PATH);assert!(integrated_gfx_plan(&root,"GFX_ideology_demo","gfx/a.dds",&draft.expected,None).is_err());let mut collision=files.clone();collision.extend(files);assert!(crate::export_package::validate_plan("hoi4_fixture_123",&collision).is_err());fs::write(root.join("gfx/a.dds"),b"b").unwrap();assert!(integrated_gfx_files(&root,&[draft]).is_err());fs::remove_dir_all(root).unwrap();}
+ #[test]fn imported_sprite_includes_texture_and_checks_collision(){let root=std::env::temp_dir().join(format!("hoi4-import-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();let root=fs::canonicalize(root).unwrap();let name="GFX_editor_import_test";let texture="gfx/hoi4_editor_import_test.tga";let mut bytes=vec![0;22];bytes[2]=2;bytes[12]=1;bytes[14]=1;bytes[16]=32;bytes[17]=8;let expected=format!("spriteTypes = {{\n\tspriteType = {{\n\t\tname = \"{name}\"\n\t\ttexturefile = \"{texture}\"\n\t}}\n}}\n");let(_,_,digest)=imported_gfx_plan(&root,name,texture,&expected,None,&bytes).unwrap();let d=GenericGfxDraft{name:name.into(),texture:texture.into(),expected,replacement:None,digest,imported:Some(bytes.clone())};let files=integrated_gfx_files(&root,std::slice::from_ref(&d)).unwrap();assert_eq!(files.len(),2);assert_eq!(files[1],(texture.into(),bytes.clone()));fs::write(root.join(texture),&bytes).unwrap();assert!(integrated_gfx_files(&root,&[d]).is_err());fs::remove_dir_all(root).unwrap();}
+ #[test]fn integrated_gfx_pins_texture_digest_and_rejects_reserved_namespace(){let root=std::env::temp_dir().join(format!("hoi4-integrated-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();let root=fs::canonicalize(root).unwrap();let (expected,digest)=prepare_generic_gfx(&root,"GFX_demo","gfx/a.dds").unwrap();let draft=GenericGfxDraft{name:"GFX_demo".into(),texture:"gfx/a.dds".into(),expected,digest,replacement:None,imported:None};let files=integrated_gfx_files(&root,std::slice::from_ref(&draft)).unwrap();assert_eq!(files[0].0,GENERATED_GFX_PATH);assert!(integrated_gfx_plan(&root,"GFX_ideology_demo","gfx/a.dds",&draft.expected,None,None).is_err());let mut collision=files.clone();collision.extend(files);assert!(crate::export_package::validate_plan("hoi4_fixture_123",&collision).is_err());fs::write(root.join("gfx/a.dds"),b"b").unwrap();assert!(integrated_gfx_files(&root,&[draft]).is_err());fs::remove_dir_all(root).unwrap();}
 }
 
 #[cfg(test)]
 mod multi_gfx_tests{use super::*;
- #[test]fn multiple_replacements_merge_disjoint_original_spans_and_new_sprites(){let root=std::env::temp_dir().join(format!("hoi4-multi-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();for p in ["a","b","c"]{fs::write(root.join(format!("gfx/{p}.dds")),p.as_bytes()).unwrap();}let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={ # preserve\r\n spriteType={name=GFX_A texturefile=\"gfx/a.dds\"} spriteType={name=GFX_B texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let make=|name:&str,texture:&str,replace:bool|{let replacement=replace.then(||GenericGfxReplacement{path:path.into(),original:raw.into()});let(expected,digest)=if replace{prepare_generic_replacement(&root,name,texture,path,raw).unwrap()}else{prepare_generic_gfx(&root,name,texture).unwrap()};GenericGfxDraft{name:name.into(),texture:texture.into(),expected,replacement,digest}};let drafts=vec![make("GFX_B","gfx/c.dds",true),make("GFX_A","gfx/b.dds",true),make("GFX_new2","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)];let files=integrated_gfx_files(&root,&drafts).unwrap();assert_eq!(files.len(),2);assert_eq!(String::from_utf8_lossy(&files[0].1),raw.replacen("gfx/a.dds","gfx/b.dds",1).rsplit_once("gfx/a.dds").map(|(a,b)|format!("{a}gfx/c.dds{b}")).unwrap());let generated=String::from_utf8_lossy(&files[1].1);assert!(generated.find("GFX_new1").unwrap()<generated.find("GFX_new2").unwrap());assert!(integrated_gfx_files(&root,&[make("GFX_new1","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)]).is_err());fs::write(root.join("gfx/c.dds"),b"changed").unwrap();assert!(integrated_gfx_files(&root,&drafts).is_err());assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);fs::remove_dir_all(root).unwrap();}
+ #[test]fn multiple_replacements_merge_disjoint_original_spans_and_new_sprites(){let root=std::env::temp_dir().join(format!("hoi4-multi-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();for p in ["a","b","c"]{fs::write(root.join(format!("gfx/{p}.dds")),p.as_bytes()).unwrap();}let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={ # preserve\r\n spriteType={name=GFX_A texturefile=\"gfx/a.dds\"} spriteType={name=GFX_B texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let make=|name:&str,texture:&str,replace:bool|{let replacement=replace.then(||GenericGfxReplacement{path:path.into(),original:raw.into()});let(expected,digest)=if replace{prepare_generic_replacement(&root,name,texture,path,raw).unwrap()}else{prepare_generic_gfx(&root,name,texture).unwrap()};GenericGfxDraft{name:name.into(),texture:texture.into(),expected,replacement,digest,imported:None}};let drafts=vec![make("GFX_B","gfx/c.dds",true),make("GFX_A","gfx/b.dds",true),make("GFX_new2","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)];let files=integrated_gfx_files(&root,&drafts).unwrap();assert_eq!(files.len(),2);assert_eq!(String::from_utf8_lossy(&files[0].1),raw.replacen("gfx/a.dds","gfx/b.dds",1).rsplit_once("gfx/a.dds").map(|(a,b)|format!("{a}gfx/c.dds{b}")).unwrap());let generated=String::from_utf8_lossy(&files[1].1);assert!(generated.find("GFX_new1").unwrap()<generated.find("GFX_new2").unwrap());assert!(integrated_gfx_files(&root,&[make("GFX_new1","gfx/a.dds",false),make("GFX_new1","gfx/b.dds",false)]).is_err());fs::write(root.join("gfx/c.dds"),b"changed").unwrap();assert!(integrated_gfx_files(&root,&drafts).is_err());assert_eq!(fs::read_to_string(root.join(path)).unwrap(),raw);fs::remove_dir_all(root).unwrap();}
 }
 
 #[cfg(test)]
 mod malformed_generic_gfx_tests{use super::*;
  #[test]fn unrelated_malformed_gfx_does_not_prevent_exact_replacement(){let root=std::env::temp_dir().join(format!("hoi4-malformed-gfx-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("gfx/b.dds"),b"b").unwrap();let root=fs::canonicalize(root).unwrap();let path="interface/a.gfx";let raw="spriteTypes={spriteType={name=GFX_A texturefile=\"gfx/a.dds\"}}";fs::write(root.join(path),raw).unwrap();let malformed=root.join("interface/malformed.gfx");fs::write(&malformed,"spriteTypes={spriteType={name=GFX_other texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_ok());fs::write(&malformed,"spriteTypes={spriteType={name=GFX_A texturefile=\"unclosed").unwrap();assert!(prepare_generic_replacement(&root,"GFX_A","gfx/b.dds",path,raw).is_err());fs::remove_dir_all(root).unwrap();}
+}
+
+#[cfg(test)]
+mod content_package_conflict_tests{
+ use super::*;
+ fn file(path:&str,raw:&str)->(String,Vec<u8>){(path.into(),raw.as_bytes().to_vec())}
+
+ #[test]fn mixed_case_sprite_declarations_resolve_and_preserve_replacement_spans(){
+  let root=std::env::temp_dir().join(format!("hoi4-mixed-case-sprite-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  fs::create_dir_all(root.join("gfx")).unwrap();fs::create_dir_all(root.join("interface")).unwrap();
+  let raw="SpriteTypes={ SpriteType={ name=\"GFX_focus_example\" texturefile=\"gfx/a.dds\" } }";
+  fs::write(root.join("gfx/a.dds"),b"a").unwrap();fs::write(root.join("interface/mixed.gfx"),raw).unwrap();
+  let root=fs::canonicalize(root).unwrap();
+  let (a,b)=generic_replacement_span(raw,"GFX_focus_example").unwrap().unwrap();assert_eq!(&raw[a..b],"\"gfx/a.dds\"");
+  let names=HashSet::from(["GFX_focus_example".to_owned()]);verify_content_sprites(&root,&names).unwrap();
+  fs::write(root.join("interface/duplicate.gfx"),"spriteTypes={spriteType={name=GFX_focus_example texturefile=\"gfx/a.dds\"}}").unwrap();
+  assert!(verify_content_sprites(&root,&names).is_err());fs::remove_dir_all(root).unwrap();
+ }
+ #[test]fn content_package_conflicts_are_scoped_to_changed_keys_and_generated_sprites(){
+  let loc="localisation/english/test_focus_l_english.yml";
+  let other="localisation/english/replace/editor_l_english.yml";
+  let gfx="interface/editor.gfx";
+  let keys=vec![("english".into(),"new_focus".into(),loc.into())];
+  let sprites=HashSet::from(["GFX_new".into()]);
+  let files=vec![file(loc,"\u{feff}l_english:\n new_focus:0 \"New\"\n unrelated:0 \"Old\"\n"),file(other,"l_english:\n unrelated:0 \"Other\"\n"),file(gfx,"spriteTypes={spriteType={name=\"GFX_new\" texturefile=\"gfx/a.dds\"}}")];
+  assert!(validate_content_package_conflicts(&files,&keys,&sprites).is_ok());
+  let mut bad=files.clone();bad[1]=file(other,"l_english:\n NEW_FOCUS:0 \"Collision\"\n");
+  assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut bad=files.clone();bad.push(file("interface/other.gfx","spriteTypes={spriteType={name=\"gfx_NEW\" texturefile=\"gfx/b.dds\"}}"));
+  assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut bad=files.clone();bad.pop();assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut bad=files.clone();bad[0]=file(loc,"l_english:\n unrelated:0 \"Old\"\n");assert!(validate_content_package_conflicts(&bad,&keys,&sprites).is_err());
+  let mut other_language=files.clone();other_language.push(file("localisation/korean/test_l_korean.yml","l_korean:\n new_focus:0 \"새로운 중점\"\n"));
+  assert!(validate_content_package_conflicts(&other_language,&keys,&sprites).is_ok());
+ }
 }

@@ -14,3 +14,16 @@ test('GFX checkpoint detects missing extra and changed texture digest',()=>{cons
 
 import {upsertGfxDraft,validateGfxDrafts} from '../src/gfx-draft.ts';
 test('GFX upsert changes only exact target and checkpoint preserves multiple records',()=>{const a={name:'GFX_first',texture:'gfx/a.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)},b={...a,name:'GFX_second'};const before=[a,b];const after=upsertGfxDraft(before,{...a,texture:'gfx/b.dds'});assert.equal(after.length,2);assert.equal(after.find(x=>x.name===b.name),b);assert.equal(before[0].texture,'gfx/a.dds');assert.throws(()=>upsertGfxDraft(before,{...a,name:'GFX_FIRST'}));assert.throws(()=>validateGfxDrafts(Array.from({length:17},(_,i)=>({...a,name:'GFX_'+i}))));const p=payload(),q=payload();p.gfxEdits=before;q.gfxEdits=[b,a];verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(q));q.gfxEdits=after;assert.throws(()=>verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(q)),/gfxEdits/);});
+
+import {stageContentChange} from '../src/content-draft.ts';
+test('mixed structural content, localisation and generated GFX survive checkpoint comparison',()=>{
+ const p=payload(),raw='focus_tree={id=t focus={id=a x=0 y=0 icon=GFX_old cost=5}}',path='common/national_focus/a.txt',base={kind:'focus',container:'t',id:'new_focus'};
+ let d=stageContentChange([],path,raw,{...base,field:'focus_create',value:'2,2,5,GFX_demo'});
+ d=stageContentChange(d,path,raw,{...base,field:'script_if_group.completion_reward.1',value:'has_war=yes;add_political_power=10'});
+ d=stageContentChange(d,path,raw,{...base,field:'script_if.completion_reward.1.effect.add_stability',value:'0.2'});
+ d=stageContentChange(d,'localisation/english/test_focus_l_english.yml','l_english:\n',{...base,container:'english',field:'name',value:'New focus'});
+ p.contentEdits=d;p.gfxEdits=[{name:'GFX_demo',texture:'gfx/a.dds',expected:'spriteTypes={}',digest:'a'.repeat(64)}];
+ const q=structuredClone(p);q.contentEdits.reverse();verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(q));
+ const script=q.contentEdits.find(d=>d.path===path);script.changes.reverse();assert.throws(()=>verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(q)));
+ script.changes.reverse();script.modified+=' # tampered';assert.throws(()=>verifyCheckpointRoundTrip(JSON.stringify(p),JSON.stringify(q)));
+});

@@ -67,11 +67,37 @@ export async function runVanillaRegression(gameRoot,{auditBaseline=false}={}){
  }
  return {mode:auditBaseline?'2026-12-06 audit baseline (operator-selected)':'installed-source smoke',status:failures.length?'FAIL':limitations.length?'PARTIAL':'PASS',domains,uniqueCharacters:chars.registry.ids('character').length,okadaFields,germanyParsed,failures,limitations,scope:'TypeScript source/model only; no GUI, IPC, export, engine or source-integrity comparison claimed'};
 }
+// Partial original reference collections must not masquerade as an installed game.
+export async function runVanillaReferenceRegression(referenceRoot){
+ const root=await realpath(referenceRoot),domains={},failures=[],limitations=[];
+ const specs=[
+  ['characters','common/characters',read=>{const chars=characterCatalog(read.value.map(s=>({...s,origin:'source'})));return {value:chars.records,complete:!chars.diagnostics.length,diagnostics:chars.diagnostics};}],
+  ['countryTraits','common/country_leader',read=>scanSourceCatalog(read.value,raws=>countryLeaderTraitIds(raws,true))],
+  ['unitTraits','common/unit_leader',read=>scanCatalogRecords(read.value,s=>parseUnitTraitCatalogFile(s.path,s.raw))],
+  ['histories','history/countries',read=>scanCatalogRecords(read.value,s=>directCharacterRecruitments(s.path,s.raw))],
+  ['focus','common/national_focus',read=>scanFocusCatalog(read.value)],
+  ['ideas','common/ideas',read=>scanReferenceCatalog(read.value,'add_ideas')],
+  ['technologies','common/technologies',read=>scanReferenceCatalog(read.value,'set_technology')]
+ ];
+ for(const [key,folder,parse] of specs){
+  try{await lstat(path.join(root,folder));}catch(e){if(e.code!=='ENOENT')throw e;domains[key]={files:0,count:0,complete:false,diagnostics:[],status:'MISSING'};limitations.push(folder+': not in reference collection');continue;}
+  try{const read=await readFolder(root,folder),scan=combineCatalogScan(read,parse(read));const count=Array.isArray(scan.value)?scan.value.length:scan.value.size;const ok=scan.complete&&count>0;domains[key]={...info(read,scan,count),status:ok?'PASS':'PARTIAL'};if(!ok)failures.push(folder+': incomplete or empty parser result');}
+  catch(e){domains[key]={files:0,count:0,complete:false,diagnostics:[String(e)],status:'FAIL'};failures.push(folder+': read or parser failed');}
+ }
+ const required=['map/provinces.bmp','map/definition.csv','map/strategicregions','history/states','common/country_tags','common/countries/colors.txt','common/ideologies','localisation','gfx/flags'];
+ const missing=[];for(const relative of required){try{const stat=await lstat(path.join(root,relative));if(stat.isSymbolicLink())missing.push(relative);}catch(e){if(e.code!=='ENOENT')throw e;missing.push(relative);}}
+ if(missing.length)limitations.push('Missing installed-game paths: '+missing.join(', '));
+ if(!Object.values(domains).some(d=>d.files>0))failures.push('No supported source files found');
+ limitations.push('Reference-only mode never proves complete installation, native GUI, export or game compatibility');
+ return {mode:'original reference subset',status:failures.length?'FAIL':'PARTIAL',domains,missing,failures,limitations};
+}
+
 async function main(){
- const args=process.argv.slice(2),baseline=args.includes('--audit-baseline'),pos=args.filter(x=>x!=='--audit-baseline');
+ const args=process.argv.slice(2),baseline=args.includes('--audit-baseline'),reference=args.includes('--reference-only'),pos=args.filter(x=>x!=='--audit-baseline'&&x!=='--reference-only');
+ if(baseline&&reference)throw Error('Reference-only mode cannot assert the full installed audit baseline');
  if(pos.length>1||pos.some(x=>x.startsWith('--')))throw Error('Usage: npm run test:vanilla -- "<GAME_ROOT>" [--audit-baseline]');
  const root=pos[0]||process.env.HOI4_GAME_ROOT;if(!root)throw Error('Set HOI4_GAME_ROOT or pass the installation path explicitly');
- const result=await runVanillaRegression(root,{auditBaseline:baseline});console.log(JSON.stringify(result,null,2));
+ const result=reference?await runVanillaReferenceRegression(root):await runVanillaRegression(root,{auditBaseline:baseline});console.log(JSON.stringify(result,null,2));
  // Partial is deliberately not reported as a passing full acceptance test.
  process.exitCode=result.status==='FAIL'?1:result.status==='PARTIAL'?2:0;
 }

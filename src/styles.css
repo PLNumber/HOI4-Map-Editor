@@ -258,3 +258,98 @@ button.v-primary:disabled{cursor:default}
 .entity-country-flag{float:right;width:82px;height:52px;object-fit:contain;image-rendering:pixelated;border:1px solid #536471;border-radius:3px;margin:0 0 4px 8px}.entity-image-preview{margin:6px 0;max-width:100%}.entity-image-preview select{max-width:100%}.entity-image-pictures{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}.entity-image-pictures figure{margin:0;text-align:center}.entity-image-pictures canvas{width:78px;height:105px;background:#17222b;border:1px solid #465765;border-radius:3px}.entity-image-pictures figcaption,.entity-image-preview small{font-size:11px;color:#bac8d1;overflow-wrap:anywhere}.entity-image-preview[hidden],.entity-country-flag[hidden]{display:none!important}
 
 .entity-icon-preview .entity-image-pictures canvas{width:64px;height:64px}.entity-icon-preview .entity-image-pictures{align-items:center}
+
+/* Focus authoring: give the graph the full content width before the inspector. */
+.focus-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.focus-inspector{min-width:0;display:grid;gap:8px}
+.focus-graph{min-width:0;border:1px solid #3d5060;border-radius:6px;background:#17232d;overflow:hidden}
+.focus-graph-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 8px;border-bottom:1px solid #3d5060}
+.focus-graph-toolbar button{min-width:32px;padding:5px 8px}.focus-graph-toolbar output{min-width:45px;text-align:center;font-variant-numeric:tabular-nums}
+.focus-graph-toolbar small{margin-left:auto;color:#acbdca;font-size:11px}
+.focus-graph-viewport{position:relative;overflow:auto;height:clamp(240px,52vh,560px);max-width:100%;overscroll-behavior:contain;background:radial-gradient(circle,#3a4a58 1px,transparent 1px) 0 0/18px 18px,#17232d}
+.focus-graph-extent{position:relative;overflow:hidden}.focus-graph-surface{position:absolute;left:0;top:0;transform-origin:0 0}
+.focus-graph-node{position:absolute;width:122px;height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;line-height:1.15;overflow:hidden;background:#253747;border:1px solid #53697b;border-radius:5px;padding:3px 5px;color:#f0f5fa}
+.focus-graph-node canvas{flex:none;width:40px;height:40px;object-fit:contain}.focus-graph-node span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.focus-graph-node[aria-pressed=true]{outline:2px solid #85c4ff;outline-offset:-2px;background:#3b5871;z-index:1}
+.focus-inspector>select[size]{height:112px}
+
+/* HOI4 focus board: source spacing, independent symbol and metal nameplate.
+   A neutral editor state, not a simulated in-game availability state. */
+.focus-graph{position:relative;border:2px solid #595951;border-radius:0;background:#211f1b;box-shadow:inset 0 0 0 1px #10100e}
+.focus-graph-toolbar{position:relative;z-index:2;background:linear-gradient(#494a43,#252622);border-bottom:1px solid #73746b;color:#deddd3}
+.focus-graph-toolbar button{background:linear-gradient(#4e5048,#252722);color:#edece4;border:1px solid #77786c;border-radius:2px}
+.focus-graph-toolbar small{color:#c1c2b6}
+.focus-graph-viewport{background:radial-gradient(ellipse at 50% 30%,#33312c,#211f1c 72%);height:clamp(300px,58vh,650px)}
+.focus-graph-surface{background:transparent}
+.focus-graph-viewport::after{content:'';position:sticky;display:block;left:0;top:0;pointer-events:none;width:0;height:0}
+.focus-graph-node{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:0;overflow:visible;padding:0;background:none!important;border:0!important;border-radius:0;outline:none!important;color:#f2f0e9;box-shadow:none!important;line-height:1.1}
+.focus-graph-node .focus-graph-symbol{display:flex;flex:0 0 76px;width:94px;height:76px;align-items:center;justify-content:center;overflow:visible;filter:drop-shadow(0 2px 2px #000)}
+.focus-graph-node canvas{width:94px;height:76px;object-fit:contain;background:transparent;border:0;flex:none}
+.focus-graph-node .focus-graph-name{box-sizing:border-box;position:relative;margin-top:-3px;width:100%;min-height:29px;max-height:33px;padding:3px 7px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;overflow-wrap:anywhere;font-size:11px;font-weight:600;text-shadow:0 1px 1px #000;border:1px solid #69665e;border-radius:12px;background:linear-gradient(#4a4038,#27231e 48%,#1b1916);box-shadow:inset 0 0 0 1px #1c1917,0 1px 2px #000a}
+.focus-graph-node[aria-pressed=true],.focus-graph-node:focus-visible{z-index:2;background:none}
+.focus-graph-node[aria-pressed=true] .focus-graph-name,.focus-graph-node:focus-visible .focus-graph-name{border-color:#b9d6e6;background:linear-gradient(#596a70,#343f46 52%,#22292b);box-shadow:0 0 5px #92bfd3,inset 0 0 0 1px #56656c}
+.focus-graph-node:hover .focus-graph-name{border-color:#b2b0a4}
+.focus-graph-node[aria-pressed=true] .focus-graph-symbol{filter:drop-shadow(0 0 5px #a8c5d8)}
+.focus-link{fill:none;stroke:#849aa8;stroke-width:2;stroke-linecap:butt;stroke-linejoin:miter;shape-rendering:geometricPrecision}
+.focus-link-alternative{stroke-dasharray:2 5}
+.focus-link-exclusive{stroke:#747b70;stroke-width:1.5}
+.focus-exclusive-fallback{fill:#e5b09a;font-size:20px;dominant-baseline:central;text-anchor:middle;paint-order:stroke;stroke:#211f1b;stroke-width:3px}
+.focus-graph{border-image-source:var(--focus-source-frame,none);border-image-slice:495; border-image-width:10px;border-image-repeat:stretch}
+
+/* Focus-only editor shell: graph and inspector are independent scroll regions.
+   Keep the catalog and inspector collapsible without recreating controls. */
+.focus-workspace-shell{container-type:inline-size;min-width:0}
+.focus-workspace-actions{display:flex;align-items:center;gap:8px;margin:0 0 5px}
+.focus-workspace-actions h3{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+.focus-panel-toggle{flex:none;min-width:34px;min-height:32px;padding:4px 8px}
+.focus-panel-toggle[data-active=true]{background:#3b4c59;border-color:#8397a5}
+.focus-editor-grid[data-catalog-hidden=true]{grid-template-columns:minmax(0,1fr)}
+.focus-editor-grid>.studio-editor-list[hidden],.focus-workspace>.focus-inspector[hidden]{display:none!important}
+.focus-workspace{grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}
+.focus-workspace[data-inspector-hidden=true]{grid-template-columns:minmax(0,1fr)}
+.focus-inspector{border:1px solid #45545e;border-radius:4px;padding:9px;background:#202d36;align-content:start;overflow-wrap:anywhere}
+.focus-selected-head{display:flex;align-items:center;gap:8px;min-width:0}
+.focus-selected-head h3{flex:1;min-width:0;margin:0;overflow-wrap:anywhere;font-size:14px}
+.focus-selected-head .entity-image-preview{margin:0;flex:none;max-width:96px}
+.focus-selected-head .entity-image-preview canvas{width:76px;height:76px;background:transparent}
+.focus-selected-head .entity-image-preview small,.focus-selected-head .entity-image-preview figcaption{font-size:10px}
+.focus-inspector .studio-searchable-select{min-width:0;width:100%}
+.focus-inspector .studio-searchable-select select{width:100%;height:96px}
+.focus-inspector details{min-width:0;margin:0;padding:7px;border:1px solid #435460;border-radius:3px}
+.focus-inspector details>summary{cursor:pointer;font-size:12px;font-weight:600}
+.focus-inspector details input,.focus-inspector details select{min-width:0;max-width:100%}
+.focus-inspector details label{display:block;margin:4px 0}
+.focus-inspector details pre{max-height:180px;overflow:auto}
+.focus-inspector dl{margin:5px 0;display:grid;gap:3px;font-size:12px}
+.focus-inspector dd{margin:0 0 5px;min-width:0}
+@container (min-width:740px){
+ .focus-workspace:not([data-inspector-hidden=true]){grid-template-columns:minmax(0,1fr) minmax(248px,300px)}
+ .focus-workspace:not([data-inspector-hidden=true]) .focus-inspector{max-height:calc(clamp(300px,58vh,650px) + 48px);overflow:auto;overscroll-behavior:contain}
+}
+
+.focus-graph[data-move-mode=true] .focus-graph-node{cursor:grab;touch-action:none}.focus-graph-node[data-dragging=true]{cursor:grabbing;z-index:5;opacity:.8}.focus-graph-toolbar button[aria-pressed=true]{border-color:#e1c586;background:#63563c;color:#fff1c7}
+
+/* Focus relation controls stay readable even in the narrow inspector. */
+.focus-inspector .focus-relation-editor{display:block}
+.focus-inspector .focus-relation-editor:not([open]){display:block}
+.focus-inspector .focus-relation-editor[open]{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.focus-inspector .focus-relation-editor select,.focus-inspector .focus-relation-editor button{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.focus-inspector .focus-relation-editor[hidden],.focus-inspector .focus-relation-editor [hidden]{display:none!important}
+.focus-inspector .focus-relation-editor p{margin:2px 0;font-size:12px;overflow-wrap:anywhere}
+.focus-source-info{margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.focus-graph-viewport{height:clamp(320px,65vh,760px)}
+@container (min-width:740px){.focus-workspace:not([data-inspector-hidden=true]) .focus-inspector{max-height:calc(clamp(320px,65vh,760px) + 48px)}}
+.focus-graph[data-relation-pick=true] .focus-graph-node{cursor:crosshair}
+.focus-graph[data-relation-pick=true] .focus-graph-node:hover .focus-graph-name{border-color:#e1c586;box-shadow:0 0 5px #e1c586}
+
+.focus-imports{margin-top:8px;min-width:0;overflow-wrap:anywhere}.focus-imports[hidden]{display:none!important}.focus-imports>div{display:grid;gap:5px;max-height:240px;overflow:auto}.focus-import-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:6px;border-bottom:1px solid #435460}.focus-import-row small{grid-column:1/-1;grid-row:2}.focus-import-row button{grid-column:2;grid-row:1;align-self:center}.focus-import-row strong{font-size:12px;min-width:0}
+
+.focus-editing-section{display:grid;gap:8px;min-width:0}.focus-editing-section[hidden],.focus-expanded-notice[hidden]{display:none!important}.focus-expanded-notice{font-size:12px;margin:4px 0;color:#dfd2ad;overflow-wrap:anywhere}.focus-workspace-actions button[aria-pressed=true]{border-color:#e1c586;background:#63563c;color:#fff1c7}.focus-graph-node[data-imported] .focus-graph-name{border-color:#a49365}.focus-graph-node[data-imported] .focus-graph-name::before{content:'↗';margin-right:3px;color:#ead29a}
+
+.focus-assumption-panel[hidden]{display:none!important}.focus-assumption-panel select,.focus-assumption-panel button{width:100%;margin:4px 0}.focus-graph-node[data-conditional=true] .focus-graph-name::after{content:'◇';color:#dec488;margin-left:3px}.focus-graph-node[data-assumed-offset=true] .focus-graph-name{border-style:dashed;border-color:#f1bf6b}
+
+.focus-transition-panel[hidden]{display:none!important}.focus-transition-panel select,.focus-transition-panel button{width:100%;min-width:0;margin:4px 0}.focus-transition-panel pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.focus-transition-panel p{font-size:12px;overflow-wrap:anywhere}
+
+.focus-all-source-fields[hidden]{display:none!important}.focus-all-source-fields details{margin:4px 0 4px 8px}.focus-all-source-fields pre{max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.focus-workspace[data-continuous=true]{grid-template-columns:minmax(0,1fr)!important}.focus-workspace[data-continuous=true] .focus-graph{display:none!important}

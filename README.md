@@ -1,3 +1,68 @@
+# HOI4 Map Editor — 통합 모딩 IDE
+
+Hearts of Iron IV(HOI4)의 바닐라와 기존 모드를 조회하고, 사용자가 독립적인 모드를 처음부터 제작·수정·관리할 수 있도록 만드는 통합 모딩 개발 환경입니다. 저장소 이름은 HOI4 Map Editor이지만, 최종 범위는 지도 편집에 한정되지 않습니다.
+
+> 개발 중인 프로젝트입니다. 아래 목표는 최종 완성 기준이며, 현재 모든 기능이 구현되거나 실제 게임에서 검증되었다는 의미는 아닙니다.
+
+## 프로젝트의 5대 핵심 목표
+
+| 번호 | 목표 | 완성 기준 |
+| --- | --- | --- |
+| 1 | 바닐라 폴더 조회 | 실제 HOI4 설치 폴더를 선택하여 게임의 모딩 관련 데이터, 스크립트, 이미지와 참조 관계를 조회할 수 있다. |
+| 2 | 모드 폴더 조회 | 스팀 창작마당 및 로컬 모드 폴더를 열어 실제 모드의 데이터와 리소스를 조회할 수 있다. |
+| 3 | 내 모드 제작 | 새로운 모드 프로젝트를 생성하고 HOI4 네이티브 파일과 모드 디스크립터를 작성·저장할 수 있다. |
+| 4 | 내가 제작한 모드 조회 | 저장된 내 모드를 다시 열어 제작 결과, 파일, 이미지와 참조 관계를 확인하고 편집을 이어갈 수 있다. |
+| 5 | 통합 모딩 | HOI4가 지원하는 모딩 요소의 생성, 수정, 삭제, 검증, 저장과 게임 실행용 모드 내보내기를 지원한다. |
+
+다섯 목표는 모두 필수이며, 어느 하나만으로 완성으로 간주하지 않습니다. 자세한 요구사항과 검수 기준은 [PROJECT_GOALS.md](PROJECT_GOALS.md)를 참조하십시오.
+
+## 개발 원칙
+
+- 바닐라와 실제 모드의 파일 구조, 스크립트 문법, GUI/GFX 및 게임 동작을 기준으로 구현합니다. 편집기 독자적인 게임 규칙이나 표시 방식을 임의로 만들지 않습니다.
+- TNO, TFR, Kaiserreich 등과 같은 일반적인 HOI4 모드를 제작하는 것이 목적입니다. 게임 실행 파일, 메모리 또는 원본 설치 폴더를 변조하지 않습니다.
+- 바닐라 및 참조 모드는 읽기 전용으로 다루며, 사용자 작업은 선택한 모드 프로젝트에 분리하여 저장합니다.
+- 편집기 내부 형식에 의존하지 않는 네이티브 모드 결과물을 생성합니다. 원본의 미지원 문법, 주석, 반복 키, 참조 및 인코딩을 임의로 삭제하거나 변경하지 않습니다.
+- 게임 동작이 확인되지 않은 기능은 연구·검증을 우선하며, 소스 조회와 실제 게임 동작 검증을 구분합니다.
+
+## 최종 모딩 범위
+
+지도(프로빈스, 주, 전략지역, 지형, 강, 철도, 보급, 항만, 해협 등)를 시작으로 국가·이념·인물·국민정신, 국가중점, 이벤트·디시전, 트리거·이펙트, 군사·기술·경제·외교·AI, 그래픽·GUI·GFX·음악·사운드·현지화 및 그 밖의 HOI4 모딩 가능 요소로 확장합니다.
+
+## 개발 환경
+
+- Tauri 2 / Rust / TypeScript / Vite
+- 현재 우선 대상: 데스크톱 애플리케이션. 웹 실행 지원은 별도 검토 사항입니다.
+- Node.js, Rust 및 대상 운영체제의 Tauri 빌드 환경이 필요합니다.
+
+```sh
+npm ci
+npm run tauri dev
+```
+
+게임 원본은 사용자가 소유한 로컬 설치 폴더에서 참조합니다. 게임 및 타 모드의 원본 리소스는 이 저장소에 포함하지 않습니다.
+
+## 문서
+
+- [PROJECT_GOALS.md](PROJECT_GOALS.md): 사용자 확정 목표, 범위 및 완료 기준
+- [GOAL_EVALUATION.md](GOAL_EVALUATION.md): 5대 목표별 현재 평가와 개발 공백
+- [AGENTS.md](AGENTS.md): 개발·검수·Git 운영 규칙
+- [HISTORY.md](HISTORY.md): 변경 이력 및 실제 검사 결과
+- [Authoring roadmap](docs/authoring-roadmap.md): 구현 계획
+- [Vanilla regression](docs/vanilla-regression.md): 바닐라 검수 절차
+- [UI acceptance](docs/ui-acceptance.md): UI 검수 절차
+
+- [Native mod folder inventory](docs/research/10-native-mod-folder-inventory.md): 모딩 경로 및 공통 소스 시스템 조사
+
+- [Full mod inventory implementation plan](docs/research/11-full-mod-inventory-implementation-plan.md): 12개 전체 인벤토리 비교 및 분야별 연구·개발 계획
+
+- [18개 분야 개발 로드맵](docs/domain-roadmap.md): 분야별 범위 및 공통 완료 기준
+
+---
+
+# 기존 사용 및 개발 안내 (역사적 map-first 브랜치 기준)
+
+아래 안내는 이전 `feature/state-editor-base` 사용 문서를 보존한 것이다. 현재 통합 검수 브랜치의 동작을 보장하지 않는다.
+
 # HOI4 Map Editor
 
 A Windows-first, development-stage desktop modding tool for Hearts of Iron IV, built with Tauri 2, Rust, TypeScript and WebGL 2/SVG. The goal is a complete native mod-authoring IDE, not just a map viewer.
@@ -265,3 +330,7 @@ R7g/R8a: 이미지 조회와 가져오기가 동일한 제한·디코더를 사�
 
 ### Linux verification package (experimental)
 [Linux AppImage Actions](https://github.com/PLNumber/HOI4-Map-Editor/actions/workflows/linux-appimage.yml) builds the x86-64 AppImage from the development branch. Download `hoi4-map-editor-linux-x86_64` from the successful run's Artifacts. Extract, verify `SHA256SUMS`, then run `chmod +x HOI4-Map-Editor-linux-x86_64.AppImage` and `./HOI4-Map-Editor-linux-x86_64.AppImage --appimage-extract-and-run` (no FUSE mount needed). Linux build/launch and game compatibility must be confirmed separately; the artifact contains no game assets.
+
+### 실제 바닐라 기반 검수
+
+기존 제공 원본 ZIP 재사용, 설치 폴더 연결, 실제 데이터 회귀 및 화면 캡처 절차는 [바닐라 검수 절차](docs/vanilla-regression.md), 영역별 인수검증은 [UI 체크리스트](docs/ui-acceptance.md), 이전 검수 결과는 [기술 감사 보고서](AUDIT_REPORT.md)를 참고합니다. 합성 CI 성공과 실제 원본 GUI/게임 검증 성공은 별개입니다.

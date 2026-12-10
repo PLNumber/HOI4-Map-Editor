@@ -8,7 +8,7 @@ type Token = { text: string; start: number; end: number };
 const operators = new Set(['=', '==', '!=', '<', '>', '<=', '>=', '?=']);
 function tokens(source: string): Token[] {
   const out: Token[] = [];
-  const re = /\s+|#[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|[{}]|\[\?[^\s#{}"\[\]]+\]|(?:[!<>=?]=|[=<>])|[^\s#{}"=<>!?]+/gy;
+  const re = /\s+|#[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|[{}]|\[\?[^\s#{}"\[\]]+\]|(?:[!<>=?]=|[=<>])|args\^\d+\?[+-]?\d+(?:\.\d+)?(?=$|[\s#{}])|[^\s#{}"=<>!?]+/gy;
   let p = 0;
   while (p < source.length) {
     re.lastIndex = p;
@@ -50,6 +50,16 @@ export function parseScript(source: string): ScriptNode[] {
     return out;
   }
   return list(0, false);
+}
+// Read-only recovery for exactly one superfluous final closing brace. Never
+// synthesize missing text or change source spans, and never use in write replay.
+export function recoverScriptTrailingBrace(source:string):ScriptNode[] {
+  try{return parseScript(source);}catch(error){
+    if(!(error instanceof Error)||error.message!=='Unexpected closing brace')throw error;
+    const all=tokens(source),last=all[all.length-1];
+    if(last?.text!=='}')throw error;
+    return parseScript(source.slice(0,last.start));
+  }
 }
 function find(nodes: ScriptNode[], key: string): ScriptNode|undefined {
   const matches = nodes.filter(n => n.key === key);

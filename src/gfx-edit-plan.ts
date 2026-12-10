@@ -41,7 +41,7 @@ export function planGfxEdit(sources:readonly GfxSource[],request:GfxEditRequest,
     if(key(name)!==key(request.name))continue;
     if(!t)throw Error('Unsupported target texture binding');
     const frames=block.children.filter(n=>key(n.key??'')==='noofframes');
-    const plain=block.key==='spriteType'&&block.operator==='='&&source.raw[block.valueStart]==='{'&&(frames.length===0||frames.length===1&&frames[0].key==='noOfFrames'&&uniqueScalar(block.children,'noOfFrames',source.raw).value==='1');
+    const plain=key(block.key??'')==='spritetype'&&block.operator==='='&&source.raw[block.valueStart]==='{'&&(frames.length===0||frames.length===1&&frames[0].key==='noOfFrames'&&uniqueScalar(block.children,'noOfFrames',source.raw).value==='1');
     hits.push({source,texture:t.value,node:t.node,plain});
    }
   }
@@ -72,7 +72,7 @@ export function planExistingGfxReplacement(sources:readonly GfxSource[],images:r
  if(hits.length!==1||hits[0].name!==name||hits[0].frames!==1||hits[0].texture===texture)throw Error('Missing, ambiguous, unchanged or unsupported GFX replacement');
  // Match the native conservative replacement grammar, not the broader preview parser.
  const source=sources.find(s=>s.path===hits[0].source)!;
- const blocks=parseScript(source.raw).filter(n=>n.key==='spriteTypes').flatMap(n=>n.children??[]).filter(n=>n.key==='spriteType'&&n.children&&scalarName(n.children,source.raw)===name);
+ const blocks=parseScript(source.raw).filter(n=>key(n.key??'')==='spritetypes').flatMap(n=>n.children??[]).filter(n=>key(n.key??'')==='spritetype'&&n.children&&scalarName(n.children,source.raw)===name);
  if(blocks.length!==1||blocks[0].children!.some(n=>!['name','texturefile','noOfFrames'].includes(n.key??''))||!uniqueScalar(blocks[0].children!,'texturefile',source.raw).node||!source.raw.slice(uniqueScalar(blocks[0].children!,'texturefile',source.raw).node.valueStart,uniqueScalar(blocks[0].children!,'texturefile',source.raw).node.valueEnd).startsWith('"'))throw Error('Unsupported replacement fields');
  return planGfxForExistingTexture(sources,images,{mode:'replace',name,texture,expected:{path:hits[0].source,texture:hits[0].texture}},true);
 }
