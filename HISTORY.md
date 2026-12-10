@@ -1151,3 +1151,7 @@
 
 ## D01-1c3 — terrain and continent source links
 - TFR/TNO category vs graphical mapping research, preserve repeated graphical keys and duplicate colors. Bounded physical catalog, candidate/ambiguity diagnostics, ordered continent display and terrain SVG coloring; raw source and provenance for selected province. Four synthetic tests. No effective mod overlay or native editing. Previous quick passed, native running at inspection. Request quick/native CI, no full package until batched GUI changes. No develop/main merge.
+
+
+## D01-1d1 — map source comparison
+- Actual TFR/TNO/R56/TFRKP descriptor research. Add explicit two-root hypothetical map/terrain/state file comparison and source provenance, mask/collision diagnostics, unresolved dependency/archive/incomplete inventory gate, paired text inspection. Four model tests, quick CI pending. This is not game effective loading or integrated mod editing. Existing editable vanilla atlas unchanged; no develop/main merge.

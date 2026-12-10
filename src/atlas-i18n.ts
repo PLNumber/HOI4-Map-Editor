@@ -1,5 +1,15 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Vanilla and mod comparison":"바닐라·모드 원본 비교",
+"Compare vanilla and mod":"바닐라와 비교",
+"Vanilla only":"바닐라에만 존재",
+"Mod only":"모드에만 존재",
+"Override candidate":"대체 후보",
+"Masked by replace_path":"교체 경로에 의해 가려짐",
+"Ambiguous source":"모호한 원본",
+"Hypothetical two-root comparison, not game load order":"두 원본 비교 모델 · 게임 로드 순서 아님",
+"Unresolved sources":"미해결 원본",
+"Candidate source":"참조 후보",
 "Map coloring":"지도 색상 기준",
 "Province RGB":"프로빈스 원본 RGB",
 "Terrain categories":"지형 분류",
