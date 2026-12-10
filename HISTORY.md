@@ -1119,3 +1119,7 @@
 
 ## M2-9a — isolated integration preparation (2026-12-10)
 - Branch feature/m1-m2-integration from M1 7135c4c, imports M2 19eb67b pure source/script models and their tests, preserves M1 parser read-only recovery plus M2 narrow argument scalar. Combine optional content/GFX/shared-script checkpoint model slices with mixed regression. Consolidate README.md/readme.md to eliminate Windows case collision while preserving both texts. See docs/research/m1-m2-integration.md for pinned heads and remaining conflict map. This is not a completed merge; actual native/journal/GUI integration and exact-head tests pending. Existing M1/develop/main unchanged; M2 separate CI fix 19eb67b.
+
+
+## M2-9b — native integration (2026-12-10)
+- M2 19eb67b frontend/native PASS, Windows package running; integration c3393e1 quick tests/type check PASS. Import M2 physical source, shared script planner and dependency scan native modules. Register IPC; extend M1 content/GFX native composite checkpoint validation and package publication with separate shared-script batch, collision validation and prepublish source recheck. Preserve existing M1 content/GFX checks. Add synthetic checkpoint optional-shape and stale-source regression. Actual frontend journal and GUI integration still pending. Native-check requested; no full package or actual GUI acceptance claimed. Original feature branches/develop/main unchanged.
