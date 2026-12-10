@@ -10,6 +10,7 @@ mod vanilla_sources;
 mod mod_export;
 mod content_edit;
 mod physical_sources;
+mod map_config;
 mod shared_script_export;
 mod province_raster;
 mod province_create;

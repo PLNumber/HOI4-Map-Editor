@@ -22,6 +22,7 @@ fn inside(root:&Path,path:&Path)->Result<PathBuf,String>{
 }
 fn validate_root(path:&Path)->Result<PathBuf,String>{
     let root=canonical(path)?;
+    crate::map_config::validate_fixed(&root)?;
     for name in ["map/provinces.bmp","map/definition.csv","common/countries/colors.txt"]{
         if !inside(&root,&root.join(name))?.is_file(){return Err(format!("Required game file missing: {name}"));}
     }
@@ -132,16 +133,19 @@ fn collect_txt(root:&Path,dir:&Path,recursive:bool,out:&mut Vec<PathBuf>)->Resul
     Ok(())
 }
 fn fingerprint(source:&Path)->Result<String,String>{
+    crate::map_config::validate_fixed(source)?;
     let mut files=vec![source.join("map/provinces.bmp"),source.join("map/definition.csv")];
     let default=source.join("map/default.map");if default.exists(){files.push(default);}
     let continent=source.join("map/continent.txt");if continent.exists(){files.push(continent);}
+    files.extend(crate::map_config::declared_files(source)?);
+    for name in ["colors.txt","seasons.txt","positions.txt"]{let p=source.join("map").join(name);if p.exists(){files.push(p);}}
     let adjacency=source.join("map/adjacencies.csv");
     if adjacency.exists(){files.push(adjacency);}
     for name in ["railways.txt","supply_nodes.txt","adjacency_rules.txt","terrain.bmp","heightmap.bmp","rivers.bmp","trees.bmp","cities.bmp","buildings.txt","unitstacks.txt","weatherpositions.txt","ambient_object.txt","cities.txt"]{let p=source.join("map").join(name);if p.exists(){files.push(p);}}
     for (dir,recursive) in [("history/states",false),("map/strategicregions",false),("common/country_tags",false),("common/countries",true)]{
         collect_txt(source,&source.join(dir),recursive,&mut files)?;
     }
-    for dir in ["common/resources","common/buildings","common/state_category"]{
+    for dir in ["common/resources","common/buildings","common/state_category","common/terrain"]{
         let catalog=source.join(dir);
         if catalog.exists(){collect_txt(source,&catalog,true,&mut files)?;}
     }
@@ -151,7 +155,7 @@ fn fingerprint(source:&Path)->Result<String,String>{
     }
     files.sort();files.dedup();
     let mut hash=Sha256::new();
-    hash.update(b"hoi4-vanilla-map/1-builder-b5-victory-points\0");
+    hash.update(b"hoi4-vanilla-map/2-map-source-contract\0");
     let path=source.to_string_lossy();
     hash.update((path.len() as u64).to_le_bytes());hash.update(path.as_bytes());
     for file in files{
@@ -248,6 +252,25 @@ mod tests{
         assert!(validate_root(&data).is_err());
         assert!(prepare_data(&source.join("app"),&validate_root(&source).unwrap()).is_err());
         assert!(!source.join("app").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]fn declared_map_paths_guard_and_fingerprint(){
+        let (root,source,_)=fixture();let game=validate_root(&source).unwrap();
+        fs::write(source.join("map/default.map"),"terrain = \"terrain.bmp\"\nseasons = \"seasons.txt\"\ntree = { 3 4 }").unwrap();
+        fs::write(source.join("map/seasons.txt"),"season_a = {}").unwrap();
+        let a=fingerprint(&game).unwrap();
+        fs::write(source.join("map/seasons.txt"),"season_b = {}").unwrap();
+        assert_ne!(a,fingerprint(&game).unwrap());
+        fs::create_dir_all(source.join("common/terrain")).unwrap();
+        fs::write(source.join("common/terrain/custom.txt"),"categories = {}").unwrap();
+        let b=fingerprint(&game).unwrap();fs::write(source.join("common/terrain/custom.txt"),"categories = { custom = {} }").unwrap();
+        assert_ne!(b,fingerprint(&game).unwrap());
+        fs::write(source.join("map/default.map"),"terrain = \"terrain_custom.bmp\"").unwrap();
+        fs::write(source.join("map/terrain_custom.bmp"),b"custom").unwrap();
+        assert!(validate_root(&source).unwrap_err().contains("Custom map path"));
+        assert!(fingerprint(&game).is_err());
+        assert_eq!(crate::map_config::declared_files(&game).unwrap(),vec![game.join("map/terrain_custom.bmp")]);
+        assert_eq!(fs::read(source.join("map/terrain_custom.bmp")).unwrap(),b"custom");
         fs::remove_dir_all(root).unwrap();
     }
     #[test]fn settings_roundtrip_and_fingerprint_changes(){

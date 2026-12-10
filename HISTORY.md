@@ -1139,3 +1139,7 @@
 
 ## D01-1a/b — map source research and read-only settings browser
 - Continue feature/map-domain-audit from corrected integrated 50d1974 while retaining prior audit commit ancestry. Actual recovered vanilla source plus TFR/TNO/R56 selected reference files compared; custom terrain filename and additional continents/categories observed. Add map physical source browser, literal default.map path diagnostics and ordered continent list; no loader changes or original writes. Three synthetic regression tests; quick CI pending. See docs/research/d01-native-map-settings.md. Actual shared-script regression pass recorded on PR #8; Windows/game/mixed GUI acceptance pending. No develop/main merge.
+
+
+## D01-1c1 — native map source contract and stale-data protection
+- D01-1a/b quick CI 48522155723 passed. Add native literal default.map parser and fixed-path editor compatibility gate; do not silently use vanilla filenames for custom map declarations. Physical source inspection remains available. Expand fingerprint to declared files, map colors/seasons/positions and common/terrain; version 2 invalidates old cached bundles and v1 checkpoint fingerprints (no automatic migration). Add parser and source fingerprint regression tests. Request native and quick checks. Dynamic custom atlas rendering/export and actual GUI remain pending; no develop/main merge.
