@@ -43,3 +43,25 @@ export function firstBoundary(grid:Grid,draft:RasterDraft,land:ReadonlySet<numbe
  for(let i=0;i<grid.ids.length;i++)if(pixelAt(grid,draft,i)===target&&neighbors(grid,i).some(j=>interiorLand(grid,j,land)&&pixelAt(grid,draft,j)!==target))return i;
  return undefined;
 }
+
+
+// Planar four-neighbour components, relative to the original map. Existing islands
+// are allowed; a brush draft must not increase the component count of any affected ID.
+// Run once on Apply/restore, not on every pointer move.
+export function validateRasterConnectivity(grid:Grid,draft:RasterDraft){
+ if(!draft.size)return;
+ const affected=new Set<number>();for(const [i,to] of draft){affected.add(grid.ids[i]);affected.add(to);}
+ function components(modified:boolean){
+  const seen=new Uint8Array(grid.ids.length),counts=new Map<number,number>();
+  const idAt=(i:number)=>modified?pixelAt(grid,draft,i):grid.ids[i];
+  const stack:number[]=[];
+  for(let i=0;i<grid.ids.length;i++){
+   const id=idAt(i);if(seen[i]||!affected.has(id))continue;
+   counts.set(id,(counts.get(id)??0)+1);seen[i]=1;stack.push(i);
+   while(stack.length){const cell=stack.pop()!;for(const j of neighbors(grid,cell))if(!seen[j]&&idAt(j)===id){seen[j]=1;stack.push(j);}}
+  }
+  return counts;
+ }
+ const before=components(false),after=components(true);
+ for(const id of affected)if((after.get(id)??0)>(before.get(id)??0))throw Error('Pixel edits increase disconnected province components');
+}

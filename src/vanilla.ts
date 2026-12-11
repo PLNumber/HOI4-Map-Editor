@@ -62,7 +62,7 @@ import type {CountryEntry} from './country-catalog';
 import {mountFlagBrowser} from './flag-browser';
 import {mountCountryBrowser} from './country-browser';
 import { exactGrid, auditRivers, type RiverAudit, type Grid } from './spatial-audit';
-import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary,type RasterDraft } from './province-raster-edit';
+import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,validateRasterConnectivity,firstBoundary,type RasterDraft } from './province-raster-edit';
 import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geometry';
 import {rectangleFromPoints,validateSplitRectangle,appendProvinceMember,splitDraft,type SplitPlan,type SplitRect} from './province-create';
 import {mergeDraft,removeProvinceMember,type MergePlan} from './province-merge';
@@ -1399,7 +1399,7 @@ function mount(b:Bundle,local:boolean){
  }
  function applyRasterReplacement(entries:readonly EditReplacement<RasterDraft>[]){
   if(!rasterGrid)throw Error('Raster source unavailable');
-  const ready=prepareReplacements(entries,()=>rasterDraft,e=>{validateRasterDraft(rasterGrid!,e.after,rasterLand,rasterAreas);return e.after;});
+  const ready=prepareReplacements(entries,()=>rasterDraft,e=>{validateRasterDraft(rasterGrid!,e.after,rasterLand,rasterAreas);validateRasterConnectivity(rasterGrid!,e.after);return e.after;});
   if(ready.length!==1||envBusy)throw Error('Invalid or busy raster transaction');
   const next=ready[0],result=rebuildRasterGeometry(rasterGrid,next,originalGeometry,originalInterfaces);
   const dirty=new Set([...changedGeometryIds,...result.geometry.keys()]);
@@ -1456,7 +1456,7 @@ function mount(b:Bundle,local:boolean){
    canvas.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;canvas.setPointerCapture(ev.pointerId);paint(ev);});
    canvas.addEventListener('pointermove',ev=>{if(ev.buttons&1)paint(ev);});
    actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
-   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||rasterDraft!==before)throw Error('Stale raster draft');if(edits.commit<RasterDraft>([{id:1,before,after:draft}],applyRasterReplacement)){dialog.close();refreshAfterTransaction();}}catch(err){showStudioError(error,err);}});
+   form.addEventListener('submit',ev=>{ev.preventDefault();try{if(exporting||rasterDraft!==before)throw Error('Stale raster draft');if(edits.commit<RasterDraft>([{id:1,before,after:draft}],applyRasterReplacement)){dialog.close();refreshAfterTransaction();}}catch(err){if(err instanceof Error&&err.message==='Pixel edits increase disconnected province components')error.textContent=t(err.message);else showStudioError(error,err);}});
    render();installStudioValidation(dialog,t);dialog.showModal();return;
   }catch(err){status.textContent=String(err);}
   rasterBusy=false;

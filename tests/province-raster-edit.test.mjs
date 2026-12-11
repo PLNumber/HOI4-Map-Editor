@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {paintBoundary,pixelAt,rasterChanges,validateRasterDraft,firstBoundary} from '../src/province-raster-edit.ts';
+import {paintBoundary,pixelAt,rasterChanges,validateRasterDraft,validateRasterConnectivity,firstBoundary} from '../src/province-raster-edit.ts';
 const grid={width:6,height:5,ids:Uint32Array.from(Array.from({length:30},(_,i)=>i%6<3?1:2))};
 const land=new Set([1,2]),areas=new Map([[1,15],[2,15]]);
 test('paint one inland boundary pixel without touching original grid',()=>{
@@ -25,3 +25,13 @@ test('protect coastline and disappearing province',()=>{
  assert.throws(()=>validateRasterDraft(grid,new Map([[15,99]]),land,areas));
 });
 test('locate editable boundary',()=>assert.equal(firstBoundary(grid,new Map(),land,1),8));
+
+test('committed brush drafts preserve existing islands without introducing more components',()=>{
+ const ids=Uint32Array.from({length:49},(_,i)=>i>=22&&i<=26||i===8?1:2);
+ const g={width:7,height:7,ids};
+ assert.throws(()=>validateRasterConnectivity(g,new Map([[24,2]])),/disconnected/);
+ assert.doesNotThrow(()=>validateRasterConnectivity(g,new Map([[22,2]])));
+ assert.throws(()=>validateRasterConnectivity(g,new Map([[40,1]])),/disconnected/);
+ assert.doesNotThrow(()=>validateRasterConnectivity(g,new Map()));
+ assert.equal(ids[24],1);
+});
