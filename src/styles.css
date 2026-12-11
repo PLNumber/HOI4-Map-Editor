@@ -402,3 +402,10 @@ button.v-primary:disabled{cursor:default}
 .studio-map-tools-content button:disabled{opacity:.55;cursor:not-allowed}
 .studio-layer-empty{grid-column:1/-1;font-size:12px;color:#b9cddc;margin:4px}
 .studio-layer-empty[hidden]{display:none!important}
+
+/* D01-C1: compact normal inspection; diagnostics and unavailable-tool explanations remain accessible. */
+.studio-map-availability{align-self:flex-end;font-size:10px;color:#a9becb}
+.studio-tool-reasons{font-size:11px;color:#b9cddc;border-top:1px solid #425564;padding-top:5px}
+.studio-tool-reasons summary{cursor:pointer;color:#b9cddc}
+.studio-tool-reasons p{margin:6px 0;line-height:1.45}
+.studio-inspector-body details>.v-field{padding-left:5px}

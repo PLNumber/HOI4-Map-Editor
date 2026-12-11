@@ -21,3 +21,13 @@ export function toolAvailability(selected:boolean,editable:boolean,controls:read
  const visible=controls.filter(c=>!c.hidden),available=visible.filter(c=>!c.disabled).length;
  return {total:visible.length,available,reason:!editable?'read-only':!selected?'no-selection':!visible.length?'no-tools':!available?'unavailable':'ready'} as const;
 }
+
+// Preflight messages reflect existing native/session restrictions, never a promise of engine validity.
+export type ProvinceToolContext={identityChanged:boolean;pixelsChanged:boolean;regionChanged:boolean;transportChanged:boolean;placementChanged:boolean;sessionChanged:boolean;higherId:boolean;mergeNeighbor:boolean};
+export function provinceToolBlocks(c:ProvinceToolContext){
+ return {
+  pixels:c.identityChanged||c.transportChanged||c.placementChanged?'Undo province identity or transport changes before using the pixel brush.':null,
+  create:c.identityChanged||c.pixelsChanged||c.regionChanged||c.transportChanged||c.placementChanged?'One new province per session; undo pixel, region membership or transport edits first.':null,
+  merge:c.sessionChanged?'Merge requires an unchanged session.':c.higherId?'Only the highest defined land province ID can be removed.':!c.mergeNeighbor?'No adjacent province in the same state and region.':null
+ };
+}

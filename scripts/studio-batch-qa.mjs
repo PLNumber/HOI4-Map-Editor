@@ -93,6 +93,24 @@ try{
  await delay(300);
  await step('01-map-provinces',async()=>{await page.locator('#v-mode').selectOption('province');await page.locator('#v-query').fill('1');await page.locator('#v-find button').click();assert.ok((await page.locator('#v-inspect').innerText()).length>0);});
  await step('01b-map-workspace-tabs',async()=>{await page.locator('[data-map-workspace="environment"]').click();assert.equal(await page.locator('#v-mode').inputValue(),'terrain');assert.equal(await page.locator('[data-map-workspace="environment"]').getAttribute('aria-pressed'),'true');await page.locator('.studio-map-tools > button').click();assert.equal(await page.locator('.studio-map-tools > button').getAttribute('aria-pressed'),'true');assert.match(await page.locator('.studio-map-availability').innerText(),/\d+\/\d+/);await page.locator('.studio-map-tools-toggle').click();assert.ok(await page.locator('.vanilla-layout').evaluate(e=>e.classList.contains('map-tools-hidden')));await page.locator('.studio-map-tools-toggle').click();await page.locator('.studio-map-tools > button').click();await page.locator('[data-map-workspace="province"]').click();assert.equal(await page.locator('#v-mode').inputValue(),'province');assert.match(await page.locator('.studio-map-selection').innerText(),/1/);assert.equal(await page.locator('.studio-map-availability').isVisible(),false);});
+ await step('01bb-province-tool-preflight',async()=>{
+  const tools=page.locator('[data-map-tool-group="province"]');
+  const toggle=page.locator('.studio-map-tools > button');
+  await toggle.click();
+  try{
+   assert.ok(await tools.locator('[data-province-tool="merge"]').isDisabled());
+   const reasons=tools.locator('.studio-tool-reasons');await reasons.locator('summary').click();
+   assert.match(await reasons.innerText(),/highest defined land province ID/);
+   assert.ok(await tools.locator('[data-province-tool="create"]').isEnabled());
+   await reasons.locator('summary').click();
+   const panel=page.locator('#studio-inspect-panel-province');
+   const technical=panel.locator('details').filter({hasText:'Technical details'}).first();
+   assert.equal(await technical.evaluate(e=>e.open),false);
+   await technical.locator('summary').click();
+   assert.match(await technical.innerText(),/Area/);
+   await technical.locator('summary').click();
+  }finally{await toggle.click();}
+ });
  await step('01c-map-layer-groups',async()=>{await page.locator('.v-layer-menu > summary').click();assert.equal(await page.locator('.studio-layer-group').count(),6);const control=page.locator('#v-province');const before=await control.isChecked();await control.setChecked(!before);assert.equal(await control.isChecked(),!before);await control.setChecked(before);const env=page.locator('.studio-layer-group').filter({has:page.locator('#v-rivers-toggle')});const wasOpen=await env.evaluate(e=>e.open);await page.locator('.studio-layer-search').fill('river');assert.ok(await page.locator('#v-rivers-toggle').isVisible());await page.locator('.studio-layer-search').fill('no-such-layer-qa');assert.ok(await page.locator('.studio-layer-empty').isVisible());await page.locator('.studio-layer-search').fill('');assert.equal(await env.evaluate(e=>e.open),wasOpen);assert.equal(await page.locator('.studio-layer-empty').isVisible(),false);await page.locator('.v-layer-menu > summary').click();await page.locator('#v-mode').selectOption('terrain');assert.ok(await page.locator('#v-metric-legend').isVisible());await page.locator('#v-mode').selectOption('province');});
  await step('01d-map-korean-labels',async()=>{
   const language=page.locator('#v-language');
