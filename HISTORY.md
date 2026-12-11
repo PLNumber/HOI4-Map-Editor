@@ -1167,3 +1167,6 @@
 
 ## D01-2c — map layer control and legends
 - Previous quick passed. Six collapsible searchable layer groups, availability and enabled counts, preserve existing toggles. Add bounded actual fill-color legends for terrain/continent/coastal/impassable and group-map explanations. Two model tests and synthetic browser step; full package/GUI pending. No renderer or native edit algorithm change; no develop/main merge.
+
+## Domain development sequence and D01 roadmap (2026-12-11)
+- User requested the development sequence be maintained in GitHub rather than only in chat. Updated docs/domain-roadmap.md with the existing 18 domains, shared foundation/Domain 18 as a parallel workstream, map D01-A–L priorities and acceptance gates, and current resume point D01-A (D01-2c FIX) followed by D01-B (D01-2d). AGENTS.md requires roadmap review/update across sessions. Verified baseline 5dc7d17 CI 48526749968 failed TS1117 duplicate Land key, later jobs skipped; earlier integration 50d1974 Windows/full CI and Linux passed on their own revision. Branch comparison found removed mixed checkpoint regression and Linux workflow difference; investigate before restoring or changing behavior. Documentation only; no application code, tests, packaging or merges performed. Existing README already links the roadmap.
