@@ -65,7 +65,7 @@
 
 | ID | 작업 | 완료 조건 | 현 상태 (D01-A 수정 반영) |
 |---|---|---|---|
-| D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 반영; quick CI 확인 중 |
+| D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 및 quick CI 통과 |
 | D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 부분 구현 |
 | D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 제한 구현 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
@@ -123,7 +123,7 @@ D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GU
 | F01-12 | 시설·항만·공항·요새·승점 배치 | history/states, map/buildings.txt, cities.txt | 제한 | H1~H7 및 주/프로빈스 시설; 건설 레벨과 모델 배치 분리 |
 | F01-13 | 유닛·날씨·환경 오브젝트 좌표 | map/unitstacks.txt, weatherpositions.txt, ambient_object.txt | 제한 | 좌표 레코드 편집; 실제 위치·신규 구조 연동 |
 | F01-14 | 지도 설정·계절·색상·노멀·지형 리소스 | map/default.map, colors.txt, seasons.txt, positions.txt, world_normal.bmp, terrain | 부분 | 물리 조회 및 안전 경로 검사; 커스텀 편집/출력, 파일 의미 연구 |
-| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2c 번역 오류 수정 반영; CI 및 D01-2d 후 실제 GUI 확인 |
+| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2c 번역 오류 수정·quick CI 통과; D01-2d 후 실제 GUI 확인 |
 | F01-16 | 지도 전체 참조·출력·게임 검수 | D01-A~L | 부분 | 기존 제한 출력; 전체 지도 변환·실제 모드 round-trip 및 게임 |
 
 ### 02 국가
@@ -306,6 +306,6 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - [b3a782b](https://github.com/PLNumber/HOI4-Map-Editor/commit/b3a782bb0cfcd4e319259796a96b6602fc475570): 삭제된 혼합 checkpoint rollback/undo/redo 회귀 테스트 복원. 통합 기준과 관련 6개 소스 파일 blob이 동일함을 확인.
 - [c42c8fb](https://github.com/PLNumber/HOI4-Map-Editor/commit/c42c8fbc8a754899ce529b0c69308213aa8eea35): Linux source path 트리거 4개 복원, 명시적 [linux-check] 게이트 유지. 이번 Linux 패키지는 의도적으로 미실행.
 - 삭제 사유는 확인되지 않았으므로 기존 검증 범위 복원을 선택했다. 신규 앱 동작이나 native 게임 의미는 변경하지 않았다.
-- [Quick CI 48745588471](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 결과 확인 필요. 이후 D01-B (D01-2d) 진행 및 묶음 통합 빌드/GUI 검수.
+- [Quick CI 48745588471](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 통과 (b3a782b: 648/648 모델 테스트, TypeScript, lock 무변경). 복원한 혼합 체크포인트 테스트 통과. Linux 트리거 복원은 설정 변경이며 실제 패키지 미검증. 이후 D01-B (D01-2d) 진행 및 묶음 통합 빌드/GUI 검수.
 
-다음 작업: **D01-A quick 결과 확인 → D01-B (D01-2d)**.
+다음 작업: **D01-B (D01-2d)**. D01-A의 quick 기준 충족; 실제 GUI·native·게임 검수는 후속 통합 단계.
