@@ -1184,3 +1184,7 @@
 
 ## D01-B — integrated verification and language QA fix (2026-12-11)
 - 834a730 quick 650/650, Rust 187 passed/1 ignored, frontend pass; Linux 48747309821 AppImage and startup screenshot pass. Studio-batch 48747309836 failed only 01d language switch: hidden #v-language within closed Settings menu; Windows package skipped. Correct actual Settings navigation, assert document language and localized selected province, exercise English and Korean layer search, capture Korean screenshot, restore English in finally (298d977). Runtime unchanged. Windows/full 48752079932 requested; Linux scripts-only push outside path filter, no new Linux run; prior artifact tied to original SHA. No real vanilla GUI or HOI4 acceptance and no merge.
+
+
+## D01-B — integrated rerun passed (2026-12-11)
+- Verified run 48752079932 on 298d977: all five jobs passed, 650 model tests, 187 Rust passed/1 ignored, 22 synthetic studio-batch cases including 01d-map-korean-labels. Windows EXE/NSIS artifact 16504549703 and browser screenshot artifact 16503976309 uploaded. Linux exact prior SHA 834a730 package/startup pass remains valid for that revision; app source unchanged between those candidates. No new actual vanilla GUI or game run; no app code changes or merge. Next actual data GUI acceptance before D01-C.

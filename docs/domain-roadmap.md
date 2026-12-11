@@ -66,7 +66,7 @@
 | ID | 작업 | 완료 조건 | 현 상태 (D01-A 수정 반영) |
 |---|---|---|---|
 | D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 및 quick CI 통과 |
-| D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 구현 반영; 한국어 UI 검수 재실행 중 |
+| D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 통합 CI/패키징 통과; 실제 데이터 GUI 검수 필요 |
 | D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 제한 구현 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
 | D01-E | 전략지역·대륙 | 지역 편집, 기후·해군 속성·대륙 정의 및 ID 참조 검증 | 부분 구현 |
@@ -308,7 +308,7 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - 삭제 사유는 확인되지 않았으므로 기존 검증 범위 복원을 선택했다. 신규 앱 동작이나 native 게임 의미는 변경하지 않았다.
 - [Quick CI 48745588471](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 통과 (b3a782b: 648/648 모델 테스트, TypeScript, lock 무변경). 복원한 혼합 체크포인트 테스트 통과. Linux 트리거 복원은 설정 변경이며 실제 패키지 미검증. 이후 D01-B (D01-2d) 진행 및 묶음 통합 빌드/GUI 검수.
 
-다음 작업: **D01-B 최종 통합 CI 및 실제 GUI 확인 → D01-C 프로빈스 생명주기 연구/개발**. 게임 인수검수는 별도.
+다음 작업: **D01-B 실제 바닐라 GUI 확인 → D01-C 프로빈스 생명주기 연구/개발**. 게임 인수검수는 별도.
 
 ### D01-B1/B2 갱신 (2026-12-11)
 
@@ -321,3 +321,7 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 
 - 834a730에서 모델 650/650, Rust 187/187 (1 ignored), frontend 통과, Linux AppImage 패키징 및 시작 캡처 통과. Studio-batch의 01d만 Settings 메뉴가 닫힌 상태의 숨겨진 언어 선택기에 접근하여 타임아웃. 한국어 전환 기능 자체의 검수는 아직 완료되지 않았다.
 - [298d977](https://github.com/PLNumber/HOI4-Map-Editor/commit/298d97730ec13719ec751bbe695302ef23cb1b4f): 테스트가 실제 Settings 메뉴를 열어 한국어/영어를 전환하도록 수정; 문서 언어, 선택 요약, 영어/한국어 레이어 검색 확인, 한국어 캡처, finally에서 영어 복원 추가. 앱 코드 변경 없음. [Windows/full 48752079932](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 재검수 요청. Linux workflow는 scripts-only 수정이 path filter 밖이므로 재실행되지 않음; 이전 Linux 결과는 834a730에 한정한다. 두 후보 사이 앱 소스 변경 없음. 실제 바닐라 GUI/게임 검수는 별도.
+
+### D01-B 통합 재검수 결과 (2026-12-11)
+
+- 298d977의 [Windows/full 48752079932](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 5개 작업 모두 통과. 모델 650/650, Rust 187 passed/1 ignored, frontend/browser, studio-batch 22/22 (01d 한국어 전환 포함), Windows EXE/NSIS 패키징 및 SHA 검증 통과. Windows artifact 16504549703, studio-batch 캡처 artifact 16503976309. Linux package/startup은 앱 소스가 동일한 이전 834a730 run 48747309821의 결과이며 정확한 SHA 차이는 유지한다. 실제 바닐라 GUI·HOI4 엔진 검수 미실시. 다음은 실제 데이터 GUI 검수; 그 후 D01-C.

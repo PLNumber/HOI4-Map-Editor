@@ -15,3 +15,6 @@ D01-A quick 648/648 passed. D01-2d keeps renderer, existing legend and native se
 ## D01-2d integrated QA follow-up
 
 834a730 Linux package/startup and quick/frontend/native passed; studio-batch failed at 01d because Settings was closed, not because a translated label assertion failed. 298d977 repairs user-visible menu interaction, exercises both search languages and restores English after the test. Windows/full run 48752079932 pending. Runtime unchanged; Linux previous exact-SHA evidence retained, scripts-only push does not trigger Linux workflow. No actual game validation.
+
+
+Windows/full rerun 48752079932 on 298d977 passed all five jobs; 01d Korean language-switch/search test passed and all 22 fixture UI cases passed. Windows packaging passed. Real vanilla GUI and game acceptance remain separate; prior Linux package SHA remains 834a730.
