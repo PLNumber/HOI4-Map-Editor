@@ -1188,3 +1188,8 @@
 
 ## D01-B — integrated rerun passed (2026-12-11)
 - Verified run 48752079932 on 298d977: all five jobs passed, 650 model tests, 187 Rust passed/1 ignored, 22 synthetic studio-batch cases including 01d-map-korean-labels. Windows EXE/NSIS artifact 16504549703 and browser screenshot artifact 16503976309 uploaded. Linux exact prior SHA 834a730 package/startup pass remains valid for that revision; app source unchanged between those candidates. No new actual vanilla GUI or game run; no app code changes or merge. Next actual data GUI acceptance before D01-C.
+
+
+## D01-C1 — compact map UI and province tool preflight (2026-12-11)
+- Previous actual Linux GUI on 834a730 with 15,538 recovered vanilla files loaded 13,413 provinces/1,081 states/304 regions; selection, edit controls, Korean and original English layer search verified. Partial input only; no real edit/export/game run in that session. Screenshots private, no game assets committed.
+- 695972d folds map diagnostics and native entity source/technical fields, reduces redundant hints/count labels, translates selected IDs, and displays existing province topology/brush/merge restrictions before dialog entry. Preserve existing native guard/serialization algorithms. Added model and browser preflight tests. Quick/studio-batch 48757430335 requested; no package or real GUI recheck of new UI yet. Next native lifecycle/reference audit and safe topology expansion, no merge.
