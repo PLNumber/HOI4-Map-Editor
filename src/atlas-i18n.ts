@@ -6,7 +6,6 @@ const K:Record<string,string>={
 "Coastal":"해안",
 "Inland":"내륙",
 "Passable":"통행 가능",
-"Land":"육지",
 "Additional legend categories":"추가 범례 항목",
 "Colors by declared base owner":"기본 소유국 기준 색상",
 "Colors distinguish map groups":"구역별 구분 색상",
