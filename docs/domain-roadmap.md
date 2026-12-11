@@ -63,9 +63,9 @@
 
 기존 작업 번호 D01-1a~D01-2d 및 authoring roadmap B~H 등은 계속 유효하다. 아래 A~L은 남은 과제를 묶은 상위 작업 단위이며, 각 단계 착수 전에 기존 구현/연구를 재확인한다. 의존성에 따라 일부 병행 가능하다.
 
-| ID | 작업 | 완료 조건 | 현 상태 (기준 5dc7d17) |
+| ID | 작업 | 완료 조건 | 현 상태 (D01-A 수정 반영) |
 |---|---|---|---|
-| D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 차단 |
+| D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 반영; quick CI 확인 중 |
 | D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 부분 구현 |
 | D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 제한 구현 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
@@ -101,7 +101,7 @@ D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GU
 | F00-03 | 프로젝트 생성·열기·저장·재열기 | 사용자 모드 루트 | 부분 | checkpoint와 별도 export; 일반 native mod 폴더 지속 편집/재열기 |
 | F00-04 | 공통 파서·원본 보존 | common, history, events, interface 등 | 제한 | 반복 키·주석·문법 보존 및 안전 편집; 전체 CST 및 인코딩 |
 | F00-05 | ID·참조·유효 카탈로그 | 모든 분야 | 부분 | 분야별 등록 및 후보 검색; 전체 scope-aware 참조, 신규 정의 즉시 연동 |
-| F00-06 | 트랜잭션·Undo/Redo·체크포인트 | journal / checkpoint | 부분 | 제한된 혼합 복원; 제거된 회귀 테스트 및 v1/v2 호환 대응 |
+| F00-06 | 트랜잭션·Undo/Redo·체크포인트 | journal / checkpoint | 부분 | 제한된 혼합 복원; 회귀 테스트 복원, v1/v2 호환 대응 필요 |
 | F00-07 | 내보내기·파일 수명주기 | native mod package / replace_path | 부분 | 일부 native package; 일반 파일 생성/이동/삭제, 원자적 출력 및 재열기 |
 | F00-08 | UI·검색·오류·검수 | 전체 작업공간 | 부분 | 한국어/영어, 작업 탭, 그래픽 연동, lazy index, 전체 GUI·게임 검수 |
 
@@ -123,7 +123,7 @@ D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GU
 | F01-12 | 시설·항만·공항·요새·승점 배치 | history/states, map/buildings.txt, cities.txt | 제한 | H1~H7 및 주/프로빈스 시설; 건설 레벨과 모델 배치 분리 |
 | F01-13 | 유닛·날씨·환경 오브젝트 좌표 | map/unitstacks.txt, weatherpositions.txt, ambient_object.txt | 제한 | 좌표 레코드 편집; 실제 위치·신규 구조 연동 |
 | F01-14 | 지도 설정·계절·색상·노멀·지형 리소스 | map/default.map, colors.txt, seasons.txt, positions.txt, world_normal.bmp, terrain | 부분 | 물리 조회 및 안전 경로 검사; 커스텀 편집/출력, 파일 의미 연구 |
-| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2c CI 차단; D01-2d 후 실제 GUI |
+| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2c 번역 오류 수정 반영; CI 및 D01-2d 후 실제 GUI 확인 |
 | F01-16 | 지도 전체 참조·출력·게임 검수 | D01-A~L | 부분 | 기존 제한 출력; 전체 지도 변환·실제 모드 round-trip 및 게임 |
 
 ### 02 국가
@@ -300,4 +300,12 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - M1/M2 통합 journal/checkpoint/export 및 지도 원본 브라우저는 구현 범위가 존재한다. 전체 유효 소스 해결, 자유로운 mod root 편집/재열기, 실제 Windows 및 엔진 검수는 미완료.
 - 근거: [지도 감사](research/d01-map-domain-audit.md), [지도 원본 연구](research/d01-native-map-settings.md), [지도 UI](research/d01-map-workspace-ui.md), [Linux 실제 검수](research/m2-integrated-linux-acceptance.md).
 
-다음 작업: **D01-A (D01-2c FIX)**. 이후 D01-B (D01-2d).
+### D01-A1/A2 안정화 갱신 (2026-12-11)
+
+- [1b6ccad](https://github.com/PLNumber/HOI4-Map-Editor/commit/1b6ccad040d646cf32bf1a9af7f298ba00263a45): 중복 Land 번역 키 하나 제거, 기존 번역 유지.
+- [b3a782b](https://github.com/PLNumber/HOI4-Map-Editor/commit/b3a782bb0cfcd4e319259796a96b6602fc475570): 삭제된 혼합 checkpoint rollback/undo/redo 회귀 테스트 복원. 통합 기준과 관련 6개 소스 파일 blob이 동일함을 확인.
+- [c42c8fb](https://github.com/PLNumber/HOI4-Map-Editor/commit/c42c8fbc8a754899ce529b0c69308213aa8eea35): Linux source path 트리거 4개 복원, 명시적 [linux-check] 게이트 유지. 이번 Linux 패키지는 의도적으로 미실행.
+- 삭제 사유는 확인되지 않았으므로 기존 검증 범위 복원을 선택했다. 신규 앱 동작이나 native 게임 의미는 변경하지 않았다.
+- [Quick CI 48745588471](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 결과 확인 필요. 이후 D01-B (D01-2d) 진행 및 묶음 통합 빌드/GUI 검수.
+
+다음 작업: **D01-A quick 결과 확인 → D01-B (D01-2d)**.
