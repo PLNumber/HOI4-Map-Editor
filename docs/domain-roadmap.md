@@ -66,7 +66,7 @@
 | ID | 작업 | 완료 조건 | 현 상태 (D01-A 수정 반영) |
 |---|---|---|---|
 | D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 및 quick CI 통과 |
-| D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 구현 반영; 최종 통합 CI/GUI 확인 중 |
+| D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 구현 반영; 한국어 UI 검수 재실행 중 |
 | D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 제한 구현 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
 | D01-E | 전략지역·대륙 | 지역 편집, 기후·해군 속성·대륙 정의 및 ID 참조 검증 | 부분 구현 |
@@ -315,4 +315,9 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - D01-2d: 기존 선택 대상 표시, 작업 탭별 활성 도구 개수, 원본 읽기 전용/선택 없음/도구 없음/비활성 상태를 구분한다. 기존 native 검증 및 편집 콜백을 유지하며 새 편집 의미는 추가하지 않는다.
 - 레이어 검색 결과 없음 표시, 검색 종료 시 기존 그룹 펼침 상태 복원, 초기 언어와 관계없이 원본 영어 레이어명과 현재 번역명 검색. 기존 D01-2c 범례/렌더러 유지.
 - [ddbfd80](https://github.com/PLNumber/HOI4-Map-Editor/commit/ddbfd80d7dd4b91342d5542401b50b891fda86c7) [quick/browser CI 48747103083](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747103083) 통과: 모델 650/650, synthetic studio-batch 성공.
-- 후속 [834a730](https://github.com/PLNumber/HOI4-Map-Editor/commit/834a730ce271c22827ab97039f7f7789f4b2268e): 언어 전환과 읽기 전용 상태 갱신 보강, 한국어 브라우저 사례 추가. 동일 후보 [Windows/full 48747309836](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747309836), [Linux 48747309821](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747309821) 요청됨; 결과/실제 GUI/게임 미검증. 이전 커밋의 성공을 최종 후보에 소급하지 않는다.
+- 후속 [834a730](https://github.com/PLNumber/HOI4-Map-Editor/commit/834a730ce271c22827ab97039f7f7789f4b2268e): 언어 전환과 읽기 전용 상태 갱신 보강, 한국어 브라우저 사례 추가. 동일 후보 [Windows/full 48747309836](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747309836), [Linux 48747309821](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747309821) 요청됨; quick/frontend/native 및 Linux 시작 검사 통과; studio-batch 한국어 언어 선택기 타임아웃으로 Windows 패키징 생략. 실제 GUI/게임 검수는 미완료.
+
+### D01-B 통합 검수 보완 (2026-12-11)
+
+- 834a730에서 모델 650/650, Rust 187/187 (1 ignored), frontend 통과, Linux AppImage 패키징 및 시작 캡처 통과. Studio-batch의 01d만 Settings 메뉴가 닫힌 상태의 숨겨진 언어 선택기에 접근하여 타임아웃. 한국어 전환 기능 자체의 검수는 아직 완료되지 않았다.
+- [298d977](https://github.com/PLNumber/HOI4-Map-Editor/commit/298d97730ec13719ec751bbe695302ef23cb1b4f): 테스트가 실제 Settings 메뉴를 열어 한국어/영어를 전환하도록 수정; 문서 언어, 선택 요약, 영어/한국어 레이어 검색 확인, 한국어 캡처, finally에서 영어 복원 추가. 앱 코드 변경 없음. [Windows/full 48752079932](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 재검수 요청. Linux workflow는 scripts-only 수정이 path filter 밖이므로 재실행되지 않음; 이전 Linux 결과는 834a730에 한정한다. 두 후보 사이 앱 소스 변경 없음. 실제 바닐라 GUI/게임 검수는 별도.

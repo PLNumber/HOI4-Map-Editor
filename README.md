@@ -54,7 +54,7 @@ Hearts of Iron IV(HOI4)의 바닐라와 기존 모드를 조회하고, 사용자
 
 ### 현재 개발 위치
 
-- 지도 D01-2c 오류 및 회귀 테스트 정비(D01-A) 후 [quick CI](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 648/648 통과. D01-B (D01-2d) UI 개선 반영, 중간 quick/browser 650/650 모델 검사 통과. **다음: 최종 Windows/Linux 통합 CI 확인 → 실제 GUI 검수 → D01-C 프로빈스 생명주기.**
+- 지도 D01-2c 오류 및 회귀 테스트 정비(D01-A) 후 [quick CI](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 648/648 통과. D01-B (D01-2d) UI 개선 반영, 중간 quick/browser 650/650 모델 검사 통과. Linux 패키징/시작 검사 통과, Windows 통합 UI 검사에서 설정 메뉴 조작 오류를 발견하여 검수 스크립트 수정. **다음: [Windows 재검수](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) → 실제 GUI 검수 → D01-C 프로빈스 생명주기.**
 - 지도 분야 이후 국가 → 정치·인물 → 중점 → 이벤트·디시전·외교 → 군사·경제·기술 → 정보기관·AI → 그래픽·인터페이스·음악·현지화·게임 시스템을 전수 감사하고 보완합니다. 공통 기반 및 공통 스크립트는 상시 병행합니다.
 - 구현, CI, 실제 GUI, 실제 HOI4 게임 검수는 별개입니다. 이전 통합 빌드 성공을 최신 지도 버전의 성공으로 간주하지 않습니다.
 - 상세 진행 상황·완료 조건: [개발 로드맵](docs/domain-roadmap.md). 실제 작업 이력: [HISTORY.md](HISTORY.md).

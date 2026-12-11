@@ -10,3 +10,8 @@ Previous quick run 48526071153 passed. Preserve checkbox IDs and renderer handle
 ## D01-2d — tool status and layer search
 
 D01-A quick 648/648 passed. D01-2d keeps renderer, existing legend and native semantics; adds selection summary and enabled control counts, read-only/empty/disabled distinction, no-match feedback and restoration of group expansion after filtering. Initial candidate ddbfd80 quick (650/650) and studio-batch pass. Follow-up 834a730 captures original English labels before static translation, checks Korean language switch and original-label search, updates quarantine state without changing selection. Full Windows/Linux candidate checks requested and pending; actual native GUI and engine acceptance still separate. Map viewport editing gestures and unrestricted topology operations remain D01-C+ research; no new editing algorithms or merge.
+
+
+## D01-2d integrated QA follow-up
+
+834a730 Linux package/startup and quick/frontend/native passed; studio-batch failed at 01d because Settings was closed, not because a translated label assertion failed. 298d977 repairs user-visible menu interaction, exercises both search languages and restores English after the test. Windows/full run 48752079932 pending. Runtime unchanged; Linux previous exact-SHA evidence retained, scripts-only push does not trigger Linux workflow. No actual game validation.
