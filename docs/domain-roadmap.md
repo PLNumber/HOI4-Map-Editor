@@ -66,7 +66,7 @@
 | ID | 작업 | 완료 조건 | 현 상태 (D01-A 수정 반영) |
 |---|---|---|---|
 | D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 및 quick CI 통과 |
-| D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 부분 구현 |
+| D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 구현 반영; 최종 통합 CI/GUI 확인 중 |
 | D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 제한 구현 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
 | D01-E | 전략지역·대륙 | 지역 편집, 기후·해군 속성·대륙 정의 및 ID 참조 검증 | 부분 구현 |
@@ -123,7 +123,7 @@ D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GU
 | F01-12 | 시설·항만·공항·요새·승점 배치 | history/states, map/buildings.txt, cities.txt | 제한 | H1~H7 및 주/프로빈스 시설; 건설 레벨과 모델 배치 분리 |
 | F01-13 | 유닛·날씨·환경 오브젝트 좌표 | map/unitstacks.txt, weatherpositions.txt, ambient_object.txt | 제한 | 좌표 레코드 편집; 실제 위치·신규 구조 연동 |
 | F01-14 | 지도 설정·계절·색상·노멀·지형 리소스 | map/default.map, colors.txt, seasons.txt, positions.txt, world_normal.bmp, terrain | 부분 | 물리 조회 및 안전 경로 검사; 커스텀 편집/출력, 파일 의미 연구 |
-| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2c 번역 오류 수정·quick CI 통과; D01-2d 후 실제 GUI 확인 |
+| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2d 선택/도구 상태·레이어 검색·번역 개선; 중간 quick/browser 통과, 최종 통합 검수 필요 |
 | F01-16 | 지도 전체 참조·출력·게임 검수 | D01-A~L | 부분 | 기존 제한 출력; 전체 지도 변환·실제 모드 round-trip 및 게임 |
 
 ### 02 국가
@@ -308,4 +308,11 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - 삭제 사유는 확인되지 않았으므로 기존 검증 범위 복원을 선택했다. 신규 앱 동작이나 native 게임 의미는 변경하지 않았다.
 - [Quick CI 48745588471](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 통과 (b3a782b: 648/648 모델 테스트, TypeScript, lock 무변경). 복원한 혼합 체크포인트 테스트 통과. Linux 트리거 복원은 설정 변경이며 실제 패키지 미검증. 이후 D01-B (D01-2d) 진행 및 묶음 통합 빌드/GUI 검수.
 
-다음 작업: **D01-B (D01-2d)**. D01-A의 quick 기준 충족; 실제 GUI·native·게임 검수는 후속 통합 단계.
+다음 작업: **D01-B 최종 통합 CI 및 실제 GUI 확인 → D01-C 프로빈스 생명주기 연구/개발**. 게임 인수검수는 별도.
+
+### D01-B1/B2 갱신 (2026-12-11)
+
+- D01-2d: 기존 선택 대상 표시, 작업 탭별 활성 도구 개수, 원본 읽기 전용/선택 없음/도구 없음/비활성 상태를 구분한다. 기존 native 검증 및 편집 콜백을 유지하며 새 편집 의미는 추가하지 않는다.
+- 레이어 검색 결과 없음 표시, 검색 종료 시 기존 그룹 펼침 상태 복원, 초기 언어와 관계없이 원본 영어 레이어명과 현재 번역명 검색. 기존 D01-2c 범례/렌더러 유지.
+- [ddbfd80](https://github.com/PLNumber/HOI4-Map-Editor/commit/ddbfd80d7dd4b91342d5542401b50b891fda86c7) [quick/browser CI 48747103083](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747103083) 통과: 모델 650/650, synthetic studio-batch 성공.
+- 후속 [834a730](https://github.com/PLNumber/HOI4-Map-Editor/commit/834a730ce271c22827ab97039f7f7789f4b2268e): 언어 전환과 읽기 전용 상태 갱신 보강, 한국어 브라우저 사례 추가. 동일 후보 [Windows/full 48747309836](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747309836), [Linux 48747309821](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48747309821) 요청됨; 결과/실제 GUI/게임 미검증. 이전 커밋의 성공을 최종 후보에 소급하지 않는다.
