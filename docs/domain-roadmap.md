@@ -80,6 +80,208 @@
 
 D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GUI 검수를 수행하고, 이후 C~L의 세부 구현을 기존 근거와 대조한다. 중간 통합 검수는 이후 단계로 미루지 않는다.
 
+## 분야별 상세 모딩 기능 카탈로그 (2026-12-11)
+
+이 절은 전체 기능 개발의 단일 상세 관리표다. 00은 공통 기반이며 기존 01~18의 ID는 변경하지 않는다. 아래 기능 ID는 범위 추적용이고 기존 D01-A~L, B~I, M1/M2 등 구현 작업 ID와 별개다. 각 항목의 상태는 현재 기록과 주요 경로를 대조한 **보수적 초기 판정**으로, 모든 코드/실행을 새로 감사한 결과가 아니다.
+
+- **연구**: 원본 문법·전용 편집 근거가 부족해 추가 조사 필요 (관련 코드가 전혀 없다는 뜻은 아님).
+- **조회**: 원본 조회의 구현 이력이 있으나 독립 저작 미완료.
+- **부분**: 관련 기반 또는 일부 동작 구현, 전체 범위 미완료.
+- **제한**: 명시된 범위에서 구조화된 저작·검증·출력 일부 구현 이력; 자유로운 CRUD 또는 전체 출력 미보장.
+- **진행**: 현재 집중 작업. **검수완료**는 동일 후보 커밋의 실제 앱·게임 근거까지 갖춘 항목에만 부여한다. 이번 카탈로그에는 그러한 전체 완료 판정 없음.
+
+경로는 [R11 인벤토리](research/11-full-mod-inventory-implementation-plan.md), [R10](research/10-native-mod-folder-inventory.md), [기존 구현 로드맵](authoring-roadmap.md), [목표 평가](../GOAL_EVALUATION.md), [변경 이력](../HISTORY.md)에 근거한 연구 시작점이다. 경로 존재는 엔진 로드 또는 편집 지원을 보장하지 않는다. 실제 경로/버전/DLC 차이는 조사 후 확정한다.
+
+### 00 공통 프로젝트 기반
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F00-01 | 원본 선택·파일 인벤토리 | vanilla / Workshop / local mod | 부분 | 바닐라 및 일부 실제 원본 읽기; 임의 모드와 전체 경로 인덱스 |
+| F00-02 | 디스크립터·의존성·로드 계층 | descriptor.mod, 외부 .mod, DLC, integrated_dlc | 부분 | 물리 원본 비교 및 가상 두 원본; 실제 유효 로드 순서, archive, 의존성 해결 |
+| F00-03 | 프로젝트 생성·열기·저장·재열기 | 사용자 모드 루트 | 부분 | checkpoint와 별도 export; 일반 native mod 폴더 지속 편집/재열기 |
+| F00-04 | 공통 파서·원본 보존 | common, history, events, interface 등 | 제한 | 반복 키·주석·문법 보존 및 안전 편집; 전체 CST 및 인코딩 |
+| F00-05 | ID·참조·유효 카탈로그 | 모든 분야 | 부분 | 분야별 등록 및 후보 검색; 전체 scope-aware 참조, 신규 정의 즉시 연동 |
+| F00-06 | 트랜잭션·Undo/Redo·체크포인트 | journal / checkpoint | 부분 | 제한된 혼합 복원; 제거된 회귀 테스트 및 v1/v2 호환 대응 |
+| F00-07 | 내보내기·파일 수명주기 | native mod package / replace_path | 부분 | 일부 native package; 일반 파일 생성/이동/삭제, 원자적 출력 및 재열기 |
+| F00-08 | UI·검색·오류·검수 | 전체 작업공간 | 부분 | 한국어/영어, 작업 탭, 그래픽 연동, lazy index, 전체 GUI·게임 검수 |
+
+### 01 지도
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F01-01 | 프로빈스 조회·경계·색상 | map/provinces.bmp, definition.csv | 부분 | SVG/WebGL 및 실제 픽셀 복원 이력; 최신 GUI, 전체 편집 검수 |
+| F01-02 | 프로빈스 ID·RGB·유형·지형·대륙·해안 | map/definition.csv, continent.txt | 제한 | 일부 속성 및 제한된 생명주기; 육지/해양/호수 전환, 해안 정합성 |
+| F01-03 | 프로빈스 생성·삭제·분리·병합·픽셀 경계 | map/provinces.bmp, definition.csv | 제한 | D2~D4 기반; 다중 작업, 임의 ID 및 참조 이관 |
+| F01-04 | 주 생성·삭제·분리·병합·소속 | history/states | 제한 | C1~C3 기반; 임의 삭제 및 외부 참조, 복합 원자성 |
+| F01-05 | 주 인력·유형·건설 계수·자원·지역 보급 | history/states, common/state_category, resources | 제한 | 기존 직접 값 수정; 날짜/조건 및 신규 정의 연동 |
+| F01-06 | 주 이름·승점·도시·국가 소유/통제/핵심/영유권 | history/states, localisation | 제한 | 직접 설정 및 일부 날짜 편집; 시나리오·외부 참조 |
+| F01-07 | 전략지역·날씨·해군 지형 | map/strategicregions | 제한 | E1~E5; 전체 기후/날씨 및 임의 ID 생명주기 |
+| F01-08 | 대륙·지형 카테고리·지도 모드 | map/continent.txt, common/terrain, map_modes | 부분 | 물리 카탈로그 및 원본 속성; 사용자 정의 등록, 실제 지도 모드 문법 |
+| F01-09 | 강·합류·지형 래스터·고도·수목·도시 | map/rivers.bmp, terrain.bmp, heightmap.bmp, trees.bmp, cities.bmp | 제한 | G1~G6; 원본 팔레트, 강 연결성, 경계·복합 수정 |
+| F01-10 | 철도·보급 거점·레거시 보급 구역 | map/railways.txt, supply_nodes.txt, supplyareas | 제한 | F1~F6; 연결성, legacy/current 실제 로드 연구 |
+| F01-11 | 해협·운하·인접 규칙·통행불가 | map/adjacencies.csv, adjacency_rules.txt | 제한 | 선언 조회 및 일부 편집; 통행 의미·실제 검수 |
+| F01-12 | 시설·항만·공항·요새·승점 배치 | history/states, map/buildings.txt, cities.txt | 제한 | H1~H7 및 주/프로빈스 시설; 건설 레벨과 모델 배치 분리 |
+| F01-13 | 유닛·날씨·환경 오브젝트 좌표 | map/unitstacks.txt, weatherpositions.txt, ambient_object.txt | 제한 | 좌표 레코드 편집; 실제 위치·신규 구조 연동 |
+| F01-14 | 지도 설정·계절·색상·노멀·지형 리소스 | map/default.map, colors.txt, seasons.txt, positions.txt, world_normal.bmp, terrain | 부분 | 물리 조회 및 안전 경로 검사; 커스텀 편집/출력, 파일 의미 연구 |
+| F01-15 | 레이어·범례·작업 탭·조회/편집 | studio-map-ui, vanilla atlas | 진행 | D01-2c CI 차단; D01-2d 후 실제 GUI |
+| F01-16 | 지도 전체 참조·출력·게임 검수 | D01-A~L | 부분 | 기존 제한 출력; 전체 지도 변환·실제 모드 round-trip 및 게임 |
+
+### 02 국가
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F02-01 | 국가 등록·TAG·별칭·동적/휴면 국가 | common/country_tags, country_tag_aliases, countries | 제한 | I8~I10; 신규/휴면 생성, 제한된 rename/delete; 동적·내전 활성화 및 전체 참조 |
+| F02-02 | 국가명·형용사·국기·색상·그래픽 문화 | common/countries, localisation, gfx/flags | 제한 | 국가명·색상·3크기 국기 일부; 모든 이념/변형과 자산 연동 |
+| F02-03 | 영토·수도·핵심주·영유권·통제 | history/countries, history/states | 제한 | 일부 직접 정치·영토 편집; 복합 생명주기와 시나리오 |
+| F02-04 | 초기 정치·인력·장비·기술·국민정신·OOB | history/countries | 제한 | I6/I7 및 날짜 설정; 전체 native history 필드 |
+| F02-05 | 국가 생성 템플릿·복제·삭제·내전 | country history, events, scripted_effects | 제한 | 선택적 상속/복제; 임의 삭제, 내전 활성화 및 자산/참조 이관 |
+| F02-06 | 국가 메타데이터·이름 풀 | country_metadata, common/names | 연구 | 실제 경로·구조·로드 규칙 및 전용 편집기 |
+
+### 03 정치
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F03-01 | 이념 그룹·하위 이념·규칙·색상·아이콘 | common/ideologies, gfx, localisation | 제한 | I10-5; 등록·일부 값 및 아이콘; 전체 문법/참조 |
+| F03-02 | 정당·지지도·집권·선거 | history/countries, localisation | 제한 | 직접 정치 값, 선거 날짜, 정당명; 실제 날짜/조건 효과 |
+| F03-03 | 국민정신·아이디어·법률·내각 | common/ideas, idea_tags | 제한 | M1 제한된 생성/복제/효과/아이콘; 임의 그룹·삭제·조건 |
+| F03-04 | 세력 균형·저항·순응·점령 법률 | common/bop, occupation_laws, resistance_activity, resistance_compliance_modifiers | 연구 | 독립 구조 편집, 연결된 정치/외교/군사 스크립트 |
+
+### 04 인물
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F04-01 | 인물 ID·이름·국적·모집·초상화 | common/characters, history/countries, portraits, gfx | 제한 | I10-6; 역할별 조회·일부 생성·모집·초상화; 복합 참조 |
+| F04-02 | 국가 지도자·고문·고문 직책/슬롯 | common/country_leader, ideas, characters | 제한 | 역할·직책·조건·효과 일부; 임의 역할 및 삭제 |
+| F04-03 | 장군·제독·군사 특성·성장 | common/unit_leader, characters | 제한 | 일부 지휘관과 특성 편집; 승진/해금/모든 역할 |
+| F04-04 | 과학자·과학자 특성 | common/scientist_traits, characters | 제한 | 과학자 역할 기반; 프로젝트 및 trait 전수 편집 |
+| F04-05 | 에이스·훈장·리본·인물 변경 | common/aces, medals, unit_medals, ribbons, events | 연구 | 역할 및 국가 이동·획득 조건·그래픽·실제 게임 검수 |
+
+### 05 국가중점
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F05-01 | 중점 트리·국가 선택 조건·메타데이터 | common/national_focus | 제한 | M1: 트리/필드 조회·제한 편집; 전체 트리 생명주기 |
+| F05-02 | 일반·공유·공동 중점과 참조 | common/national_focus | 제한 | import 및 cross-kind 관계 기반; 정확한 실제 분기·offset·충돌 처리 |
+| F05-03 | 노드 좌표·선행·상호배타·보상·전환 | common/national_focus | 제한 | 드래그·관계·트리 전환 일부; 조건 및 실제 GUI fidelity |
+| F05-04 | 아이콘·이름·설명·조건부 변형 | gfx, interface, localisation | 제한 | 이미지 및 현지화 일부 편집; native 조건별 icon·원본 표현 |
+| F05-05 | 지속 중점·팔레트·인레이 | common/continuous_focus, focus_inlay_windows, interface | 조회 | 지속 중점 원본 조회 이력; 실제 native GUI 및 생성/수정/출력 |
+
+### 06 이벤트·디시전
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F06-01 | 국가·뉴스 이벤트·이벤트 ID/namespace | events | 연구 | 독립 카탈로그/에디터, 이벤트 체인 및 원본 문법 |
+| F06-02 | 옵션·조건·효과·발생 타이밍·이미지 | events, gfx, localisation, common/mtth | 연구 | scope, trigger/effect, 선택지, 텍스트/이미지 및 native 테스트 |
+| F06-03 | 디시전 카테고리·결정·미션·타이머 | common/decisions, timed_activities | 연구 | 전용 생성/수정/삭제, 표시/가능 조건 및 보상 |
+| F06-04 | on_action·스크립트·연쇄 참조 | common/on_actions, scripted_effects, scripted_triggers | 부분 | 공통 스크립트 후보 참조 및 일부 native 초안; 이벤트/디시전 연결 전수 검수 |
+
+### 07 외교
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F07-01 | 세력·가입·탈퇴·세력명·외교 행동 | common/factions, scripted_diplomatic_actions | 연구 | 국가/이념 기반과 연결; 전용 편집 |
+| F07-02 | 종속국·자치도·외교 관계·의견 | common/autonomous_states, opinion_modifiers, history/countries | 연구 | 정의·시작 관계·동적 변화 및 참조 |
+| F07-03 | 전쟁 목표·평화 회담·전쟁/휴전 | common/wargoals, peace_conference, history | 연구 | 실제 버전·DLC 조건 및 규칙/스크립트 편집 |
+
+### 08 군사
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F08-01 | 육군·해군·공군 유닛/장비/모듈/태그 | common/units, equipment_groups, unit_tags | 연구 | 유닛·장비 계층 및 디자이너, native 정의 |
+| F08-02 | 사단 템플릿·편제·초기 OOB·배치 | history/units | 제한 | 국가 시작 OOB 참조 및 일부 복제; 전용 편제 저작과 좌표 |
+| F08-03 | 교리·전술·능력·습격 | common/doctrines, abilities, raids | 연구 | DLC/버전별 교리·전술·습격 경로와 기술/효과 연동 |
+| F08-04 | 훈장·지휘관·해군/항공 관련 자산 | common/unit_medals, unit_leader, gfx | 연구 | 인물 편집과 연결; 군사 전용 UI 및 모델 |
+
+### 09 경제·산업
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F09-01 | 건물·공장·자원·기반시설 | common/buildings, resources, history/states | 제한 | 지도 배치/수치 일부; 사용자 정의 건물/자원 및 전체 참조 |
+| F09-02 | 생산·무역·시장·경제 법률 | common/ideas, units, defines 및 실제 관련 경로 | 연구 | 실제 modifiable 정의 vs 하드코딩 분리; 전용 편집 |
+| F09-03 | 군수산업조직(MIO)·산업 특성 | common/military_industrial_organization | 연구 | 조직·trait·장비 참조, 그래픽·현지화 |
+
+### 10 기술·연구
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F10-01 | 기술 트리·분야·선행·태그 | common/technologies, technology_tags | 연구 | 전용 그래프/정의 편집, native 트리 레이아웃 |
+| F10-02 | 기술 공유·연구 효과 | common/technology_sharing, scripted_effects | 연구 | 연구 그룹·조건·보너스·국가 참조 |
+| F10-03 | 특수 프로젝트·과학자·시설 | common/special_projects, scientist_traits | 연구 | 프로젝트 조건/단계/보상·시설과 인물 연동 |
+
+### 11 정보기관
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F11-01 | 기관·업그레이드·정보 요원 | common/intelligence_agencies, intelligence_agency_upgrades, characters | 연구 | 기관/요원 정의·국가 및 초상화 참조 |
+| F11-02 | 작전·단계·토큰·결과 | common/operations, operation_phases, operation_tokens | 연구 | 작전 체인/효과, 비용·조건·UI |
+
+### 12 AI
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F12-01 | AI 전략·전략 계획·지역·중점 | common/ai_strategy, ai_strategy_plans, ai_areas, ai_focuses | 연구 | 조건/가중치/계획 및 원본 규칙, 임의 AI 시뮬레이션 금지 |
+| F12-02 | AI 편제·장비·해군·세력 전구 | common/ai_templates, ai_equipment, ai_navy, ai_faction_theaters | 연구 | 유닛/장비/외교 참조, 독립 authoring |
+| F12-03 | AI 점수·행동 관련 공통 정의 | common/scorers, scripted_triggers, scripted_effects | 연구 | 실제 scope 및 게임 동작 검수 |
+
+### 13 그래픽
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F13-01 | 국기·크기·이념/국가 변형 | gfx/flags | 제한 | 3크기 및 일부 variant/교체; 전체 우선순위·생성/삭제 |
+| F13-02 | 초상화·중점·국민정신·이념·이벤트 등 이미지 | gfx, portraits | 제한 | 실제 이미지 일부 조회·교체·가져오기; 모든 도메인 연동 |
+| F13-03 | DDS/TGA/PNG·크롭·리사이즈·일괄 작업 | gfx | 제한 | R7/R8 미리보기 및 제한된 준비; 모든 포맷/슬롯 규격 |
+| F13-04 | GFX sprite·텍스처·프레임·참조 | interface/*.gfx, gfx | 제한 | 일부 GFX draft 및 output; 복합 스프라이트/프레임/참조 |
+| F13-05 | 3D 모델·메시·애니메이션·이펙트·셰이더·폰트 | gfx, interface 및 실제 자산 경로 | 연구 | 형식/도구/로더별 안전한 편집 및 출력 |
+| F13-06 | 프로필 이미지·관련 아이콘 정의 | common/profile_pictures, gfx | 연구 | 실제 문법 및 자산 참조 |
+
+### 14 인터페이스
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F14-01 | GUI 창·컨트롤·좌표·레이아웃 | interface/*.gui | 연구 | 실제 UI source 및 레이아웃 preview/편집 |
+| F14-02 | GFX 연결·Scripted GUI·조건부 표시 | interface, common/scripted_guis | 부분 | 제한된 GFX 편집; scripted GUI 연결 및 native 동작 |
+| F14-03 | 프런트엔드·UI 자원·특수 창 | common/frontend, interface, gfx | 연구 | 메뉴/화면/게임 인터페이스의 실제 modifiable 범위 |
+
+### 15 음악·사운드
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F15-01 | 음악 트랙·스테이션·재생 조건 | music | 연구 | 정의/오디오 미리듣기·가져오기·생성/수정/삭제 |
+| F15-02 | 효과음·사운드 이벤트·연결 | sound, interface, events | 연구 | 실제 오디오 포맷/트리거/볼륨·참조 및 출력 |
+
+### 16 현지화
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F16-01 | 언어·키·값·UTF-8 BOM·override | localisation | 제한 | 선택 이름/설명 조회·편집·출력; 전체 키/언어/중복 관리 |
+| F16-02 | 동적 현지화·변수·색상·아이콘·문자열 포맷 | common/scripted_localisation, localisation | 부분 | 공통 스크립트 및 일부 원본 조회; 동적 표현의 native 참조 |
+| F16-03 | 모든 분야의 이름/설명·이미지 동시 편집 | localisation, gfx | 부분 | 일부 국가·인물·중점·아이디어; 전체 언어 및 누락 검사 |
+
+### 17 게임 시스템
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F17-01 | 게임 규칙·북마크·난이도·시나리오 | common/game_rules, bookmarks, difficulty_settings | 연구 | 실제 조건/시나리오 및 국가·지도·역사 연동 |
+| F17-02 | Defines·업적·전략적 위치 | common/defines, achievements 또는 achievements.txt, strategic_locations | 연구 | 버전별 native 정의·상수 및 modifiable 경로 |
+| F17-03 | 지도 외 확장·튜토리얼·테스트·생성 | common/generation, tutorial, tests, 기타 관측 경로 | 연구 | 실제 로더/지원 경로 확인; tooling/runtime과 구분 |
+
+### 18 공통 스크립트
+
+| 기능 ID | 세부 기능 | 원본 경로·연구 대상 | 상태 | 기존 근거 및 남은 일 |
+|---|---|---|---|---|
+| F18-01 | scripted effect·trigger·localisation | common/scripted_effects, scripted_triggers, scripted_localisation | 제한 | M2 catalog·일부 신규/수정/독립 출력; 전체 문법 및 scope/참조 |
+| F18-02 | 동적 보정치·modifier 정의·상수 | common/dynamic_modifiers, modifiers, modifier_definitions, script_constants | 부분 | 공통 원본/초안 기반; 실제 타입·의미·등록·삭제 |
+| F18-03 | on_action·동기화 토큰·컬렉션 | common/on_actions, synchronized_dynamic_tokens, collections | 연구 | 실제 호출 관계 및 원본 문법, 안전한 편집 |
+| F18-04 | 조건·효과·변수·스코프·참조·raw fallback | 모든 native script | 부분 | 텍스트 후보·제한 parser/journal; 정확한 의미 기반 검증과 복합 출력 |
+
+### 미분류·희귀 경로 및 범위 확장 규칙
+
+R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기능군의 연구 대상으로 연결한다. 그 밖의 loose common 파일, history 하위, portraits, country_metadata, script, documentation, tests, tutorial, strategic_locations, DLC/integrated_dlc 및 모드 고유 경로도 실제 인벤토리로 검토한다. launcher/runtime/tooling/backup은 파일 존재만으로 게임 모딩 기능으로 간주하지 않는다. 새 native modifiable 요소를 발견하면 해당 분야에 기능 ID와 원본 근거를 추가하고, 필요 시 분류를 확장한다.
+
+### 세부 기능 완료 체크 및 갱신 규칙
+
+각 Fxx 항목에 대해 해당하는 10개 완료 기준(연구, 조회, 수정, 생성, 삭제, 참조, 이미지/현지화, 저장/복원, 출력, 실제 앱/게임 검수)을 세분화한다. 현재 집중 분야 01은 D01-A~L 표와 연결하고, 이후 분야는 착수 시 개별 기능의 체크리스트·근거 커밋·검수 결과·다음 작업을 이 절에 추가한다. 카탈로그는 기능 범위의 관리표이며 단일 상태를 모든 CRUD 성공으로 해석하지 않는다. 작업 종료마다 바뀐 상태를 이 표에 반영하고 HISTORY.md에 검수 근거를 남긴다. 관련 없는 분야를 추정 완료 처리하거나 상태 비율을 산출하지 않는다.
+
 ## 개발 운영 및 완료 판정
 
 - 각 작업에서 바닐라 및 대표 모드 원본과 기존 연구 문서를 먼저 검토한다. 원본 목록은 실제 문법이나 엔진 검증을 대체하지 않는다.
