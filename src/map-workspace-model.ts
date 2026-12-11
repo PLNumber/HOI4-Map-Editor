@@ -15,3 +15,9 @@ export function workspaceForMode(mode:string,current:MapWorkspace):MapWorkspace{
  return current;
 }
 export function workspaceDefaultMode(key:MapWorkspace):string|undefined{return MAP_WORKSPACES.find(w=>w[0]===key)?.[2]||undefined;}
+
+// Counts only the existing UI controls; native source validation remains authoritative.
+export function toolAvailability(selected:boolean,editable:boolean,controls:readonly {disabled:boolean;hidden:boolean}[]){
+ const visible=controls.filter(c=>!c.hidden),available=visible.filter(c=>!c.disabled).length;
+ return {total:visible.length,available,reason:!editable?'read-only':!selected?'no-selection':!visible.length?'no-tools':!available?'unavailable':'ready'} as const;
+}

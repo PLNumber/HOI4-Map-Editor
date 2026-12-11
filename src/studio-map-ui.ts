@@ -1,5 +1,5 @@
-import {layerSummary} from './map-layer-ui-model.ts';
-import {MAP_WORKSPACES,workspaceDefaultMode,workspaceForMode,type MapWorkspace} from './map-workspace-model.ts';
+import {layerSummary,matchesLayerSearch} from './map-layer-ui-model.ts';
+import {MAP_WORKSPACES,workspaceDefaultMode,workspaceForMode,toolAvailability,type MapWorkspace} from './map-workspace-model.ts';
 type Label=(key:string)=>string;
 export const MAP_INSPECTOR_SECTIONS=[['overview','Overview'],['province','Province'],['state','State'],['region','Strategic region'],['transport','Transport'],['environment','Environment'],['placement','Placements']] as const;
 export type InspectorSection=typeof MAP_INSPECTOR_SECTIONS[number][0];
@@ -19,7 +19,7 @@ export class MapInspector{
  }
  connectTools(workspace:ReturnType<typeof mountMapTools>){this.workspace=workspace;}
  focusSection(key:InspectorSection){if(this.target(key).childElementCount){this.active=key;this.draw();}}
- reset(identity:string,title:string,preferred:InspectorSection='overview',preserveActive=false){this.workspace?.clear();if(identity!==this.lastIdentity){if(!preserveActive)this.active=preferred;this.lastIdentity=identity;this.root.scrollTop=0;}this.head.textContent=title;for(const panel of this.panels.values())panel.replaceChildren();}
+ reset(identity:string,title:string,preferred:InspectorSection='overview',preserveActive=false,selected=true){this.workspace?.clear();this.workspace?.setSelection(selected?title:null);if(identity!==this.lastIdentity){if(!preserveActive)this.active=preferred;this.lastIdentity=identity;this.root.scrollTop=0;}this.head.textContent=title;for(const panel of this.panels.values())panel.replaceChildren();}
  target(key:InspectorSection){return this.panels.get(key)!;}
  refreshLabels(){for(const [key,title] of MAP_INSPECTOR_SECTIONS)this.buttons.get(key)!.textContent=this.label(title);}
  finish(){if(this.workspace){for(const [key,panel] of this.panels){if(key==='overview')continue;for(const node of Array.from(panel.children)){if(node instanceof HTMLElement&&node.matches('[data-map-tools],.v-inspector-action,.studio-map-action-section,.v-inspector-edit-actions,.v-raster-controls'))this.workspace.add(key,node);}}this.workspace.finish();}if(!this.target(this.active).childElementCount)this.active=MAP_INSPECTOR_SECTIONS.find(([key])=>this.target(key).childElementCount)?.[0]??'overview';this.draw();}
@@ -37,24 +37,28 @@ export function groupMapLayers(panel:HTMLElement,label:Label){
  ];
  const sections:{section:HTMLDetailsElement;title:HTMLElement;count:HTMLElement;key:string;inputs:HTMLInputElement[]}[]=[];
  const parent=panel.closest('details'),summary=parent?.querySelector('summary');
+ const originalLabels=new WeakMap<HTMLElement,string>();const savedOpen=new Map<HTMLDetailsElement,boolean>();let filtering=false;
  const total=document.createElement('span');total.className='studio-layer-total';summary?.append(total);
  const search=document.createElement('input');search.type='search';search.className='studio-layer-search';search.placeholder=label('Filter layers');search.setAttribute('aria-label',search.placeholder);panel.prepend(search);
  for(const [key,ids] of groups){
   const section=document.createElement('details');section.className='studio-layer-group';section.open=key==='Boundaries';
   const title=document.createElement('span'),count=document.createElement('span'),head=document.createElement('summary'),body=document.createElement('div');body.className='studio-layer-body';title.textContent=label(key);count.className='studio-layer-count';head.append(title,count);section.append(head,body);
   const inputs:HTMLInputElement[]=[];
-  for(const id of ids){const el=panel.querySelector<HTMLElement>('#'+id);if(el){body.append(el.closest('label')??el);if(el instanceof HTMLInputElement&&el.type==='checkbox')inputs.push(el);}}
+  for(const id of ids){const el=panel.querySelector<HTMLElement>('#'+id);if(el){const node=el.closest('label')??el;originalLabels.set(node,node.textContent??'');body.append(node);if(el instanceof HTMLInputElement&&el.type==='checkbox')inputs.push(el);}}
   sections.push({section,title,count,key,inputs});panel.append(section);
  }
  for(const hr of panel.querySelectorAll(':scope > hr'))hr.remove();
- function refresh(){let active=0,available=0;const q=search.value.trim().toLowerCase();
+ const empty=document.createElement('p');empty.className='studio-layer-empty';empty.setAttribute('role','status');empty.hidden=true;panel.append(empty);
+ function refresh(){let active=0,available=0,matched=0;const q=search.value.trim();
+  if(q&&!filtering){for(const {section} of sections)savedOpen.set(section,section.open);filtering=true;}
+  if(!q&&filtering){for(const {section} of sections)section.open=savedOpen.get(section)??false;savedOpen.clear();filtering=false;}
   for(const {section,count,inputs,key} of sections){const s=layerSummary(inputs);active+=s.active;available+=s.available;count.textContent=s.active+'/'+s.available;count.title=s.unavailable?label('Unavailable layers')+': '+s.unavailable:'';
-   const matchGroup=label(key).toLowerCase().includes(q);let found=matchGroup;
-   for(const node of section.querySelectorAll<HTMLElement>('.studio-layer-body > label, .studio-layer-body > button, .studio-layer-body > small')){const match=!q||matchGroup||(node.textContent??'').toLowerCase().includes(q);node.hidden=!match;if(match)found=true;const input=node.querySelector('input');if(input instanceof HTMLInputElement)node.classList.toggle('studio-layer-unavailable',input.disabled);}
-   section.hidden=!!q&&!found;if(q&&found)section.open=true;
+   const matchGroup=matchesLayerSearch(q,key,label(key));let found=matchGroup;
+   for(const node of section.querySelectorAll<HTMLElement>('.studio-layer-body > label, .studio-layer-body > button, .studio-layer-body > small')){const match=!q||matchGroup||matchesLayerSearch(q,node.textContent??'',originalLabels.get(node)??'');node.hidden=!match;if(match)found=true;const input=node.querySelector('input');if(input instanceof HTMLInputElement)node.classList.toggle('studio-layer-unavailable',input.disabled);}
+   section.hidden=!!q&&!found;if(found)matched++;if(q&&found)section.open=true;
   }
   // Preferences, not a count of rendered geometry; adaptive overview may suppress borders.
-  total.textContent=' '+active+'/'+available;total.title=label('Enabled available layer controls');
+  empty.hidden=!q||matched>0;empty.textContent=label('No matching map layers');total.textContent=' '+active+'/'+available;total.title=label('Enabled available layer controls');
  }
  panel.addEventListener('change',refresh);panel.addEventListener('map-layer-refresh',refresh);search.addEventListener('input',refresh);parent?.addEventListener('toggle',refresh);
  const observer=new MutationObserver(refresh);for(const {inputs} of sections)for(const input of inputs)observer.observe(input,{attributes:true,attributeFilter:['disabled','checked']});
@@ -63,17 +67,17 @@ export function groupMapLayers(panel:HTMLElement,label:Label){
 }
 
 // Existing authoring controls are moved (not cloned); native guards and listeners remain intact.
-export function mountMapTools(layout:HTMLElement,toolbar:HTMLElement,label:Label,mode:HTMLSelectElement,focus:(key:InspectorSection)=>void){
+export function mountMapTools(layout:HTMLElement,toolbar:HTMLElement,label:Label,mode:HTMLSelectElement,focus:(key:InspectorSection)=>void,canEdit:()=>boolean=()=>true){
  const root=document.createElement('aside');root.className='studio-map-tools';root.setAttribute('aria-label',label('Map tools'));
- const top=document.createElement('div'),heading=document.createElement('h3'),hide=document.createElement('button'),edit=document.createElement('button'),hint=document.createElement('p'),content=document.createElement('div'),tabs=document.createElement('div');
- top.className='studio-map-tools-head';heading.textContent=label('Map tools');hide.type=edit.type='button';hide.className='studio-map-tools-toggle';hide.setAttribute('aria-expanded','true');tabs.className='studio-map-workspaces';tabs.setAttribute('role','group');tabs.setAttribute('aria-label',label('Map workspaces'));content.className='studio-map-tools-content';hint.className='studio-map-tools-hint';
- const groups=new Map<MapWorkspace,HTMLElement>(),buttons=new Map<MapWorkspace,HTMLButtonElement>();let active:MapWorkspace=workspaceForMode(mode.value,'province'),editing=false,collapsed=false;
+ const top=document.createElement('div'),heading=document.createElement('h3'),hide=document.createElement('button'),edit=document.createElement('button'),hint=document.createElement('p'),selection=document.createElement('p'),availability=document.createElement('div'),content=document.createElement('div'),tabs=document.createElement('div');
+ top.className='studio-map-tools-head';heading.textContent=label('Map tools');hide.type=edit.type='button';hide.className='studio-map-tools-toggle';hide.setAttribute('aria-expanded','true');tabs.className='studio-map-workspaces';tabs.setAttribute('role','group');tabs.setAttribute('aria-label',label('Map workspaces'));content.className='studio-map-tools-content';hint.className='studio-map-tools-hint';selection.className='studio-map-selection';selection.setAttribute('aria-live','polite');availability.className='studio-map-availability';
+ const groups=new Map<MapWorkspace,HTMLElement>(),buttons=new Map<MapWorkspace,HTMLButtonElement>();let active:MapWorkspace=workspaceForMode(mode.value,'province'),editing=false,collapsed=false,selected:string|null=null;
  for(const [key,title] of MAP_WORKSPACES){const button=document.createElement('button');button.type='button';button.textContent=label(title);button.dataset.mapWorkspace=key;button.addEventListener('click',()=>{active=key;const value=workspaceDefaultMode(key);if(value&&mode.value!==value){const option=Array.from(mode.options).find(o=>o.value===value);if(option&&!option.disabled){mode.value=value;mode.dispatchEvent(new Event('change',{bubbles:true}));}}focus(key);draw();});tabs.append(button);buttons.set(key,button);const group=document.createElement('section');group.dataset.mapToolGroup=key;groups.set(key,group);content.append(group);}
- function draw(){root.classList.toggle('studio-map-tools-collapsed',collapsed);layout.classList.toggle('map-tools-hidden',collapsed);heading.hidden=collapsed;edit.hidden=collapsed;hide.textContent=collapsed?'›':'‹';hide.title=label(collapsed?'Show map tools':'Hide map tools');hide.setAttribute('aria-label',hide.title);hide.setAttribute('aria-expanded',String(!collapsed));edit.textContent=label(editing?'Edit mode':'View mode');edit.setAttribute('aria-pressed',String(editing));hint.hidden=collapsed;hint.textContent=label(!editing?'Enable edit mode to show tools':groups.get(active)?.childElementCount?'Select a tool':'Select a compatible map entity');content.hidden=collapsed||!editing;
+ function draw(){const editable=canEdit();if(!editable)editing=false;const group=groups.get(active)!;const controls=Array.from(group.querySelectorAll<HTMLButtonElement>('button')).map(b=>({disabled:b.disabled,hidden:!!b.closest('[hidden]')&&b.closest('[hidden]')!==group&&b.closest('[hidden]')!==content}));const state=toolAvailability(selected!==null,editable,controls);root.classList.toggle('studio-map-tools-collapsed',collapsed);layout.classList.toggle('map-tools-hidden',collapsed);heading.hidden=collapsed;edit.hidden=collapsed;hide.textContent=collapsed?'›':'‹';hide.title=label(collapsed?'Show map tools':'Hide map tools');hide.setAttribute('aria-label',hide.title);hide.setAttribute('aria-expanded',String(!collapsed));edit.disabled=!editable;edit.textContent=label(editing?'Edit mode':'View mode');edit.setAttribute('aria-pressed',String(editing));selection.hidden=availability.hidden=hint.hidden=collapsed;selection.textContent=selected??label('No map entity selected');availability.textContent=label('Enabled tool controls')+' '+state.available+'/'+state.total;availability.hidden=collapsed||!editing;hint.textContent=label(!editable?'Read only':!editing?'Enable edit mode to show tools':state.reason==='no-selection'?'Select a compatible map entity':state.reason==='no-tools'?'No tools for this selection':state.reason==='unavailable'?'All tools currently disabled':'Select a tool');content.hidden=collapsed||!editing;
   for(const [key,g] of groups){g.hidden=key!==active;buttons.get(key)!.setAttribute('aria-pressed',String(key===active));}
  }
  hide.addEventListener('click',()=>{collapsed=!collapsed;draw();});edit.addEventListener('click',()=>{editing=!editing;draw();});
  mode.addEventListener('change',()=>{active=workspaceForMode(mode.value,active);focus(active);draw();});
- top.append(heading,hide);root.append(top,edit,hint,content);layout.prepend(root);toolbar.prepend(tabs);draw();
- return {clear(){for(const g of groups.values())g.replaceChildren();},add(key:InspectorSection,node:HTMLElement){if(key!=='overview')groups.get(key)?.append(node);},finish(){draw();},refreshLabels(){heading.textContent=label('Map tools');root.setAttribute('aria-label',heading.textContent);tabs.setAttribute('aria-label',label('Map workspaces'));for(const [key,title] of MAP_WORKSPACES)buttons.get(key)!.textContent=label(title);draw();}};
+ top.append(heading,hide);root.append(top,edit,selection,availability,hint,content);layout.prepend(root);toolbar.prepend(tabs);draw();
+ return {setSelection(title:string|null){selected=title;},clear(){for(const g of groups.values())g.replaceChildren();},add(key:InspectorSection,node:HTMLElement){if(key!=='overview')groups.get(key)?.append(node);},finish(){draw();},refreshLabels(){heading.textContent=label('Map tools');root.setAttribute('aria-label',heading.textContent);tabs.setAttribute('aria-label',label('Map workspaces'));for(const [key,title] of MAP_WORKSPACES)buttons.get(key)!.textContent=label(title);draw();}};
 }

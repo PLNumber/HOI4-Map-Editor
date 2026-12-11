@@ -1,5 +1,10 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"No matching map layers":"검색 결과 없음",
+"No map entity selected":"선택한 지도 대상 없음",
+"Enabled tool controls":"활성 편집 도구",
+"No tools for this selection":"선택 대상에 맞는 도구 없음",
+"All tools currently disabled":"현재 모든 도구 비활성",
 "Filter layers":"레이어 검색",
 "Unavailable layers":"사용 불가 레이어",
 "Enabled available layer controls":"사용 가능한 활성 레이어 설정",

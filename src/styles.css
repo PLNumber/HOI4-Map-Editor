@@ -394,3 +394,11 @@ button.v-primary:disabled{cursor:default}
 .studio-layer-group:not([open])>.studio-layer-body{display:none}
 #v-metric-legend{max-height:42%;overflow:auto;pointer-events:auto}
 #v-metric-legend div{overflow-wrap:anywhere}
+
+/* D01-2d: selection and tool state, independent from renderer and native editing rules. */
+.studio-map-selection,.studio-map-availability{font-size:11px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.studio-map-selection{padding:7px;border:1px solid #425564;border-radius:4px;color:#dce7ee;background:#253542}
+.studio-map-availability{color:#b9cddc;font-variant-numeric:tabular-nums}
+.studio-map-tools-content button:disabled{opacity:.55;cursor:not-allowed}
+.studio-layer-empty{grid-column:1/-1;font-size:12px;color:#b9cddc;margin:4px}
+.studio-layer-empty[hidden]{display:none!important}

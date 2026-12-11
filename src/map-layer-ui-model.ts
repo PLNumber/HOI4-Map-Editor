@@ -10,3 +10,8 @@ export function boundedLegend(rows:readonly LegendEntry[],limit=15){
  const ordered=[...unique.values()].sort((a,b)=>a.key.localeCompare(b.key)||a.color.localeCompare(b.color));
  return {rows:ordered.slice(0,limit),omitted:Math.max(0,ordered.length-limit)};
 }
+
+// Search both the original and currently translated labels, without changing layer preferences.
+export function matchesLayerSearch(query:string,...labels:string[]){
+ const q=query.trim().toLowerCase();return !q||labels.some(s=>s.toLowerCase().includes(q));
+}

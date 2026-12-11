@@ -1767,7 +1767,7 @@ function mount(b:Bundle,local:boolean){
   bar.append(title,actions);inspectTarget.append(bar);if(provinceActions.childElementCount){const section=document.createElement('section');section.className='studio-map-action-section';const h=document.createElement('h3');h.textContent=t('Province tools');section.append(h,provinceActions);mapInspector.target('province').append(section);}
  }
  function quarantineSession(){
-  edits.invalidate();canEdit=false;projectSave.disabled=true;projectOpen.disabled=true;refreshEditButtons();
+  edits.invalidate();canEdit=false;projectSave.disabled=true;projectOpen.disabled=true;refreshEditButtons();select(selected);
   status.textContent=t('Session recovery failed; reopen the editor before editing');
  }
  function replayJournal(direction:'undo'|'redo'){
@@ -2073,7 +2073,7 @@ function mount(b:Bundle,local:boolean){
  function select(id:number|null){
   selected=id;hi.removeAttribute('d');selectedLine.removeAttribute('d');
   const p=id===null?undefined:byId.get(id);
-  const preferred:InspectorSection=mode==='region'?'region':stateMode()?'state':mode==='owner'?'overview':'province';mapInspector.reset((p?.id??'none')+':'+mode,p?t('Province ID')+' '+p.id+(p.state!==null?' · '+t('State ID')+' '+p.state:''):t('Inspect a region'),p?preferred:'overview',!!p&&railSelection.length>0);inspectTarget=mapInspector.target('overview');
+  const preferred:InspectorSection=mode==='region'?'region':stateMode()?'state':mode==='owner'?'overview':'province';mapInspector.reset((p?.id??'none')+':'+mode,p?t('Province ID')+' '+p.id+(p.state!==null?' · '+t('State ID')+' '+p.state:''):t('Inspect a region'),p?preferred:'overview',!!p&&railSelection.length>0,!!p);inspectTarget=mapInspector.target('overview');
   if(!p){syncGpuSelection(new Set<number>(), '');heading('Inspect a region');field('Provinces',b.provinces.length);field('States',Object.keys(b.states).length);field('Indexed source files',inventory?.files.length??'Not loaded');field('Railway definitions',rails?.length??'Not loaded');field('Supply records',supply?.length??'Not loaded');field('Special adjacencies',special?.length??'Not loaded');for(const [category,defs] of catalog)field(category+' definition blocks',defs.length);field('Strategic regions',Object.keys(b.regions).length);field('Impassable states',Object.values(b.states).filter(s=>s.impassable==='yes').length);field('Blocked province pairs',b.blocked_pairs==null?'Not loaded':blocked.size);field('Blocked pairs without shared edge',b.blocked_pairs==null?'Not loaded':blocked.size-drawnBlocked.size);status.textContent=mode==='owner'?b.political_status:t('Select a province or search an ID.');mapInspector.finish();return;}
   if(rasterDraft.size)field('Raster draft',rasterDraft.size+' · '+t('Atlas geometry reflects the current raster draft; external references require review.'));
   const editable=state(p);inspectTarget=mapInspector.target('state');if(canEdit&&editable)inspectorEditAction(editable,p);else if(canEdit&&p.kind==='land'){inspectTarget=mapInspector.target('province');const button=document.createElement('button');button.type='button';button.textContent=t('Edit province definition');button.dataset.mapTools='true';button.addEventListener('click',()=>openProvinceDefinition(p));inspectTarget.append(button);}
@@ -2486,7 +2486,7 @@ function mount(b:Bundle,local:boolean){
   if(!canRestoreCheckpoint())throw Error('Session no longer clean');verifiedCheckpointRaw=raw;return raw;
  },canRestore:canRestoreCheckpoint,checkRestore:raw=>{const slices=compositeCheckpoint(raw);checkCompositeTopology(raw,slices);if(slices){const tags=checkpointCountryTags(raw,politicalTags);for(const slice of slices)checkCheckpointSlice(slice.raw,true,tags);}else checkCheckpointSlice(raw);},restore:restoreCheckpoint});
  const studioShell=mountStudioShell(t);
- const mapTools=mountMapTools(layout,document.querySelector<HTMLElement>('.studio-map-toolbar')!,t,modeEl,key=>mapInspector.focusSection(key));mapInspector.connectTools(mapTools);
+ const mapTools=mountMapTools(layout,document.querySelector<HTMLElement>('.studio-map-toolbar')!,t,modeEl,key=>mapInspector.focusSection(key),()=>canEdit);mapInspector.connectTools(mapTools);
  languageEl.addEventListener('change',()=>{language=languageEl.value==='ko'?'ko':'en';try{localStorage.setItem('hoi4-atlas-language',language);}catch{/* unavailable */}document.documentElement.lang=language;translateStatic(language);for(const translate of domainTranslations)translate(language);studioShell.refreshLabels();mapInspector.refreshLabels();mapTools.refreshLabels();studioShell.invalidate(true);refreshAtlasTag();refreshEditButtons();sidebar.textContent=t(inspector.hidden?'Show inspector':'Hide inspector');for(const [i,o] of Array.from(metricEl.options).entries())o.textContent=t(metrics[i].label);for(const o of Array.from(sourceCategory.options))o.textContent=t(o.value||'All sources');refreshNames();refreshCount();syncOverlayControls();changeMode();sourceSummary();envMessage();});
  refreshCount();
  borders();visibility();fit();changeMode();perf.textContent='Initializing WebGL 2…';renderer.value='gpu';activateRenderer();void loadSources();
