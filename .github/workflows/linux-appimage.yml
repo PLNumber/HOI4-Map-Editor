@@ -5,6 +5,10 @@ on:
     branches: ['feature/**']
     paths:
       - '.github/workflows/linux-appimage.yml'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'tests/**'
+      - 'package*.json'
 permissions:
   contents: read
 concurrency:
