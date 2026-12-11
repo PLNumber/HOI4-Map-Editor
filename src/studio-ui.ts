@@ -36,11 +36,11 @@ export function guardStudioOptions<T extends object>(id:string,options:T):T{
  }});
 }
 const domainLabels:Record<string,string>={mapSources:'Map source settings',sharedScripts:'Shared scripts',countries:'Countries',flags:'Flags',ideologies:'Ideologies',characters:'Characters',focus:'National focuses',ideas:'Ideas and national spirits',countryTraits:'Country traits',unitTraits:'Unit leader traits',advisorCategories:'Advisor categories'};
-export function mountStudioShell(label:Label){
+export function mountStudioShell(label:Label,sourceLayerLabels:ReadonlyMap<string,string>=new Map()){
  const header=document.querySelector<HTMLElement>('body > header')!,layout=document.querySelector<HTMLElement>('.vanilla-layout')!;
  const get=(id:string)=>document.getElementById(id)!;
  const brand=header.querySelector('strong')!,tag=header.querySelector<HTMLElement>('.tag')!;
- const layer=header.querySelector<HTMLElement>('.v-layer-menu')!;const refreshLayerLabels=groupMapLayers(layer.querySelector<HTMLElement>('.v-layer-panel')!,label);
+ const layer=header.querySelector<HTMLElement>('.v-layer-menu')!;const refreshLayerLabels=groupMapLayers(layer.querySelector<HTMLElement>('.v-layer-panel')!,label,sourceLayerLabels);
  const menu=document.createElement('div');menu.className='studio-menubar';
  const menuLabels:{node:HTMLElement;key:string}[]=[];
  function caption(node:HTMLElement,key:string){menuLabels.push({node,key});node.textContent=label(key);}
