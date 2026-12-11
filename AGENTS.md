@@ -237,3 +237,6 @@
 
 ## Product goals and acceptance (user directive)
 - [PROJECT_GOALS.md](PROJECT_GOALS.md) defines the authoritative five required product goals: inspect vanilla folders, inspect existing mod folders, create a personal mod, reopen and inspect the created mod, and comprehensive native HOI4 modding. README.md summarizes them. All five are required; audit each domain against them and distinguish source browsing, authoring, save/reopen/export and actual engine verification. Follow native fidelity and immutable-reference rules above. Do not confuse the stated target with implemented coverage.
+
+## Active development sequence (2026-12-11)
+- [docs/domain-roadmap.md](docs/domain-roadmap.md) is the authoritative cross-domain development order, current resume point and milestone status. Read it and relevant research/HISTORY.md before continuing any prior chat; preserve the 18 domain IDs and existing authoring work IDs. Update the roadmap when milestone status, priorities or blockers change, and log concrete evidence in HISTORY.md. Work on related batches of 2–3 units; do not mark implementation as acceptance or merge unverified changes. Existing product goals, native fidelity and branch/approval rules remain in force.
