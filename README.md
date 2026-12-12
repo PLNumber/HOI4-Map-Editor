@@ -54,7 +54,7 @@ Hearts of Iron IV(HOI4)의 바닐라와 기존 모드를 조회하고, 사용자
 
 ### 현재 개발 위치
 
-- 지도 D01-2c 오류 및 회귀 테스트 정비(D01-A) 후 [quick CI](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 648/648 통과. D01-B (D01-2d) UI 개선 반영, 중간 quick/browser 650/650 모델 검사 통과. Linux 패키징/시작 검사 통과, [Windows 통합 재검수](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 5/5 통과 (모델 650/650, Rust 187 통과/1 제외, studio-batch 22/22, 패키징 포함). 부분 바닐라 실제 Linux GUI 조회 통과. D01-C1 모델 651/651, 합성 UI 23/23 통과. **현재: D01-C2 native 생명주기 감사 및 C3 브러시 연결성/BMP 검증 보강 → quick/native 검수.**
+- 지도 D01-2c 오류 및 회귀 테스트 정비(D01-A) 후 [quick CI](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 648/648 통과. D01-B (D01-2d) UI 개선 반영, 중간 quick/browser 650/650 모델 검사 통과. Linux 패키징/시작 검사 통과, [Windows 통합 재검수](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 5/5 통과 (모델 650/650, Rust 187 통과/1 제외, studio-batch 22/22, 패키징 포함). 부분 바닐라 실제 Linux GUI 조회 통과. D01-C1 모델 651/651, 합성 UI 23/23 통과. C3 경계 검증 652 모델/188 Rust 통과. **현재: C3 ID/RGB·분리 계획 검증 → C4 복수 프로빈스 생명주기 작업 (Codex 권장).**
 - 지도 분야 이후 국가 → 정치·인물 → 중점 → 이벤트·디시전·외교 → 군사·경제·기술 → 정보기관·AI → 그래픽·인터페이스·음악·현지화·게임 시스템을 전수 감사하고 보완합니다. 공통 기반 및 공통 스크립트는 상시 병행합니다.
 - 구현, CI, 실제 GUI, 실제 HOI4 게임 검수는 별개입니다. 이전 통합 빌드 성공을 최신 지도 버전의 성공으로 간주하지 않습니다.
 - 상세 진행 상황·완료 조건: [개발 로드맵](docs/domain-roadmap.md). 실제 작업 이력: [HISTORY.md](HISTORY.md).

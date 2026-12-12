@@ -240,3 +240,7 @@
 
 ## Active development sequence (2026-12-11)
 - [docs/domain-roadmap.md](docs/domain-roadmap.md) is the authoritative cross-domain development order, current resume point and milestone status. Read it and relevant research/HISTORY.md before continuing any prior chat; preserve the 18 domain IDs and existing authoring work IDs. Update the roadmap when milestone status, priorities or blockers change, and log concrete evidence in HISTORY.md. Work on related batches of 2–3 units; do not mark implementation as acceptance or merge unverified changes. Existing product goals, native fidelity and branch/approval rules remain in force.
+
+
+## Codex collaboration (2026-12-12)
+- For changes spanning native planners, authoritative topology, checkpoint schema/journal replay, export and real local GUI verification, assess whether the user's local Codex workspace is more appropriate than incremental remote edits. When justified, request Codex explicitly with the exact feature branch/starting revision, bounded work package, existing research, acceptance tests and remaining constraints. Do not request Codex for every small edit. Respect the current branch and remote; commit and push only relevant verified changes, never force-push or merge into develop/main without the required review. Record test evidence and limitations in HISTORY.md and docs/domain-roadmap.md. Do not claim that Codex has executed a task merely because a prompt was provided.

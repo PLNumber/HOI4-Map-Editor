@@ -67,7 +67,7 @@
 |---|---|---|---|
 | D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 및 quick CI 통과 |
 | D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 통합 CI/패키징 및 부분 바닐라 GUI 조회 통과; 전체 편집/게임 검수 미완료 |
-| D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 진행: C1 검수 통과, C2 native 감사/C3 경계 연결성 보강 |
+| D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 진행: C1/C2/C3 경계 검수 통과, C3 ID/RGB 검증 추가 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
 | D01-E | 전략지역·대륙 | 지역 편집, 기후·해군 속성·대륙 정의 및 ID 참조 검증 | 부분 구현 |
 | D01-F | 환경 | 강 연속성·합류·해안·지형·고도·수목·도시 레이어와 원본 BMP 팔레트/좌표 정확도 | 부분 구현 |
@@ -308,7 +308,7 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - 삭제 사유는 확인되지 않았으므로 기존 검증 범위 복원을 선택했다. 신규 앱 동작이나 native 게임 의미는 변경하지 않았다.
 - [Quick CI 48745588471](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 통과 (b3a782b: 648/648 모델 테스트, TypeScript, lock 무변경). 복원한 혼합 체크포인트 테스트 통과. Linux 트리거 복원은 설정 변경이며 실제 패키지 미검증. 이후 D01-B (D01-2d) 진행 및 묶음 통합 빌드/GUI 검수.
 
-다음 작업: **D01-C3 경계 검증 CI 확인 → C3 RGB/ID/참조 검증 → C4 생명주기 확장**. 게임 인수검수는 별도.
+다음 작업: **D01-C3 ID/RGB 검증 CI 확인 → C4 복수 생명주기 작업 (Codex 권장)**. 게임 인수검수는 별도.
 
 ### D01-B1/B2 갱신 (2026-12-11)
 
@@ -339,3 +339,9 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - `mod_export.rs`와 checkpoint: 단일 `newProvince`/`mergedProvince` 계획 및 원본 재계산, brush와 identity 혼합 금지, 교통/배치 원본 형상 요구. membership conservation 및 복원 preflight/undo/redo는 유지. 다중 생성/임의 ID 삭제·해안 변경은 스키마/참조 재설계 없이 허용하지 않는다.
 - `province_raster.rs` 및 TS 기존 브러시는 영역 소멸/해안/원본 RGB를 제한하지만 분리 영역 수 증가를 막지 않았다. [41aa73b](https://github.com/PLNumber/HOI4-Map-Editor/commit/41aa73b16e54793fc79bc62ca057cf2f65b4683c): TS Apply/restore/undo 경로와 Rust export에서 영향받은 프로빈스의 평면 4-neighbor 연결 성분 수를 원본과 비교, 증가 거부. 기존 섬은 허용하며 성분 수가 같다는 사실만으로 위치·게임 의미의 보존을 증명하지 않는다. Native BMP 재디코딩 후 전체 예상 ID 배열 비교. 새 회귀 사례 포함, [quick/native 48758917286](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48758917286) 검수 중. 전체 지도 규모 성능 및 실제 원본 편집/게임 검수는 후속. 신규 패키지 없음.
 - C3 나머지: 정의 CSV/색상·ID 일관성 및 원본 참조/위치 영향 분석, 안전한 오류 안내. C4에서 복수 계획, 임의 ID 삭제 및 참조 이관 연구. native 제한 유지.
+
+### D01-C3 — ID/RGB·분리 계획 무결성 (2026-12-12)
+
+- 41aa73b quick/native 48758917286 통과: TS 모델 652/652, Rust 188 passed/1 ignored, 경계 분리 방지 회귀 포함. 실제 원본 편집 성능/게임 검수는 미실시.
+- 928f4e7: 신규 분리 IPC 응답의 요청 source/state/region/rectangle, 원본 terrain/continent, visible ID/RGB 충돌 및 native 예약색/실험 한도 검증을 추가. 실제 할당은 미사용 definition 행도 보는 native allocator가 담당하므로 화면 최대 ID+1을 강제하지 않는다. 동일 검사를 identity checkpoint에 적용. native definition 속성 편집 전후에는 전체 CSV를 기존 exact loader로 다시 해석해 ID/RGB/type 매핑 보존을 비교하고 중복/잘못된 비대상 행도 거부. [quick/native 48929377285](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48929377285) 요청됨. 원본 전체 참조 이관을 구현한 것은 아니다. 로컬 실행 환경 접근 오류로 새 실제 바닐라 분석/검수 미실시.
+- C4-1 권장 Codex 작업: 단일 split/merge 계획이 차지하는 TS session/projectPayload, Rust export/preflight, checkpoint validation/replay 및 UI guards 전체 의존관계와 실제 바닐라/선택 모드의 typed province references(철도/보급/인접/시설/위치/VP/현지화/스크립트)를 감사한다. 다중 계획의 후보 스키마와 버전 호환, 불변조건/테스트를 설계한 뒤 안전한 좁은 단위(복수 내륙 split부터)를 구현한다. 현재 원본 보호, ID 할당, 참조 차단, 단일 계획 호환은 우회하지 않는다. 임의 ID 삭제/해안 유형 전환은 후속 연구로 남긴다. 실제 Windows GUI 및 원본 회귀는 로컬 Codex 환경이 적합하다. 사용자 승인 없이 develop/main 병합 금지.
