@@ -164,6 +164,19 @@ fn validate_restore_map_files(source:&Path,payload:&str)->Result<(),String>{
   if !v["newProvince"].is_null()&&!v["mergedProvince"].is_null(){return Err("Multiple province identity changes unsupported".into());}
   let fields=v.as_object().ok_or("Invalid province identity checkpoint")?;
   for (key,value) in fields{if !matches!(key.as_str(),"newProvince"|"mergedProvince"|"changes"|"regionChanges")&&!(value.is_null()||value.as_array().is_some_and(|a|a.is_empty())){return Err("Restore province identity separately from other changes".into());}}
+  if v["newProvince"].get("plans").is_some(){
+   let batch:crate::province_create::SplitBatch=serde_json::from_value(v["newProvince"].clone()).map_err(err)?;
+   if batch.plans.len()<2{return Err("Invalid split batch size".into());}
+   let prepared=crate::province_create::prepare_plans(source,&batch.plans)?;
+   for (key,files) in [("changes",&prepared.states),("regionChanges",&prepared.regions)]{
+    let rows=v[key].as_array().ok_or("Missing membership rows")?;let mut seen=std::collections::HashSet::new();
+    if rows.len()!=files.len(){return Err("Split membership row count differs".into());}
+    for row in rows{let path=row["source"].as_str().ok_or("Missing source")?;
+     if !seen.insert(path)||files.get(path).map(String::as_str)!=row["modified"].as_str()||row["new_file"]!=false||row["deleted"]!=false||!row["names"].as_array().is_some_and(|a|a.is_empty()){return Err("Split membership differs from native batch".into());}
+    }
+   }
+   return crate::mod_export::validate_checkpoint_composite(source,&v);
+  }
   if !v["changes"].as_array().is_some_and(|a|a.len()==1)||!v["regionChanges"].as_array().is_some_and(|a|a.len()==1){return Err("Expected exactly one state and region change".into());}
   if !v["newProvince"].is_null(){
    let plan:crate::province_create::SplitPlan=serde_json::from_value(v["newProvince"].clone()).map_err(err)?;
@@ -201,9 +214,49 @@ pub async fn read_project_checkpoint_for_restore(id:String)->Result<String,Strin
  }).await.map_err(err)?
 }
 #[cfg(test)]
-mod tests{
+pub(crate) mod tests{
  use super::*;
  fn payload()->String{let mut map=serde_json::Map::new();for key in ["changes","definitionChanges","pixelChanges","regionChanges","transportChanges","environmentChanges","placementChanges","countryChanges","countryNames","countryCultures","countryFlags","countryPolitics","countryReferences","newCountry","ideologyDrafts","ideologyColorEdits","ideologyLocEdits","ideologyTypeExtensions","ideologyRuleEdits","ideologyModifierEdits","ideologyIcons","ideologyAttributeEdits","ideologyFactionNames","characterDrafts","countryTraitDrafts","unitTraitDrafts","originalCharacterDrafts"]{map.insert(key.into(),Value::Array(vec![]));}for key in ["newProvince","mergedProvince","countryColor","advisorCategory"]{map.insert(key.into(),Value::Null);}serde_json::to_string(&map).unwrap()}
+ pub(crate) fn verify_split_roundtrip(game:&Path,prepared:&crate::province_create::PreparedSplits){
+  let dir=std::env::temp_dir().join(format!("hoi4-split-roundtrip-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir(&dir).unwrap();let dir=fs::canonicalize(dir).unwrap();
+  let mut v:Value=serde_json::from_str(&payload()).unwrap();v["newProvince"]=if prepared.plans.len()==1{serde_json::json!(prepared.plans[0])}else{serde_json::json!({"plans":prepared.plans})};
+  let mut originals=std::collections::BTreeMap::new();for path in ["map/definition.csv","map/provinces.bmp"]{originals.insert(path.to_string(),fs::read(game.join(path)).unwrap());}
+  for (field,key,files) in [("changes","state_id",&prepared.states),("regionChanges","region_id",&prepared.regions)]{
+   v[field]=Value::Array(files.iter().map(|(path,raw)|{let block=if field=="changes"{"state"}else{"strategic_region"};let(id,_)=crate::vanilla_loader::export_membership(raw,block).unwrap();let before=fs::read_to_string(game.join(path)).unwrap();originals.insert(path.clone(),before.as_bytes().to_vec());serde_json::json!({"source":path,"original":before,"modified":raw,"new_file":false,"deleted":false,(key):id,"names":[]})}).collect());
+  }
+  let raw=v.to_string();validate_restore_map_files(game,&raw).unwrap();let saved=save_at(&dir,"installed-opt-in",raw.clone()).unwrap();assert_eq!(read_at(&dir,"installed-opt-in",&saved.id).unwrap(),raw);
+  let package=crate::mod_export::export_checkpoint(&dir,game,&v,false).unwrap();let package=Path::new(&package);let output=package.join(package.file_name().unwrap());
+  assert_eq!(fs::read(output.join("map/provinces.bmp")).unwrap(),prepared.bmp);assert_eq!(fs::read_to_string(output.join("map/definition.csv")).unwrap(),prepared.csv);
+  for (path,raw) in prepared.states.iter().chain(&prepared.regions){assert_eq!(fs::read_to_string(output.join(path)).unwrap(),*raw);}
+  for (path,bytes) in originals{assert_eq!(fs::read(game.join(path)).unwrap(),bytes);}
+  fs::remove_dir_all(dir).unwrap();
+ }
+ #[test]fn multiple_split_checkpoint_native_export_and_tamper_guards(){
+  use crate::province_create::{prepare_batch,prepare_plans,SplitRequest};
+  let dir=std::env::temp_dir().join(format!("hoi4-multi-split-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+  let game=dir.join("game");let app=dir.join("app");fs::create_dir_all(&app).unwrap();for d in ["map/strategicregions","history/states"]{fs::create_dir_all(game.join(d)).unwrap();}
+  let csv="\u{feff}0;0;0;0;land;false;unknown;0\r\n1;1;2;3;land;false;plains;1\r\n2;3;4;5;land;false;forest;2\r\n7;9;8;7;land;false;plains;1\r\n";fs::write(game.join("map/definition.csv"),csv).unwrap();
+  let (w,h)=(13usize,8usize);let stride=(w*3+3)&!3;let mut bmp=vec![42u8;54+stride*h];bmp[..54].fill(0);bmp[..2].copy_from_slice(b"BM");bmp[10..14].copy_from_slice(&54u32.to_le_bytes());bmp[14..18].copy_from_slice(&40u32.to_le_bytes());bmp[18..22].copy_from_slice(&(w as i32).to_le_bytes());bmp[22..26].copy_from_slice(&(-(h as i32)).to_le_bytes());bmp[26..28].copy_from_slice(&1u16.to_le_bytes());bmp[28..30].copy_from_slice(&24u16.to_le_bytes());
+  for y in 0..h{for x in 0..w{bmp[54+y*stride+x*3..54+y*stride+x*3+3].copy_from_slice(if x<6{&[3,2,1]}else{&[5,4,3]});}}fs::write(game.join("map/provinces.bmp"),&bmp).unwrap();
+  for id in [1,2]{for (folder,block) in [("history/states","state"),("map/strategicregions","strategic_region")]{fs::write(game.join(format!("{folder}/{id}.txt")),format!("\u{feff}{block}={{id={id} provinces={{{id} # keep\r\n}} history={{unknown={{x=1}}}}}}\r\n")).unwrap();}}
+  let req=|source,state,region,x,y|SplitRequest{source,state,region,rect:serde_json::from_value(serde_json::json!({"x":x,"y":y,"width":2,"height":2})).unwrap()};
+  let requests=[req(1,1,1,1,1),req(1,1,1,3,4),req(2,2,2,8,2)];let prepared=prepare_batch(&game,&requests).unwrap();assert_eq!(prepared.plans.iter().map(|p|p.id).collect::<Vec<_>>(),vec![8,9,10]);
+  assert_eq!(prepared.bmp[..54],bmp[..54]);for y in 0..h{assert_eq!(prepared.bmp[54+y*stride+w*3],42);}
+  assert!(prepare_batch(&game,&[]).is_err());assert!(prepare_batch(&game,&vec![requests[0].clone();33]).is_err());
+  let mut v:Value=serde_json::from_str(&payload()).unwrap();v["newProvince"]=serde_json::json!({"plans":prepared.plans});
+  for (field,key,files) in [("changes","state_id",&prepared.states),("regionChanges","region_id",&prepared.regions)]{
+   v[field]=Value::Array(files.iter().map(|(path,raw)|{let block=if field=="changes"{"state"}else{"strategic_region"};let(id,_)=crate::vanilla_loader::export_membership(raw,block).unwrap();serde_json::json!({"source":path,"original":fs::read_to_string(game.join(path)).unwrap(),"modified":raw,"new_file":false,"deleted":false,(key):id,"names":[]})}).collect());
+  }
+  let app=fs::canonicalize(&app).unwrap();let raw=v.to_string();validate_restore_map_files(&game,&raw).unwrap();let saved=save_at(&app,"synthetic",raw.clone()).unwrap();let restored=read_at(&app,"synthetic",&saved.id).unwrap();assert_eq!(restored,raw);
+  let output=crate::mod_export::export_checkpoint(&app,&game,&v,false).unwrap();let output=std::path::Path::new(&output);let output=output.join(output.file_name().unwrap());
+  assert_eq!(fs::read(output.join("map/provinces.bmp")).unwrap(),prepared.bmp);assert_eq!(fs::read_to_string(output.join("map/definition.csv")).unwrap(),prepared.csv);
+  assert_eq!(fs::read(game.join("map/provinces.bmp")).unwrap(),bmp);assert_eq!(fs::read_to_string(game.join("map/definition.csv")).unwrap(),csv);
+  let mut stale=prepared.plans.clone();stale[1].rgb=stale[0].rgb.clone();assert!(prepare_plans(&game,&stale).is_err());stale=prepared.plans.clone();stale.swap(0,1);assert!(prepare_plans(&game,&stale).is_err());
+  assert!(prepare_batch(&game,&[requests[0].clone(),requests[0].clone()]).is_err());assert!(prepare_batch(&game,&[requests[0].clone(),req(8,1,1,1,1)]).is_err());assert!(prepare_batch(&game,&[req(1,2,1,1,1)]).is_err());
+  let mut bad=v.clone();bad["changes"][0]["modified"]=serde_json::json!("state={id=1 provinces={1 8}}");assert!(validate_restore_map_files(&game,&bad.to_string()).is_err());
+  fs::write(game.join("map/definition.csv"),csv.replace("7;9;8;7","8;9;8;7")).unwrap();assert!(validate_restore_map_files(&game,&raw).is_err());
+  fs::remove_dir_all(&dir).unwrap();
+ }
  #[test]fn shared_script_checkpoint_shape_and_stale_guard(){
   let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
   let dir=std::env::temp_dir().join(format!("hoi4-checkpoint-shared-{}-{stamp}",std::process::id()));fs::create_dir(&dir).unwrap();let dir=fs::canonicalize(dir).unwrap();

@@ -54,7 +54,7 @@ Hearts of Iron IV(HOI4)의 바닐라와 기존 모드를 조회하고, 사용자
 
 ### 현재 개발 위치
 
-- 지도 D01-2c 오류 및 회귀 테스트 정비(D01-A) 후 [quick CI](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471) 648/648 통과. D01-B (D01-2d) UI 개선 반영, 중간 quick/browser 650/650 모델 검사 통과. Linux 패키징/시작 검사 통과, [Windows 통합 재검수](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 5/5 통과 (모델 650/650, Rust 187 통과/1 제외, studio-batch 22/22, 패키징 포함). 부분 바닐라 실제 Linux GUI 조회 통과. D01-C1 모델 651/651, 합성 UI 23/23 통과. C3 경계 검증 652 모델/188 Rust 통과. **현재: C3 ID/RGB·분리 계획 검증 → C4 복수 프로빈스 생명주기 작업 (Codex 권장).**
+- **현재: D01-C4-1 복수 내륙 프로빈스 생성·분리 구현 및 로컬 바닐라 저장·복원·출력 검수 완료.** 모델 658/658, Rust 190 통과/2 제외와 실제 설치 opt-in 1개, Windows WebView2의 두 번 생성·Undo/Redo·재복원·native 출력 검증 통과. 원본 지도·주 파일 1,472개 해시 변경 0. 새 원격 CI/설치 패키지·게임 검수는 별도다. 이전 [D01-A quick CI](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48745588471), [D01-B 통합 검수](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48752079932) 및 C1~C3 근거는 HISTORY에 보존한다.
 - 지도 분야 이후 국가 → 정치·인물 → 중점 → 이벤트·디시전·외교 → 군사·경제·기술 → 정보기관·AI → 그래픽·인터페이스·음악·현지화·게임 시스템을 전수 감사하고 보완합니다. 공통 기반 및 공통 스크립트는 상시 병행합니다.
 - 구현, CI, 실제 GUI, 실제 HOI4 게임 검수는 별개입니다. 이전 통합 빌드 성공을 최신 지도 버전의 성공으로 간주하지 않습니다.
 - 상세 진행 상황·완료 조건: [개발 로드맵](docs/domain-roadmap.md). 실제 작업 이력: [HISTORY.md](HISTORY.md).
@@ -195,7 +195,7 @@ Typical workflow:
 | Domain | Available examples |
 | --- | --- |
 | State | Manpower, resources, local supplies, buildings, category, ownership/control/core/claim, VP and supported names/history; province transfer, state split/create and restricted merge/removal |
-| Province | Existing terrain/continent properties, inland raster edits, restricted creation/merge |
+| Province | Existing terrain/continent properties, inland raster edits, sequential inland creation/splits, restricted merge |
 | Strategic region | Membership and bounded lifecycle, weather periods, naval terrain and selected modifiers |
 | Transport/environment | Railways, supply nodes, adjacencies, passage rules; indexed terrain/height/rivers/trees/cities raster drafts |
 | Placement | Supported building/unit/weather/ambient/city-group source records |
@@ -204,6 +204,16 @@ Typical workflow:
 | Characters | Independent characters, leader/commander/advisor roles, source-defined advisor slots, traits, portraits, initial recruitment, bounded triggered transfer events and selected original fields |
 
 These are **not** unrestricted CRUD editors. Some operations cannot be combined, depend on unique direct assignments, or require an unchanged session. Unsupported scripts, dynamic scopes, original hard deletion, arbitrary geometry changes, existing-mod import, general focus/event/decision/idea editors, complete project persistence, and full engine/DLC validation remain work in progress. Consult the [authoring roadmap](docs/authoring-roadmap.md) and [development history](HISTORY.md) for precise boundaries.
+
+### D01-C4-1 — 복수 내륙 프로빈스 생성·분리
+
+지도 조회와 편집 모드는 분리되어 있다. 편집 모드에서 원본 육지 프로빈스 선택 → 신규 프로빈스 생성 → 내륙 사각형 선택 → 적용을 반복한다. 같은 원본을 여러 번 또는 서로 다른 원본을 분리할 수 있다. 새 프로빈스를 다시 분리하는 기능은 아직 지원하지 않는다.
+
+- 순서대로 중복 없는 ID/RGB를 예약하고, 픽셀·잔여 연결성·주/전략지역 소속을 검증한다. 생성마다 Undo/Redo 한 단계이며 체크포인트 복원은 한 묶음이다. 기존 단일 계획 체크포인트도 유지한다. 최대 32개, 합계 50,000픽셀, ID 20,000은 편집기 제한이다.
+- File의 체크포인트 저장/저장본에서 생성 세션을 저장·복원하고, 내보내기로 별도 네이티브 모드 패키지를 만든다. 복원은 기존 단일 생성과 같이 소속 토큰만 변경된 생성 기록을 대상으로 한다. 다른 지도 속성·소속 변경과 혼합한 복원은 여전히 제한된다. 원본 설치에는 쓰지 않는다.
+- 브러시·병합·교통·배치·전략지역 구조 편집과 혼합할 수 없다. 기존 ID의 VP·시설·현지화·스크립트·위치 참조는 자동 복제/이관하지 않는다. 신규 영역의 위치·철도·보급 및 게임 로드 검증은 수동 후속 작업이다. 임의 ID 삭제와 해안 변경은 허용하지 않는다.
+
+실제 자료 근거와 형식 호환 정책은 [D01 연구](docs/research/d01-map-domain-audit.md), 검수 결과는 [HISTORY](HISTORY.md)를 참조한다. 모델/native 통과는 게임 호환성 인증이 아니다.
 
 ### Example: change a state's manpower
 

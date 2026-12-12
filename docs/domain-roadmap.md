@@ -63,11 +63,13 @@
 
 기존 작업 번호 D01-1a~D01-2d 및 authoring roadmap B~H 등은 계속 유효하다. 아래 A~L은 남은 과제를 묶은 상위 작업 단위이며, 각 단계 착수 전에 기존 구현/연구를 재확인한다. 의존성에 따라 일부 병행 가능하다.
 
+D01-C4-1은 [복수 내륙 분리 설계](research/d01-map-domain-audit.md#d01-c4-1-설계--복수-내륙-분리-2026-12-12)에 따라 TS/native/checkpoint/export를 함께 확장한다. 단일 형식 호환과 원본 불변을 유지한다.
+
 | ID | 작업 | 완료 조건 | 현 상태 (D01-A 수정 반영) |
 |---|---|---|---|
 | D01-A | 코드 안정화 | D01-2c 중복 번역 키 수정; 혼합 checkpoint 회귀 테스트 제거 사유 및 Linux CI 차이 검토; quick CI 통과 | 수정 및 quick CI 통과 |
 | D01-B | 지도 UI 마무리 | D01-2d: 작업 탭·조회/편집 구분, 선택·도구 가능 상태, 레이어·범례, 독립 패널과 한국어 UI 검증 | 통합 CI/패키징 및 부분 바닐라 GUI 조회 통과; 전체 편집/게임 검수 미완료 |
-| D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | 진행: C1/C2/C3 경계 검수 통과, C3 ID/RGB 검증 추가 |
+| D01-C | 프로빈스 생명주기 | 생성·삭제·분리·병합, RGB/ID·경계·유형·해안·참조를 원자적으로 검증 | C4-1 복수 내륙 분리 구현·로컬 바닐라 저장/복원/출력 검수; 일반 삭제·참조 이관·엔진 미완료 |
 | D01-D | 주 생명주기 | 생성·삭제·분리·병합, 인구·시설·소유권·핵심주·수도·외부 참조 검증 | 제한 구현 |
 | D01-E | 전략지역·대륙 | 지역 편집, 기후·해군 속성·대륙 정의 및 ID 참조 검증 | 부분 구현 |
 | D01-F | 환경 | 강 연속성·합류·해안·지형·고도·수목·도시 레이어와 원본 BMP 팔레트/좌표 정확도 | 부분 구현 |
@@ -78,7 +80,7 @@
 | D01-K | 저장·복원·모드 출력 | 원본 불변, 복합 journal/checkpoint, v1→v2 호환성 또는 명시적 안전 대응, 별도 네이티브 패키지 재열기 | 부분 구현 |
 | D01-L | 통합 인수검수 | 최신 동일 SHA의 quick/frontend/native/browser CI, Windows/Linux 패키지, 실제 GUI 및 HOI4 엔진 검증 | 미완료 |
 
-D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GUI 검수를 수행하고, 이후 C~L의 세부 구현을 기존 근거와 대조한다. 중간 통합 검수는 이후 단계로 미루지 않는다.
+현재 재개점은 D01-C4-1의 제한된 복수 분리 후속 검수 및 C4 참조·배치 연동 연구다. A/B의 이전 검수와 이번 C4-1 로컬 검수를 구별한다. 임의 ID 삭제·해안 변경·참조 자동 이관은 아직 허용하지 않으며, 중간 통합/게임 검수 없이 다음 범위를 완성으로 간주하지 않는다.
 
 ## 분야별 상세 모딩 기능 카탈로그 (2026-12-11)
 
@@ -111,7 +113,7 @@ D01-A → D01-B가 즉시 재개 순서다. D01-2d까지 묶어 통합 빌드/GU
 |---|---|---|---|---|
 | F01-01 | 프로빈스 조회·경계·색상 | map/provinces.bmp, definition.csv | 부분 | SVG/WebGL 및 실제 픽셀 복원 이력; 최신 GUI, 전체 편집 검수 |
 | F01-02 | 프로빈스 ID·RGB·유형·지형·대륙·해안 | map/definition.csv, continent.txt | 제한 | 일부 속성 및 제한된 생명주기; 육지/해양/호수 전환, 해안 정합성 |
-| F01-03 | 프로빈스 생성·삭제·분리·병합·픽셀 경계 | map/provinces.bmp, definition.csv | 제한 | D2~D4 기반; C1 사전조건 검수 통과; C2 native 감사 및 C3 연결성 검사; 다중 작업, 임의 ID 및 참조 이관 미완료 |
+| F01-03 | 프로빈스 생성·삭제·분리·병합·픽셀 경계 | map/provinces.bmp, definition.csv | 제한 | C4-1 순차 복수 내륙 분리·Undo/Redo·체크포인트·native 출력 및 로컬 바닐라 검수; 생성/병합/브러시 혼합, 임의 ID 삭제·해안·참조 이관·엔진 미완료 |
 | F01-04 | 주 생성·삭제·분리·병합·소속 | history/states | 제한 | C1~C3 기반; 임의 삭제 및 외부 참조, 복합 원자성 |
 | F01-05 | 주 인력·유형·건설 계수·자원·지역 보급 | history/states, common/state_category, resources | 제한 | 기존 직접 값 수정; 날짜/조건 및 신규 정의 연동 |
 | F01-06 | 주 이름·승점·도시·국가 소유/통제/핵심/영유권 | history/states, localisation | 제한 | 직접 설정 및 일부 날짜 편집; 시나리오·외부 참조 |
@@ -345,3 +347,10 @@ R11에서 관측된 모든 81개 파일 포함 common 하위 경로를 위 기�
 - 41aa73b quick/native 48758917286 통과: TS 모델 652/652, Rust 188 passed/1 ignored, 경계 분리 방지 회귀 포함. 실제 원본 편집 성능/게임 검수는 미실시.
 - 928f4e7: 신규 분리 IPC 응답의 요청 source/state/region/rectangle, 원본 terrain/continent, visible ID/RGB 충돌 및 native 예약색/실험 한도 검증을 추가. 실제 할당은 미사용 definition 행도 보는 native allocator가 담당하므로 화면 최대 ID+1을 강제하지 않는다. 동일 검사를 identity checkpoint에 적용. native definition 속성 편집 전후에는 전체 CSV를 기존 exact loader로 다시 해석해 ID/RGB/type 매핑 보존을 비교하고 중복/잘못된 비대상 행도 거부. [quick/native 48929377285](https://github.com/PLNumber/HOI4-Map-Editor/actions/runs/48929377285) 요청됨. 원본 전체 참조 이관을 구현한 것은 아니다. 로컬 실행 환경 접근 오류로 새 실제 바닐라 분석/검수 미실시.
 - C4-1 권장 Codex 작업: 단일 split/merge 계획이 차지하는 TS session/projectPayload, Rust export/preflight, checkpoint validation/replay 및 UI guards 전체 의존관계와 실제 바닐라/선택 모드의 typed province references(철도/보급/인접/시설/위치/VP/현지화/스크립트)를 감사한다. 다중 계획의 후보 스키마와 버전 호환, 불변조건/테스트를 설계한 뒤 안전한 좁은 단위(복수 내륙 split부터)를 구현한다. 현재 원본 보호, ID 할당, 참조 차단, 단일 계획 호환은 우회하지 않는다. 임의 ID 삭제/해안 유형 전환은 후속 연구로 남긴다. 실제 Windows GUI 및 원본 회귀는 로컬 Codex 환경이 적합하다. 사용자 승인 없이 develop/main 병합 금지.
+
+### D01-C4-1 — 복수 내륙 생성·분리 (2026-12-12)
+
+- `044b9f3`에서 시작. [설계·실제 바닐라/TFR/TNO/R56 참조 조사](research/d01-map-domain-audit.md#d01-c4-1-설계--복수-내륙-분리-2026-12-12)를 바탕으로 최대 32계획/합계 50,000픽셀의 순차 분리, 전체 정의 기반 ID/RGB 예약, 누적 정확 격자·소속, native 재연산 및 출력 연결. 기존 단일 계획과 체크포인트 `/1` 유지, 복수는 `newProvince: {plans:[...]}` 확장 형식이다. 생성마다 journal 한 단계; 복원은 기존 최상위 group 안에서 실행한다.
+- TS 전체 658/658 및 frontend build, Rust lib 190 passed/2 ignored, 실제 설치 opt-in 1개 통과. 합성 native 회귀는 미사용 정의 ID, 중복/겹침/오래된 계획/소속 위조, BOM·CRLF·BMP 헤더·패딩 및 패키지 저장/복원을 검사한다. GUI에서 발견한 nested group 복원 실패와 오래된 전체 개수 표시를 수정하고 재검수했다.
+- Windows debug Tauri + 실제 WebView2/Vite, 한국어 1536×816 창에서 바닐라 `1.20.2` 원본 ID 3으로 두 번 생성(13414/13415), 개별 Undo/Redo, 체크포인트 저장·새 세션 복원, 묶음 Undo/Redo, 실제 IPC native 출력 통과. 출력은 두 ID/18 BGR 픽셀만 추가하며 BMP의 나머지 바이트와 CSV 원본 접두부 동일. map/ 및 history/states 원본 1,472파일 SHA256 변경 0. 캡처/원본/생성 지도는 Git에 포함하지 않는다.
+- 다음: 신규 영역의 배치·철도·보급·스크립트 영향 검토와 제한된 참조 연동, 정확한 후보 SHA의 CI/패키징·1280×720/1920×1080 GUI·게임 인수검수. 생성과 병합/브러시/교통/배치/전략지역 구조 혼합, 새 프로빈스 재분리, 임의 ID 삭제·해안 변경·자동 참조 이관은 계속 미지원. 생성 소속 토큰 이외의 지도 속성과 혼합한 체크포인트 복원은 기존처럼 제한된다. develop/main 병합 없음.

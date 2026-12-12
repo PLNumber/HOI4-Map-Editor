@@ -1202,3 +1202,12 @@
 
 ## D01-C3 — native province identity consistency (2026-12-12)
 - Prior 41aa73b quick/native 48758917286 passed: 652 model tests, 188 Rust passed/1 ignored. Added exact request/response split-plan validation shared with checkpoint and strict native CSV identity mapping preservation during property-only edits (928f4e7). Native allocation remains authoritative over all defined IDs including unused entries. Added invalid-plan and unrelated malformed/duplicate-definition regression tests. Quick/native 48929377285 requested, pending. No newly measured real data performance, game/export or GUI acceptance; container access failed for this turn. Recommend local Codex for C4 cross-layer schema/topology/export migration and real-source checks; record collaboration rule in AGENTS. No merge.
+
+## D01-C4-1 — 복수 내륙 프로빈스 생성·분리 (2026-12-12)
+
+- 최신 원격 `feature/map-domain-audit`/`044b9f3`에서 시작했다. 원본 바닐라 `Operation Postern v1.20.2.0.25c1 (1ca0)`와 설치된 TFR/TNO/Road to 56의 definition·소속·교통·위치·VP·스크립트 참조를 조사하고 기존 D01 연구에 설계와 근거를 기록했다. 물리 파일의 정적 조사이며 유효 모드 로드·엔진 의미 해석이 아니다.
+- TS/native 전체 경로에 순차 복수 내륙 분리 연결: 원본 프로빈스만 대상으로 전체 definition 기반 ID/RGB 예약, 유효 격자상 겹침/소멸/잔여 4방향 연결성, 누적 주/전략지역 소속, 정확한 벡터·경계 및 BMP 전체 round-trip. 최대 32계획/합계 50,000픽셀/ID 20,000은 편집기 제한이다. 기존 단일 객체·IPC 호출·체크포인트 `/1`은 유지하고 복수만 `{plans:[...]}` object로 저장한다.
+- 생성 Apply마다 shared journal 한 단계, 체크포인트 복원은 기존 외부 group의 원자적 commit/rollback을 재사용한다. 조회/편집 분리와 기존 생성 버튼을 유지하고 신규 원본 선택/혼합 제약 안내를 갱신했다. GUI에서 확인한 nested group 복원 실패와 생성 후 전체 개수 미갱신을 수정하고 회귀를 추가했다.
+- 자동 검증: `node --experimental-strip-types --test tests/*.test.mjs` 658/658, `npm.cmd run build` 통과(기존 bundle-size 경고). Rust lib 190 passed/2 ignored; 새 native 저장/복원/출력·위조 차단 회귀 통과, 패딩/개수 제한 추가 후 해당 1개 재통과. `installed_vanilla_multi_split_regression --ignored` 실제 5632×2048 바닐라에서 3분리/2주/2전략지역, 단일·복수 체크포인트 및 별도 native 패키지 통과. 최초 새 테스트의 Windows 비정규 경로 설정 오류는 canonicalize로 수정했다.
+- 실제 Windows 검증: `cargo build --locked` debug 빌드, WebView2/Vite의 한국어 1536×816 창에서 ID 3을 두 번 분리해 13414/13415 생성, 개별 Undo/Redo, 저장 후 새 세션 복원, 복원 묶음 Undo/Redo, 원본 세션 지문을 검사하는 실제 IPC export 성공. GUI 출력의 두 ID/18 BGR 픽셀을 원본과 전 바이트 비교했고 나머지 BMP 바이트/CSV 원본 접두부·비대상 참조 보존을 확인했다. map/ 및 history/states 1,472파일 전후 SHA256 변경 0. 검수용 출력/체크포인트/실패 테스트 임시 자료는 정리하고 원본 자료·화면·생성 지도는 커밋하지 않는다.
+- 제한: 생성과 병합/브러시/교통/배치/전략지역 구조 혼합, 새 프로빈스 재분리, 임의 ID 삭제·해안 변경·참조 자동 이관은 계속 미지원. 다른 지도 속성 변경과 혼합한 생성 체크포인트 복원 제한도 유지한다. 신규 영역의 배치/교통/스크립트 영향, 엔진 로드, 두 목표 해상도, Linux/설치 패키지 및 새 원격 CI 인수검증은 미완료다. develop/main 병합·강제 푸시 없음.

@@ -1,11 +1,31 @@
 import {checkpointSummary} from './checkpoint-preview.ts';
-import {appendProvinceMember,type SplitPlan} from './province-create.ts';
+import {appendProvinceMember,readSplitPlans,type SplitPlan} from './province-create.ts';
 import {removeProvinceMember,type MergePlan} from './province-merge.ts';
 type Entity={id:number;raw:string;source:string;members:number[];lossy_utf8:boolean};
 export type ProvinceIdentity={kind:'split';plan:SplitPlan}|{kind:'merge';plan:MergePlan};
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid province checkpoint object');return v as Record<string,unknown>;}
 function exact(o:Record<string,unknown>,keys:string[]){if(Object.keys(o).length!==keys.length||keys.some(k=>!Object.prototype.hasOwnProperty.call(o,k)))throw Error('Unexpected province checkpoint fields');}
 function integer(v:unknown,min=1):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||v>0xffffffff)throw Error('Invalid province checkpoint integer');return v;}
+export function provinceSplitCheckpoint<T extends Entity>(raw:string,states:ReadonlyMap<number,T>,regions:ReadonlyMap<number,T>){
+ const value=object(JSON.parse(raw));if(!value.newProvince||!('plans' in object(value.newProvince)))return undefined;
+ checkpointSummary(raw);const plans=readSplitPlans(value.newProvince);
+ for(const [key,v] of Object.entries(value))if(!['newProvince','changes','regionChanges'].includes(key)&&(Array.isArray(v)?v.length!==0:v!==null))throw Error('Restore province splits separately from other edits');
+ const currentStates=new Map(states),currentRegions=new Map(regions),touchedStates=new Set<number>(),touchedRegions=new Set<number>();
+ const steps=plans.map(plan=>{
+  const beforeState=currentStates.get(plan.state),beforeRegion=currentRegions.get(plan.region);
+  if(!beforeState||!beforeRegion||beforeState.lossy_utf8||beforeRegion.lossy_utf8)throw Error('Stale province membership');
+  const state=appendProvinceMember(beforeState.raw,'state',plan.state,beforeState.members,plan.source,plan.id),region=appendProvinceMember(beforeRegion.raw,'strategic_region',plan.region,beforeRegion.members,plan.source,plan.id);
+  currentStates.set(plan.state,{...beforeState,...state});currentRegions.set(plan.region,{...beforeRegion,...region});touchedStates.add(plan.state);touchedRegions.add(plan.region);
+  return {plan,beforeState,beforeRegion,state,region};
+ });
+ for(const [field,key,original,current,touched] of [['changes','state_id',states,currentStates,touchedStates],['regionChanges','region_id',regions,currentRegions,touchedRegions]] as const){
+  const rows=value[field];if(!Array.isArray(rows)||rows.length!==touched.size)throw Error('Split membership row count differs');const seen=new Set<number>();
+  for(const item of rows){const row=object(item);exact(row,['source','original','modified','new_file','deleted',key,'names']);const id=integer(row[key]),before=original.get(id),after=current.get(id);
+   if(!before||!after||!touched.has(id)||seen.has(id)||row.source!==before.source||row.original!==before.raw||row.modified!==after.raw||row.new_file!==false||row.deleted!==false||!Array.isArray(row.names)||row.names.length)throw Error('Province membership script cannot be reproduced exactly');seen.add(id);
+  }
+ }
+ return steps;
+}
 export function provinceIdentityCheckpoint(raw:string):ProvinceIdentity|undefined{
  const value=object(JSON.parse(raw));
  if(value.newProvince===null&&value.mergedProvince===null)return undefined;

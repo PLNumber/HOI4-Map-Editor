@@ -44,7 +44,8 @@ fn region_index(files:&BTreeMap<String,String>)->Result<(HashSet<u32>,BTreeMap<u
  for raw in files.values(){let(id,ps)=region_members(raw)?;if id==0||!ids.insert(id){return Err("Duplicate region ID".into());}for p in ps{if p==0||members.insert(p,id).is_some(){return Err("Duplicate province region membership".into());}}}
  Ok((ids,members))
 }
-fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,String>,localisation:&mut BTreeMap<String,String>,states:&[StateChange],added:Option<u32>,removed:Option<u32>)->Result<bool,String>{
+fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,String>,localisation:&mut BTreeMap<String,String>,states:&[StateChange],added:impl IntoIterator<Item=u32>,removed:Option<u32>)->Result<bool,String>{
+ let added:Vec<u32>=added.into_iter().collect();
  if changes.is_empty()&&files.is_empty(){return Ok(false);}
  let folder=fs::canonicalize(source.join("map/strategicregions")).map_err(|e|e.to_string())?;
  if !folder.starts_with(source){return Err("Region folder outside game source".into());}
@@ -71,7 +72,7 @@ fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,
    let raw=originals.get(&c.source).ok_or("Unknown original region file")?;
    if raw!=&c.original||region_members(raw)?.0!=id{return Err("Stale original region".into());}
   }
-  if c.deleted{if added.is_some()||removed.is_some(){return Err("Region deletion cannot coexist with province lifecycle".into());}deleted.insert(id);effective.remove(&c.source);continue;}
+  if c.deleted{if !added.is_empty()||removed.is_some(){return Err("Region deletion cannot coexist with province lifecycle".into());}deleted.insert(id);effective.remove(&c.source);continue;}
   let (actual,ps)=region_members(&c.modified)?;
   if actual!=id||c.new_file&&ps.is_empty(){return Err("Invalid modified region identity".into());}
   if let Some((a,b))=region_scalar(&c.modified,"naval_terrain")?{
@@ -99,7 +100,7 @@ fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,
  let mut new_ids:Vec<_>=created.into_iter().collect();new_ids.sort_unstable();
  if new_ids.iter().enumerate().any(|(i,id)|u64::from(*id)!=u64::from(max)+i as u64+1)||!deleted.is_empty()&&!new_ids.is_empty()||deleted.iter().any(|id|ids.iter().any(|n|n>id)){return Err("Region IDs must be appended or removed from the highest end".into());}
  let mut expected:HashSet<_>=old_members.keys().copied().collect();
- if let Some(id)=added{if !expected.insert(id){return Err("New province already in regions".into());}}
+ for id in added{if !expected.insert(id){return Err("New province already in regions".into());}}
  if let Some(id)=removed{if !expected.remove(&id){return Err("Removed province not in regions".into());}}
  if expected!=members.keys().copied().collect(){return Err("Region membership must be conserved".into());}
  let moved:HashSet<_>=members.iter().filter_map(|(&p,&r)|(old_members.get(&p)!=Some(&r)).then_some(p)).collect();
@@ -121,7 +122,7 @@ fn region_files(source:&Path,changes:&[RegionChange],files:&mut BTreeMap<String,
  *files=if replace{effective}else{effective.into_iter().filter(|(p,r)|originals.get(p)!=Some(r)).collect()};
  Ok(replace)
 }
-fn validate_membership(changes:&[StateChange],new_province:Option<u32>,removed_province:Option<u32>)->Result<(),String>{
+fn validate_membership(changes:&[StateChange],new_province:impl IntoIterator<Item=u32>,removed_province:Option<u32>)->Result<(),String>{
  let mut before=HashSet::new();let mut after=HashSet::new();let mut ids=HashSet::new();
  for c in changes{
   if c.state_id==0||!ids.insert(c.state_id)||c.deleted&&(c.new_file||!c.modified.is_empty()||!c.names.is_empty()){return Err("Invalid state lifecycle transaction".into());}
@@ -134,7 +135,7 @@ fn validate_membership(changes:&[StateChange],new_province:Option<u32>,removed_p
   }
   for p in b{if p==0||!after.insert(p){return Err("Duplicate modified province membership".into());}}
  }
- if let Some(id)=new_province{if id==0||!before.insert(id){return Err("New province already in original membership".into());}}
+ for id in new_province{if id==0||!before.insert(id){return Err("New province already in original membership".into());}}
  if let Some(id)=removed_province{if !before.remove(&id){return Err("Removed province missing from original membership".into());}}
  if before!=after{return Err("Province membership must be conserved across changed states".into());}
  Ok(())
@@ -2353,6 +2354,9 @@ pub(crate) fn checkpoint_has_independent_states(v:&serde_json::Value)->Result<bo
 // Composite restore reuses full export preflight before any writes. Exact frontend
 // slice replay remains required, including isolated topology/identity operations.
 pub(crate) fn validate_checkpoint_composite(source:&Path,v:&serde_json::Value)->Result<(),String>{
+ export_checkpoint(source,source,v,true).map(|_|())
+}
+pub(crate) fn export_checkpoint(data:&Path,source:&Path,v:&serde_json::Value,validate_only:bool)->Result<String,String>{
  fn field<T:serde::de::DeserializeOwned>(v:&serde_json::Value,key:&str)->Result<T,String>{serde_json::from_value(v[key].clone()).map_err(|e|e.to_string())}
  let creation=!field::<Vec<NewCountryPlan>>(v,"newCountry")?.is_empty();
  let identity=!v["newProvince"].is_null()||!v["mergedProvince"].is_null();
@@ -2361,11 +2365,11 @@ pub(crate) fn validate_checkpoint_composite(source:&Path,v:&serde_json::Value)->
  for c in field::<Vec<RegionChange>>(v,"regionChanges")?{if c.new_file||c.deleted||region_members(&c.original)?!=region_members(&c.modified)?{topology=true;}}
  if topology&&(creation||!field::<Vec<CountryCapitalChange>>(v,"countryChanges")?.is_empty()){return Err("Restore map topology separately from new countries or capital edits".into());}
  if !field::<Vec<crate::province_raster::PixelChange>>(v,"pixelChanges")?.is_empty()&&(!field::<Vec<crate::transport_edit::TransportChange>>(v,"transportChanges")?.is_empty()||!field::<Vec<crate::placement_edit::PlacementChange>>(v,"placementChanges")?.is_empty()){return Err("Raster restore cannot coexist with transport or placement".into());}
- export(source,source,true,||Ok(()),
+ export(data,source,validate_only,||Ok(()),
   field::<Vec<StateChange>>(v,"changes")?,
   field::<Vec<DefinitionChange>>(v,"definitionChanges")?,
   field::<Vec<crate::province_raster::PixelChange>>(v,"pixelChanges")?,
-  field::<Option<crate::province_create::SplitPlan>>(v,"newProvince")?,
+  field::<Option<crate::province_create::SplitPlans>>(v,"newProvince")?,
   field::<Option<crate::province_create::MergePlan>>(v,"mergedProvince")?,
   field::<Vec<RegionChange>>(v,"regionChanges")?,
   field::<Vec<crate::transport_edit::TransportChange>>(v,"transportChanges")?,
@@ -2396,7 +2400,7 @@ pub(crate) fn validate_checkpoint_composite(source:&Path,v:&serde_json::Value)->
   if v.get("gfxEdits").is_some(){Some(field::<Vec<GenericGfxDraft>>(v,"gfxEdits")?)}else{None},
   if v.get("contentEdits").is_some(){Some(field::<Vec<crate::content_edit::ContentDraft>>(v,"contentEdits")?)}else{None},
   if v.get("sharedScriptEdits").is_some(){Some(field::<Vec<crate::shared_script_export::SharedScriptDraft>>(v,"sharedScriptEdits")?)}else{None}
- )?;Ok(())
+ )
 }
 // Restore traits and advisor slots using the same in-memory preparation order as export.
 pub(crate) fn validate_checkpoint_traits(source:&Path,payload:&serde_json::Value)->Result<(),String>{
@@ -2534,7 +2538,7 @@ fn validate_content_package_conflicts(files:&[(String,Vec<u8>)],authored:&[(Stri
  if let Some((name,_))=sprite_counts.iter().find(|(_,n)|**n!=1){return Err(format!("Missing generated sprite in export plan: {name}"));}
  Ok(())
 }
-fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->Result<(),String>,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>,shared_script_edits:Option<Vec<crate::shared_script_export::SharedScriptDraft>>)->Result<String,String>{
+fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->Result<(),String>,changes:Vec<StateChange>,definition_changes:Vec<DefinitionChange>,pixel_changes:Vec<crate::province_raster::PixelChange>,new_province:Option<crate::province_create::SplitPlans>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Vec<RegionChange>,transport_changes:Vec<crate::transport_edit::TransportChange>,environment_changes:Vec<crate::environment::EnvironmentChange>,placement_changes:Vec<crate::placement_edit::PlacementChange>,country_changes:Vec<CountryCapitalChange>,country_color:Option<CountryColorDraft>,country_names:Vec<CountryNameEdit>,country_cultures:Vec<CountryCultureDraft>,country_flags:Vec<crate::country_flags::FlagSet>,country_politics:Vec<CountryPoliticsDraft>,country_references:Vec<CountryReferenceDraft>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>,shared_script_edits:Option<Vec<crate::shared_script_export::SharedScriptDraft>>)->Result<String,String>{
  if (shared_script_edits.as_ref().map_or(true,|p|p.is_empty())&&content_edits.as_ref().map_or(true,|p|p.is_empty())&&gfx_edits.as_ref().map_or(true,|p|p.is_empty())&&changes.is_empty()&&definition_changes.is_empty()&&pixel_changes.is_empty()&&new_province.is_none()&&merged_province.is_none()&&region_changes.is_empty()&&transport_changes.is_empty()&&environment_changes.is_empty()&&placement_changes.is_empty()&&country_changes.is_empty()&&country_color.is_none()&&country_names.is_empty()&&country_cultures.is_empty()&&country_flags.is_empty()&&country_politics.is_empty()&&country_references.is_empty()&&new_country.as_ref().map_or(true,|p|p.is_empty())&&ideology_drafts.as_ref().map_or(true,|p|p.is_empty())&&ideology_color_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_loc_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_type_extensions.as_ref().map_or(true,|p|p.is_empty())&&ideology_rule_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_modifier_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_icons.as_ref().map_or(true,|p|p.is_empty())&&ideology_attribute_edits.as_ref().map_or(true,|p|p.is_empty())&&ideology_faction_names.as_ref().map_or(true,|p|p.is_empty())&&character_drafts.as_ref().map_or(true,|p|p.is_empty())&&advisor_category.is_none()&&original_character_drafts.as_ref().map_or(true,|p|p.is_empty())&&country_trait_drafts.as_ref().map_or(true,|p|p.is_empty())&&unit_trait_drafts.as_ref().map_or(true,|p|p.is_empty()))||changes.len()>5000||definition_changes.len()>50000||region_changes.len()>5000{return Err("No changes or too many edits".into());}
  let root=fs::canonicalize(data).map_err(|e|e.to_string())?;
  let source=fs::canonicalize(source).map_err(|e|e.to_string())?;
@@ -2606,13 +2610,12 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  let prepared=crate::province_create::prepare_merge(&source,plan.source,plan.target,plan.state,plan.region)?;
  if prepared.plan!=plan{return Err("Stale merge plan".into());}Some(prepared)
  }else{None};
- let split=if let Some(plan)=new_province{
+ let split=if let Some(batch)=new_province{
   if !pixel_changes.is_empty(){return Err("New province and brush edits cannot be combined yet".into());}
-  let prepared=crate::province_create::prepare(&source,plan.source,plan.state,plan.region,&plan.rect)?;
-  if prepared.plan.id!=plan.id||prepared.plan.rgb!=plan.rgb||prepared.plan.terrain!=plan.terrain||prepared.plan.continent!=plan.continent{return Err("Stale province split plan".into());}
-  Some(prepared)
+  Some(crate::province_create::prepare_plans(&source,batch.plans())?)
  }else{None};
- validate_membership(&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
+ let added:Vec<_>=split.as_ref().map(|s|s.plans.iter().map(|p|p.id).collect()).unwrap_or_default();
+ validate_membership(&changes,added.clone(),merge.as_ref().map(|m|m.plan.source))?;
  if let Some(m)=&merge{
   let (_,members)=crate::vanilla_loader::export_membership(&m.region_file.1,"strategic_region")?;
   let region:HashSet<_>=members.into_iter().collect();
@@ -2623,14 +2626,15 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
   }
  }
  if let Some(s)=&split{
-  let (_,members)=crate::vanilla_loader::export_membership(&s.region_file.1,"strategic_region")?;
-  let region:HashSet<_>=members.into_iter().collect();
-  let mut found=false;
-  for c in changes.iter().filter(|c|!c.deleted){
-   let (_,members)=crate::vanilla_loader::export_state_membership(&c.modified)?;
-   if members.contains(&s.plan.id){if found||members.iter().any(|id|!region.contains(id)){return Err("New province state crosses strategic region".into());}found=true;}
+  let (_,region_members)=region_index(&s.regions)?;
+  for plan in &s.plans{
+   let mut found=false;
+   for c in changes.iter().filter(|c|!c.deleted){
+    let (_,members)=crate::vanilla_loader::export_state_membership(&c.modified)?;
+    if members.contains(&plan.id){if found||members.iter().any(|id|region_members.get(id)!=Some(&plan.region)){return Err("New province state crosses strategic region".into());}found=true;}
+   }
+   if !found{return Err("New province state membership missing".into());}
   }
-  if !found{return Err("New province state membership missing".into());}
  }
  if replace_all||changes.iter().any(|c|c.new_file){
   let mut effective=native_ids.clone();
@@ -2641,8 +2645,8 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
  let definitions=if let Some(m)=&merge{Some(patch_definitions(&m.csv,&definition_changes)?)}else if let Some(s)=&split{Some(patch_definitions(&s.csv,&definition_changes)?)}else if definition_changes.is_empty(){None}else{let p=fs::canonicalize(source.join("map/definition.csv")).map_err(|e|e.to_string())?;if !p.starts_with(&source)||!p.is_file(){return Err("Invalid definition source path".into());}let raw=fs::read_to_string(p).map_err(|e|e.to_string())?;Some(patch_definitions(&raw,&definition_changes)?)};
  let raster=if let Some(m)=&merge{Some(m.bmp.clone())}else if let Some(s)=&split{Some(s.bmp.clone())}else{crate::province_raster::export_bytes(&source,&pixel_changes)?};
  let mut localisation=localisation_files(&source,&changes)?;
- let mut regions=BTreeMap::new();if let Some(s)=&split{regions.insert(s.region_file.0.clone(),s.region_file.1.clone());}if let Some(m)=&merge{regions.insert(m.region_file.0.clone(),m.region_file.1.clone());}
- let replace_regions=region_files(&source,&region_changes,&mut regions,&mut localisation,&changes,split.as_ref().map(|s|s.plan.id),merge.as_ref().map(|m|m.plan.source))?;
+ let mut regions=BTreeMap::new();if let Some(s)=&split{regions.extend(s.regions.clone());}if let Some(m)=&merge{regions.insert(m.region_file.0.clone(),m.region_file.1.clone());}
+ let replace_regions=region_files(&source,&region_changes,&mut regions,&mut localisation,&changes,added,merge.as_ref().map(|m|m.plan.source))?;
  add_country_names(&source,&country_names,&mut localisation)?;
  add_ideology_loc(&source,ideology_loc_edits.as_deref().unwrap_or(&[]),&mut localisation)?;
  // Assemble the exact same file plan for read-only validation and publication.
@@ -2673,7 +2677,7 @@ fn export(data:&Path,source:&Path,validate_only:bool,prepublish:impl FnOnce()->R
 
 }
 #[tauri::command]
-pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlan>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>,shared_script_edits:Option<Vec<crate::shared_script_export::SharedScriptDraft>>)->Result<String,String>{
+pub async fn export_state_changes(changes:Vec<StateChange>,definition_changes:Option<Vec<DefinitionChange>>,pixel_changes:Option<Vec<crate::province_raster::PixelChange>>,new_province:Option<crate::province_create::SplitPlans>,merged_province:Option<crate::province_create::MergePlan>,region_changes:Option<Vec<RegionChange>>,transport_changes:Option<Vec<crate::transport_edit::TransportChange>>,environment_changes:Option<Vec<crate::environment::EnvironmentChange>>,placement_changes:Option<Vec<crate::placement_edit::PlacementChange>>,country_changes:Option<Vec<CountryCapitalChange>>,country_color:Option<CountryColorDraft>,country_names:Option<Vec<CountryNameEdit>>,country_cultures:Option<Vec<CountryCultureDraft>>,country_flags:Option<Vec<crate::country_flags::FlagSet>>,country_politics:Option<Vec<CountryPoliticsDraft>>,country_references:Option<Vec<CountryReferenceDraft>>,new_country:Option<Vec<NewCountryPlan>>,ideology_drafts:Option<Vec<IdeologyDraft>>,ideology_color_edits:Option<Vec<IdeologyColorEdit>>,ideology_loc_edits:Option<Vec<IdeologyLocEdit>>,ideology_type_extensions:Option<Vec<IdeologyTypeExtension>>,ideology_rule_edits:Option<Vec<IdeologyRuleEdit>>,ideology_modifier_edits:Option<Vec<IdeologyModifierEdit>>,ideology_icons:Option<Vec<IdeologyIconDraft>>,ideology_attribute_edits:Option<Vec<IdeologyAttributeEdit>>,ideology_faction_names:Option<Vec<FactionNameDraft>>,character_drafts:Option<Vec<CharacterDraft>>,country_trait_drafts:Option<Vec<CountryTraitDraft>>,unit_trait_drafts:Option<Vec<UnitTraitDraft>>,original_character_drafts:Option<Vec<OriginalCharacterDraft>>,advisor_category:Option<AdvisorCategoryEdit>,gfx_edits:Option<Vec<GenericGfxDraft>>,content_edits:Option<Vec<crate::content_edit::ContentDraft>>,shared_script_edits:Option<Vec<crate::shared_script_export::SharedScriptDraft>>)->Result<String,String>{
  tauri::async_runtime::spawn_blocking(||{let (data,source)=crate::vanilla_loader::export_roots()?;export(&data,&source,false,||crate::vanilla_loader::verify_export_roots(&data,&source),changes,definition_changes.unwrap_or_default(),pixel_changes.unwrap_or_default(),new_province,merged_province,region_changes.unwrap_or_default(),transport_changes.unwrap_or_default(),environment_changes.unwrap_or_default(),placement_changes.unwrap_or_default(),country_changes.unwrap_or_default(),country_color,country_names.unwrap_or_default(),country_cultures.unwrap_or_default(),country_flags.unwrap_or_default(),country_politics.unwrap_or_default(),country_references.unwrap_or_default(),new_country,ideology_drafts,ideology_color_edits,ideology_loc_edits,ideology_type_extensions,ideology_rule_edits,ideology_modifier_edits,ideology_icons,ideology_attribute_edits,ideology_faction_names,character_drafts,country_trait_drafts,unit_trait_drafts,original_character_drafts,advisor_category,gfx_edits,content_edits,shared_script_edits)})
  .await.map_err(|e|format!("Export task failed: {e}"))?
 }

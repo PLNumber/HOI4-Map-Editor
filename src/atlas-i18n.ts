@@ -1154,7 +1154,7 @@ const K:Record<string,string>={
  "No declared railway at this province; port and other supply routes require review.":"이 프로빈스에 지정된 철도가 없습니다. 항구 등 다른 보급 경로를 확인하세요.",
  "Supply connectivity":"보급 연결성",
  "Transport editing":"교통망 편집",
- "One new province per session; undo pixel, region membership or transport edits first.":"세션당 신규 프로빈스는 하나만 생성할 수 있습니다. 픽셀·전략지역 소속·교통망 변경을 먼저 취소하세요.",
+ "Split an original province; undo incompatible edits or the split limit first.":"원본 프로빈스를 선택하고 충돌하는 편집 또는 생성 한도를 확인하세요.",
  "Edit environment layer":"환경 레이어 편집",
  "Edit terrain":"지형 래스터 편집",
  "Edit heightmap":"높이맵 편집",

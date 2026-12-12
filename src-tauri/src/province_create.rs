@@ -1,15 +1,28 @@
-//! Standalone experimental single-province split package; never changes the active session.
+//! Read-only inland split planning and exact native raster output.
 #[allow(dead_code)]
 #[path="../examples/inspect_map.rs"]
 mod loader;
 use serde::{Deserialize,Serialize};
 use std::{collections::{HashSet,VecDeque},fs,path::Path,time::{SystemTime,UNIX_EPOCH}};
-#[derive(Clone,Deserialize,Serialize)]
+#[derive(Clone,Deserialize,Serialize,PartialEq,Eq)]
+#[serde(deny_unknown_fields)]
 pub struct SplitRect{x:usize,y:usize,width:usize,height:usize}
 #[derive(Serialize)]
 pub struct CreatedProvince{id:u32,rgb:String,pixels:usize,path:String}
-#[derive(Clone,Deserialize,Serialize)]
+#[derive(Clone,Deserialize,Serialize,PartialEq,Eq)]
+#[serde(deny_unknown_fields)]
 pub struct SplitPlan{pub id:u32,pub rgb:String,pub terrain:String,pub continent:String,pub source:u32,pub state:u32,pub region:u32,pub rect:SplitRect}
+// Preserve legacy single-plan payloads without changing the checkpoint envelope.
+#[derive(Clone,Deserialize,Serialize)]
+#[serde(untagged)]
+pub enum SplitPlans{Single(SplitPlan),Batch(SplitBatch)}
+#[derive(Clone,Deserialize,Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SplitBatch{pub plans:Vec<SplitPlan>}
+impl SplitPlans{pub(crate) fn plans(&self)->&[SplitPlan]{match self{Self::Single(p)=>std::slice::from_ref(p),Self::Batch(b)=>&b.plans}}}
+#[derive(Clone)]
+pub(crate) struct SplitRequest{pub source:u32,pub state:u32,pub region:u32,pub rect:SplitRect}
+pub(crate) struct PreparedSplits{pub plans:Vec<SplitPlan>,pub csv:String,pub bmp:Vec<u8>,pub states:std::collections::BTreeMap<String,String>,pub regions:std::collections::BTreeMap<String,String>}
 pub(crate) struct PreparedSplit{pub plan:SplitPlan,pub csv:String,pub bmp:Vec<u8>,pub state_file:(String,String),pub region_file:(String,String)}
 // The property-only CSV editor must preserve every ID/RGB/type mapping, even
 // for unused definitions. Reuse the exact native loader rather than a second parser.
@@ -117,6 +130,16 @@ fn membership_file(root:&Path,dir:&str,block:&str,source:u32,id:u32,expected:u32
 }
 
 pub(crate) fn prepare(root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)->Result<PreparedSplit,String>{
+ let mut batch=prepare_batch(root,&[SplitRequest{source,state,region,rect:rect.clone()}])?;
+ Ok(PreparedSplit{plan:batch.plans.remove(0),csv:batch.csv,bmp:batch.bmp,state_file:batch.states.into_iter().next().ok_or("Missing state")?,region_file:batch.regions.into_iter().next().ok_or("Missing region")?})
+}
+pub(crate) fn prepare_plans(root:&Path,plans:&[SplitPlan])->Result<PreparedSplits,String>{
+ let requests:Vec<_>=plans.iter().map(|p|SplitRequest{source:p.source,state:p.state,region:p.region,rect:p.rect.clone()}).collect();
+ let batch=prepare_batch(root,&requests)?;
+ if batch.plans!=plans{return Err("Stale province split plans".into());}Ok(batch)
+}
+pub(crate) fn prepare_batch(root:&Path,requests:&[SplitRequest])->Result<PreparedSplits,String>{
+ if requests.is_empty()||requests.len()>32{return Err("Choose 1 to 32 inland splits".into());}
  let root=fs::canonicalize(root).map_err(|e|e.to_string())?;
  let csv=String::from_utf8(read_native(&root,&root.join("map/definition.csv"),16*1024*1024)?).map_err(|e|e.to_string())?;
  let bytes=read_native(&root,&root.join("map/provinces.bmp"),64*1024*1024)?;
@@ -125,9 +148,15 @@ pub(crate) fn prepare(root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect
   let raw=String::from_utf8(read_native(&root,&default,1024*1024)?).map_err(|e|e.to_string())?;
   if spans(&raw)?.iter().any(|&(a,b)|&raw[a..b]=="max_provinces"){return Err("Explicit max_provinces requires separate default.map editing".into());}
  }
- let defs=loader::parse_definitions(&csv)?;let map=loader::decode_bmp(&bytes,&defs)?;
+ let mut defs=loader::parse_definitions(&csv)?;let mut map=loader::decode_bmp(&bytes,&defs)?;
  if map.ids.len()>32_000_000{return Err("Map exceeds pixel limit".into());}
+ let original_ids:HashSet<_>=defs.values().map(|p|p.id).collect();
+ let mut bmp=bytes;let mut modified=csv.clone();let mut plans=Vec::new();let mut states=std::collections::BTreeMap::<String,String>::new();let mut regions=std::collections::BTreeMap::<String,String>::new();let mut total=0usize;
+ for request in requests{
+ let SplitRequest{source,state,region,rect}=request;let (source,state,region)=(*source,*state,*region);
+ if !original_ids.contains(&source){return Err("Split source must be an original province".into());}
  let (id,rgb)=allocate(&defs)?;let pixels=split_pixels(&map,&defs,source,rect)?;
+ total+=pixels.len();if total>50000{return Err("Split batch exceeds 50000 pixels".into());}
  let mut row=None;
  for line in csv.trim_start_matches('\u{feff}').lines(){
   let f=line.split(';').map(str::trim).collect::<Vec<_>>();
@@ -135,19 +164,29 @@ pub(crate) fn prepare(root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect
  }
  let (terrain,continent)=row.ok_or("Source province row missing")?;
  let nl=if csv.contains("\r\n"){"\r\n"}else{"\n"};
- let mut modified=csv.clone();if !modified.ends_with('\n'){modified.push_str(nl);}
+ if !modified.ends_with('\n'){modified.push_str(nl);}
  modified.push_str(&format!("{id};{};{};{};land;false;{terrain};{continent}{nl}",rgb>>16,(rgb>>8)&255,rgb&255));
  let new_defs=loader::parse_definitions(&modified)?;
- let bmp=patch_bmp(&bytes,&map,&pixels,rgb);let verified=loader::decode_bmp(&bmp,&new_defs)?;
- let selected:HashSet<_>=pixels.iter().copied().collect();
- if verified.ids.len()!=map.ids.len()||verified.ids.iter().enumerate().any(|(i,&p)|p!=if selected.contains(&i){id}else{map.ids[i]}){return Err("BMP round-trip mismatch".into());}
+ bmp=patch_bmp(&bmp,&map,&pixels,rgb);
+ for &i in &pixels{map.ids[i]=id;}
+ defs=new_defs;
  let (state_path,state_text)=membership_file(&root,"history/states","state",source,id,state)?;
  let (region_path,region_text)=membership_file(&root,"map/strategicregions","strategic_region",source,id,region)?;
- Ok(PreparedSplit{plan:SplitPlan{id,rgb:format!("#{rgb:06x}"),terrain:terrain.into(),continent:continent.into(),source,state,region,rect:rect.clone()},csv:modified,bmp,state_file:(state_path,state_text),region_file:(region_path,region_text)})
+ let state_text=if let Some(raw)=states.get(&state_path){append_member(raw,"state",source,id)?}else{state_text};states.insert(state_path,state_text);
+ let region_text=if let Some(raw)=regions.get(&region_path){append_member(raw,"strategic_region",source,id)?}else{region_text};regions.insert(region_path,region_text);
+ plans.push(SplitPlan{id,rgb:format!("#{rgb:06x}"),terrain:terrain.into(),continent:continent.into(),source,state,region,rect:rect.clone()});
+ }
+ let verified=loader::decode_bmp(&bmp,&defs)?;
+ if verified.ids!=map.ids{return Err("BMP round-trip mismatch".into());}
+ Ok(PreparedSplits{plans,csv:modified,bmp,states,regions})
 }
 #[tauri::command]
-pub async fn plan_new_province(source:u32,state:u32,region:u32,rect:SplitRect)->Result<SplitPlan,String>{
- tauri::async_runtime::spawn_blocking(move||{let (_,root)=crate::vanilla_loader::export_roots()?;Ok(prepare(&root,source,state,region,&rect)?.plan)}).await.map_err(|e|e.to_string())?
+pub async fn plan_new_province(source:u32,state:u32,region:u32,rect:SplitRect,previous:Option<Vec<SplitPlan>>)->Result<SplitPlan,String>{
+ tauri::async_runtime::spawn_blocking(move||{let (_,root)=crate::vanilla_loader::export_roots()?;
+ let previous=previous.unwrap_or_default();if previous.len()>=32{return Err("Split limit reached".into());}
+ let mut requests:Vec<_>=previous.iter().map(|p|SplitRequest{source:p.source,state:p.state,region:p.region,rect:p.rect.clone()}).collect();requests.push(SplitRequest{source,state,region,rect});
+ let mut batch=prepare_batch(&root,&requests)?;let plan=batch.plans.pop().ok_or("Missing split")?;
+ if batch.plans!=previous{return Err("Stale previous split plans".into());}Ok(plan)}).await.map_err(|e|e.to_string())?
 }
 fn export(data:&Path,root:&Path,source:u32,state:u32,region:u32,rect:&SplitRect)->Result<CreatedProvince,String>{
  let prepared=prepare(root,source,state,region,rect)?;
@@ -249,6 +288,36 @@ pub async fn plan_merge_province(source:u32,target:u32,state:u32,region:u32)->Re
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]
+ #[ignore = "Requires explicit HOI4_GAME_ROOT; exports only to an OS temporary directory"]
+ fn installed_vanilla_multi_split_regression(){
+  let root=std::env::var_os("HOI4_GAME_ROOT").expect("Set HOI4_GAME_ROOT to the installed game");let root=fs::canonicalize(root).unwrap();
+  let csv=fs::read_to_string(root.join("map/definition.csv")).unwrap();let bytes=fs::read(root.join("map/provinces.bmp")).unwrap();let defs=loader::parse_definitions(&csv).unwrap();let mut map=loader::decode_bmp(&bytes,&defs).unwrap();
+  let mut states=std::collections::BTreeMap::new();let mut regions=std::collections::BTreeMap::new();
+  for (folder,block,index) in [("history/states","state",&mut states),("map/strategicregions","strategic_region",&mut regions)]{for entry in fs::read_dir(root.join(folder)).unwrap(){let path=entry.unwrap().path();if path.extension().and_then(|v|v.to_str())!=Some("txt"){continue;}let raw=fs::read_to_string(path).unwrap();let(id,members)=crate::vanilla_loader::export_membership(&raw,block).unwrap();for p in members{assert!(index.insert(p,id).is_none());}}}
+  let mut areas=std::collections::BTreeMap::<u32,usize>::new();for &id in &map.ids{*areas.entry(id).or_default()+=1;}
+  let mut requests=Vec::new();let mut used_state=None;
+  for (source,area) in areas{
+   if !(100..=3000).contains(&area)||!defs.values().any(|p|p.id==source&&p.kind=="land"){continue;}
+   let (Some(&state),Some(&region))=(states.get(&source),regions.get(&source))else{continue;};if used_state==Some(state){continue;}
+   let desired=if requests.is_empty(){2}else{1};let mut found=0;
+   for i in 0..map.ids.len(){
+    if map.ids[i]!=source{continue;}let rect=SplitRect{x:i%map.width,y:i/map.width,width:2,height:2};
+    if let Ok(pixels)=split_pixels(&map,&defs,source,&rect){
+     // Reserve the cells in this test search, keeping subsequent selections separated.
+     for i in pixels{map.ids[i]=u32::MAX;}
+     requests.push(SplitRequest{source,state,region,rect});found+=1;if found==desired{break;}
+    }
+   }
+   if found>0{used_state=Some(state);}if requests.len()>=3{break;}
+  }
+  assert_eq!(requests.len(),3);let prepared=prepare_batch(&root,&requests).unwrap();
+  assert_eq!(prepared.plans.iter().map(|p|p.id).collect::<HashSet<_>>().len(),3);assert_eq!(prepared.plans.iter().map(|p|&p.rgb).collect::<HashSet<_>>().len(),3);
+  crate::project_checkpoint::tests::verify_split_roundtrip(&root,&prepared);
+  let single=prepare_batch(&root,&requests[..1]).unwrap();crate::project_checkpoint::tests::verify_split_roundtrip(&root,&single);
+  println!("Installed map {}x{}: {} splits, {} state files, {} region files; legacy/batch checkpoint and native package verified",map.width,map.height,prepared.plans.len(),prepared.states.len(),prepared.regions.len());
+  assert_eq!(fs::read(root.join("map/provinces.bmp")).unwrap(),bytes);assert_eq!(fs::read_to_string(root.join("map/definition.csv")).unwrap(),csv);
+ }
  #[test]fn inland_merge_pixels(){
  let defs=loader::parse_definitions("1;1;2;3;land;false;plains;1\n2;3;4;5;land;false;plains;1").unwrap();
  let map=loader::Map{width:5,height:5,ids:(0..25).map(|i|if i==12{2}else{1}).collect()};
