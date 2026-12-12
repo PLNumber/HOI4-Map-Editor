@@ -1,4 +1,5 @@
 import {boundedLegend} from './map-layer-ui-model';
+import {scanPlacementImpact,placementImpactCounts,type PlacementImpactScan,type ImpactPlacementKind} from './province-impact';
 import {provinceToolBlocks} from './map-workspace-model';
 import {mountMapSourceBrowser} from './map-source-browser';
 import {mountSharedScriptBrowser} from './shared-script-browser';
@@ -1473,6 +1474,53 @@ function mount(b:Bundle,local:boolean){
   rasterBusy=false;
  }
  function hasSessionChanges(ignoreCountryDrafts=false){return sharedScriptEdits.length+contentEdits.length+gfxEdits.length+(ignoreCountryDrafts?0:createdCountries.size+ideologyDrafts.length)+(advisorCategoryDraft?1:0)+unitTraitDrafts.length+countryTraitDrafts.length+characterDrafts.length+originalCharacterDrafts.length+ideologyFactionNames.length+ideologyAttributeEdits.length+ideologyIcons.length+ideologyModifierEdits.length+ideologyRuleEdits.length+ideologyTypeExtensions.length+ideologyLocEdits.length+ideologyColorEdits.length+countryReferenceDrafts.length+countryPoliticsDrafts.length+countryFlagDrafts.length+countryCultureDrafts.length+countryNameEdits.length+(countryColorDraft?1:0)+countryChanges().length+placementChanges().length+changedStates().filter(e=>!ignoreCountryDrafts||countryStateProjection.get(e.id)!==e).length+deletedStates().length+regionChanges().length+transportChanges().length+environmentEditCount()+changedDefinitions(originalDefinitions,currentDefinitions).length+rasterDraft.size>0;}
+ // Optional read-only impact review; does not change native planners or imply full reference coverage.
+ function mountProvinceImpact(p:Province,grid:Grid,selection:()=>SplitRect|null,whole=false){
+  const root=document.createElement('details'),head=document.createElement('summary'),body=document.createElement('div');
+  root.className='studio-province-impact';head.textContent=t('Province reference impact');root.append(head,body);
+  let started=false,loading=false;const scans=new Map<ImpactPlacementKind,PlacementImpactScan|null>();
+  const sources=[['buildings','map/buildings.txt'],['unitstacks','map/unitstacks.txt']] as const;
+  function refresh(){
+   if(!root.open)return;body.replaceChildren();
+   const row=(key:string,value:string|number)=>{const line=document.createElement('div');line.className='v-field';const a=document.createElement('span'),z=document.createElement('span');a.textContent=t(key);z.textContent=String(value);line.append(a,z);body.append(line);};
+   const note=(message:string)=>{const n=document.createElement('small');n.textContent=t(message);body.append(n);};
+   note('Reference counts are observed records, not complete dependencies. No references are moved automatically.');
+   const d=p.state===null?undefined:data.get(p.state);
+   row('Railway paths',rails===null?t('Not loaded'):(railByProvince.get(p.id)??[]).length);
+   row('Supply records',supply===null?t('Not loaded'):(supplyByProvince.get(p.id)??[]).length);
+   row('Special adjacency references',special===null?t('Not loaded'):(specialByProvince.get(p.id)??[]).length);
+   if(transportParseIssues)note('Transport data has unresolved rows.');
+   row('Direct victory point reference',d?d.vp.has(p.id)?1:0:t('Not loaded'));
+   row('Province facility types',d?(d.provinceBuildings.get(p.id)?.size??0):t('Not loaded'));
+   row('Loaded victory point name catalogs',vpNameCatalogs.size?[...vpNameCatalogs.values()].filter(cat=>cat.has(p.id)).length:t('Not loaded'));
+   if(d&&(d.issues.length||d.unresolvedHistory))note('State history contains unresolved or conditional records.');
+   if(loading)note('Reading placement references…');
+   for(const [kind,path] of sources){
+    if(!scans.has(kind))continue;
+    const scan=scans.get(kind),title=document.createElement('h3');title.textContent=path;body.append(title);
+    if(!scan){note('Source unavailable; placement impact unknown.');continue;}
+    const counts=placementImpactCounts(scan,selection(),whole);
+    row('Explicit province references',counts.direct);
+    row('Coordinates in changed area',whole||selection()?counts.coordinates:t('Select an area'));
+    if(whole||selection())row('References also in changed area',counts.overlap);
+    if(counts.candidateLines.length)row('Candidate source lines (first 12)',counts.candidateLines.join(', '));
+    if(scan.invalid||scan.outside)row('Unresolved or out-of-map rows',scan.invalid+scan.outside);
+   }
+   note('Coordinate candidates use the editor projection, not game-engine validation.');
+   note('Events, focus, decisions, dated history and other script references still require review.');
+  }
+  root.addEventListener('toggle',async()=>{
+   if(!root.open)return;
+   if(!started){started=true;loading=true;refresh();
+    await Promise.all(sources.map(async ([kind,path])=>{
+     try{const raw=await invoke<string>('read_vanilla_source',{path});if(typeof raw!=='string'||raw.length>16*1024*1024)throw Error('Placement source limit');scans.set(kind,scanPlacementImpact(raw,kind,p.id,grid));}
+     catch{scans.set(kind,null);}
+    }));loading=false;
+   }
+   refresh();
+  });
+  return {root,refresh};
+ }
  async function openNewProvince(p:Province){
   if(!canEdit||exporting||rasterBusy||envBusy||p.kind!=='land'||p.state===null)return;
   if(splitBlocked(p)){status.textContent=t('Split an original province; undo incompatible edits or the split limit first.');return;}
@@ -1483,6 +1531,7 @@ function mount(b:Bundle,local:boolean){
    const originalGrid=rasterGrid,grid=effectiveGrid(originalGrid,rasterDraft),previous=newProvince,previousPlans=splitPlans(),size=128,box=provinceBounds.get(p.id)!;
    let ox=Math.max(0,Math.min(Math.max(0,grid.width-size),Math.floor((box[0]+box[2]-size)/2))),oy=Math.max(0,Math.min(Math.max(0,grid.height-size),Math.floor((box[1]+box[3]-size)/2)));
    let selection:SplitRect|null=null,start:{x:number;y:number}|null=null,busy=false;
+   const impact=mountProvinceImpact(p,grid,()=>selection);
    const dialog=document.createElement('dialog');dialog.className='v-transfer-dialog v-raster-dialog';
    const form=document.createElement('form');form.className='v-transfer-form';
    const title=document.createElement('h2');title.textContent=t('Create province');
@@ -1512,10 +1561,10 @@ function mount(b:Bundle,local:boolean){
     const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>{if(busy)return;ox=Math.max(0,Math.min(Math.max(0,grid.width-size),ox+dx));oy=Math.max(0,Math.min(Math.max(0,grid.height-size),oy+dy));render();});controls.append(button);
    }
    function point(ev:PointerEvent){const r=canvas.getBoundingClientRect();return {x:ox+Math.max(0,Math.min(size-1,Math.floor((ev.clientX-r.left)*size/r.width))),y:oy+Math.max(0,Math.min(size-1,Math.floor((ev.clientY-r.top)*size/r.height)))};}
-   canvas.addEventListener('pointerdown',ev=>{if(busy||ev.button!==0)return;canvas.setPointerCapture(ev.pointerId);start=point(ev);selection=rectangleFromPoints(start,start);render();});
+   canvas.addEventListener('pointerdown',ev=>{if(busy||ev.button!==0)return;canvas.setPointerCapture(ev.pointerId);start=point(ev);selection=rectangleFromPoints(start,start);render();impact.refresh();});
    canvas.addEventListener('pointermove',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));render();}});
-   canvas.addEventListener('pointerup',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));start=null;render();}});canvas.addEventListener('pointercancel',()=>{start=null;});
-   actions.append(cancel,apply);form.append(title,note,info,controls,canvas,error,actions);dialog.append(form);document.body.append(dialog);
+   canvas.addEventListener('pointerup',ev=>{if(start&&!busy){selection=rectangleFromPoints(start,point(ev));start=null;render();impact.refresh();}});canvas.addEventListener('pointercancel',()=>{start=null;});
+   actions.append(cancel,apply);form.append(title,note,info,controls,canvas,impact.root,error,actions);dialog.append(form);document.body.append(dialog);
    dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
    form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!selection||splitBlocked(p)||p.state===null)return;
     try{validateSplitRectangle(grid,p.id,p.area,new Set([...rasterLand,...previousPlans.map(p=>p.id)]),selection);busy=true;cancel.disabled=apply.disabled=true;
@@ -1562,7 +1611,8 @@ function mount(b:Bundle,local:boolean){
    const cancel=document.createElement('button');cancel.type='button';cancel.textContent=t('Cancel');cancel.addEventListener('click',()=>dialog.close());
    const apply=document.createElement('button');apply.type='submit';apply.className='v-primary';apply.textContent=t('Merge and remove province');apply.disabled=true;
    ack.addEventListener('change',()=>{apply.disabled=!ack.checked;});
-   const actions=document.createElement('div');actions.className='v-state-dialog-actions';actions.append(cancel,apply);form.append(title,target,note,ackLabel,error,actions);referenceSearch(target,t);dialog.append(form);document.body.append(dialog);
+   const impact=mountProvinceImpact(p,grid,()=>null,true);
+   const actions=document.createElement('div');actions.className='v-state-dialog-actions';actions.append(cancel,apply);form.append(title,target,note,impact.root,ackLabel,error,actions);referenceSearch(target,t);dialog.append(form);document.body.append(dialog);
    let busy=false;dialog.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});dialog.addEventListener('close',()=>{rasterBusy=false;dialog.remove();},{once:true});
    form.addEventListener('submit',async ev=>{ev.preventDefault();if(busy||!ack.checked||hasSessionChanges())return;
     try{

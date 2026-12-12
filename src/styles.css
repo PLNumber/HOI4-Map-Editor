@@ -409,3 +409,10 @@ button.v-primary:disabled{cursor:default}
 .studio-tool-reasons summary{cursor:pointer;color:#b9cddc}
 .studio-tool-reasons p{margin:6px 0;line-height:1.45}
 .studio-inspector-body details>.v-field{padding-left:5px}
+
+/* D01-C4-2: optional reference review in existing topology dialogs. */
+.studio-province-impact{font-size:12px;border:1px solid #435564;border-radius:5px;padding:7px;min-width:0;max-width:100%}
+.studio-province-impact summary{cursor:pointer;color:#b9cddc}
+.studio-province-impact>div{max-height:220px;overflow:auto;overflow-wrap:anywhere}
+.studio-province-impact h3{font-size:11px;margin:8px 0 3px}
+.studio-province-impact small{display:block;color:#b9cddc;line-height:1.45;margin:5px 0}
