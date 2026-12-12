@@ -162,6 +162,7 @@ fn replace_field(old:&str,value:&str)->String{
 }
 fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String>{
  if changes.is_empty(){return Ok(raw.into());}
+ let identities=crate::province_create::definition_identity(raw)?;
  let mut pending=BTreeMap::new();
  for c in changes{if c.id==0||c.original==c.modified||pending.insert(c.id,c).is_some(){return Err("Invalid or duplicate province definition edit".into());}}
  let mut ids=HashSet::new();let mut terrains=HashSet::new();let mut continents=HashSet::new();
@@ -191,6 +192,7 @@ fn patch_definitions(raw:&str,changes:&[DefinitionChange])->Result<String,String
   out.push_str(&f.join(";"));out.push_str(suffix);
  }
  if !pending.is_empty(){return Err("Missing province definition".into());}
+ if crate::province_create::definition_identity(&out)?!=identities{return Err("Province property edit changed ID/RGB/type mapping".into());}
  Ok(out)
 }
 #[derive(Deserialize)]
@@ -3319,6 +3321,14 @@ mod tests{
   assert_eq!(patch_definitions(raw,&[edit]).unwrap(),raw.replace(" plains ;1;tail"," forest ;2;tail"));
   let bad=DefinitionChange{id:1,original:ProvinceProperties{terrain:"plains".into(),continent:"1".into()},modified:ProvinceProperties{terrain:"ocean".into(),continent:"2".into()}};
   assert!(patch_definitions(raw,&[bad]).is_err());
+ }
+ #[test]fn definition_patch_rejects_invalid_unrelated_identity_rows(){
+  let raw="1;1;2;3;land;false;plains;1\n2;4;5;6;land;false;forest;2\n";
+  let edit=DefinitionChange{id:1,original:ProvinceProperties{terrain:"plains".into(),continent:"1".into()},modified:ProvinceProperties{terrain:"forest".into(),continent:"2".into()}};
+  for invalid in ["3;1;2;3;sea;false;ocean;0","2;7;8;9;land;false;forest;2","3;999;0;0;land;false;forest;2","invalid row"]{
+   assert!(patch_definitions(&format!("{raw}{invalid}\n"),std::slice::from_ref(&edit)).is_err());
+  }
+  assert!(patch_definitions(raw,&[edit]).is_ok());
  }
  #[test]fn new_province_membership_is_explicit(){
   let a=StateChange{source:"history/states/1.txt".into(),original:"state={id=1 provinces={10}}".into(),modified:"state={id=1 provinces={10 11}}".into(),state_id:1,new_file:false,deleted:false,names:vec![]};

@@ -11,6 +11,11 @@ pub struct CreatedProvince{id:u32,rgb:String,pixels:usize,path:String}
 #[derive(Clone,Deserialize,Serialize)]
 pub struct SplitPlan{pub id:u32,pub rgb:String,pub terrain:String,pub continent:String,pub source:u32,pub state:u32,pub region:u32,pub rect:SplitRect}
 pub(crate) struct PreparedSplit{pub plan:SplitPlan,pub csv:String,pub bmp:Vec<u8>,pub state_file:(String,String),pub region_file:(String,String)}
+// The property-only CSV editor must preserve every ID/RGB/type mapping, even
+// for unused definitions. Reuse the exact native loader rather than a second parser.
+pub(crate) fn definition_identity(raw:&str)->Result<std::collections::BTreeMap<u32,(u32,String)>,String>{
+ Ok(loader::parse_definitions(raw)?.into_iter().map(|(rgb,p)|(p.id,(rgb,p.kind))).collect())
+}
 fn allocate(defs:&loader::Definitions)->Result<(u32,u32),String>{
  let max=defs.values().map(|p|p.id).max().ok_or("No definitions")?;
  let id=max.checked_add(1).ok_or("Province ID overflow")?;

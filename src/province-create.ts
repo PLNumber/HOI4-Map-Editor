@@ -31,3 +31,11 @@ export function splitDraft(grid:Grid,plan:SplitPlan,area:number,land:ReadonlySet
  for(let y=r.y;y<r.y+r.height;y++)for(let x=r.x;x<r.x+r.width;x++)draft.set(y*grid.width+x,plan.id);
  return draft;
 }
+
+
+// Native allocation is authoritative (the visible atlas can omit unused definition IDs).
+// Verify the returned plan agrees with the exact request and visible identities.
+export function validateSplitPlan(plan:SplitPlan,expected:{source:number;state:number;region:number;rect:SplitRect;terrain:string;continent:string},provinces:readonly {id:number;rgb:string}[]){
+ if(!Number.isSafeInteger(plan.id)||plan.id<1||plan.id>20000||!/^#[0-9a-f]{6}$/.test(plan.rgb)||plan.rgb==='#000000'||plan.rgb==='#ffffff'||provinces.some(p=>p.id>=plan.id||p.rgb.toLowerCase()===plan.rgb))throw Error('Stale new province definition');
+ if(plan.source!==expected.source||plan.state!==expected.state||plan.region!==expected.region||plan.terrain!==expected.terrain||plan.continent!==expected.continent||!plan.rect||(['x','y','width','height'] as const).some(k=>plan.rect[k]!==expected.rect[k]))throw Error('Stale or mismatched province split plan');
+}

@@ -1,5 +1,6 @@
 export type Language='en'|'ko';
 const K:Record<string,string>={
+"Stale or mismatched province split plan":"프로빈스 분리 계획이 요청한 조건과 일치하지 않습니다.",
 "Pixel edits increase disconnected province components":"픽셀 변경으로 프로빈스의 분리된 영역 수가 증가합니다.",
 "Map details":"지도 상세정보",
 "Unavailable tools":"사용할 수 없는 도구",

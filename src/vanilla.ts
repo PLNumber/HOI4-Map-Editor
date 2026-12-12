@@ -64,7 +64,7 @@ import {mountCountryBrowser} from './country-browser';
 import { exactGrid, auditRivers, type RiverAudit, type Grid } from './spatial-audit';
 import { paintBoundary,pixelAt,rasterChanges,validateRasterDraft,validateRasterConnectivity,firstBoundary,type RasterDraft } from './province-raster-edit';
 import {effectiveGrid,rebuildRasterGeometry,type Geometry} from './raster-geometry';
-import {rectangleFromPoints,validateSplitRectangle,appendProvinceMember,splitDraft,type SplitPlan,type SplitRect} from './province-create';
+import {rectangleFromPoints,validateSplitRectangle,validateSplitPlan,appendProvinceMember,splitDraft,type SplitPlan,type SplitRect} from './province-create';
 import {mergeDraft,removeProvinceMember,type MergePlan} from './province-merge';
 import {regionNavalTerrain,patchRegionTerrain,regionNameKey} from './region-edit';
 import {regionMembers,newRegion,regionTopology,regionFields,patchSeaFields,readRegion} from './region-topology';
@@ -1510,7 +1510,10 @@ function mount(b:Bundle,local:boolean){
     try{validateSplitRectangle(grid,p.id,p.area,rasterLand,selection);busy=true;cancel.disabled=apply.disabled=true;
      const nativeState=[...originalStates.values()].find(e=>e.members.includes(p.id)),beforeState=state(p),beforeRegion=b.regions[String(p.region)];
      if(!nativeState||!beforeState||!beforeRegion||beforeState.lossy_utf8||beforeRegion.lossy_utf8)throw Error('Original and current memberships required');
-     const plan=await invoke<SplitPlan>('plan_new_province',{source:p.id,state:nativeState.id,region:p.region,rect:selection});
+     const originalDefinition=originalDefinitions.get(p.id);if(!originalDefinition)throw Error('Stale new province definition');
+     const request={source:p.id,state:nativeState.id,region:p.region,rect:{...selection}};
+     const plan=await invoke<SplitPlan>('plan_new_province',request);
+     validateSplitPlan(plan,{...request,...originalDefinition},b.provinces);
      if(newProvince||rasterDraft.size||exporting||state(p)!==beforeState||b.regions[String(p.region)]!==beforeRegion||byId.has(plan.id)||b.provinces.some(q=>q.rgb.toLowerCase()===plan.rgb.toLowerCase()))throw Error('Stale or duplicate new province plan');
      const draft=splitDraft(grid,plan,p.area,rasterLand),geometry=rebuildRasterGeometry(grid,draft,originalGeometry,originalInterfaces,new Set([plan.id])),shape=geometry.geometry.get(plan.id);
      if(!shape)throw Error('Missing new geometry');
@@ -2213,7 +2216,7 @@ function mount(b:Bundle,local:boolean){
   const p=identity.plan,source=byId.get(p.source),beforeState=originalStates.get(p.state),beforeRegion=originalRegions.get(p.region);
   if(!source||source.kind!=='land'||source.state!==p.state||source.region!==p.region||!beforeState||!beforeRegion)throw Error('Province identity baseline unavailable');
   const membership=provinceIdentityMembership(raw,identity,beforeState,beforeRegion);
-  if(identity.kind==='split'){if(byId.has(identity.plan.id)||b.provinces.some(q=>q.rgb.toLowerCase()===identity.plan.rgb.toLowerCase())||identity.plan.terrain!==source.terrain||identity.plan.continent!==source.continent)throw Error('Stale new province definition');}
+  if(identity.kind==='split'){validateSplitPlan(identity.plan,{source:source.id,state:beforeState.id,region:beforeRegion.id,rect:identity.plan.rect,terrain:source.terrain,continent:source.continent},b.provinces);}
   else{const target=byId.get(identity.plan.target);if(!target||target.kind!=='land'||target.state!==p.state||target.region!==p.region||source.area!==identity.plan.pixels||b.provinces.some(q=>q.id>source.id))throw Error('Stale merge baseline');}
   return {identity,source,beforeState,beforeRegion,membership};
  }
